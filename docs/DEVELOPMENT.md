@@ -60,19 +60,41 @@ gh run view <run-id> --log-failed
 
 ### §2.3 CI 做什么
 
-`CI` 工作流两个 job，串行：
+`CI` 工作流三个 job：
 
 1. `module-graph` — 只跑 `tools/check-module-graph.sh`，不启动 Gradle。校验 §3 的依赖边。
-2. `build` — 一条 Gradle 命令：
+2. `verify`（显示名 `Build / Test / Lint`）— 一条 Gradle 命令，`needs: module-graph`：
 
 ```bash
-gradle :app:assembleDebug :app:assembleRelease testDebugUnitTest :app:lintDebug --stacktrace --no-daemon
+gradle :app:assembleDebug testDebugUnitTest :app:lintDebug --stacktrace --no-daemon
 ```
 
-`:app:assembleRelease` **必须在 CI 里跑**：release 变体开了 R8 + 资源压缩，只在发 tag 时
-才第一次执行收缩规则的话，规则写错会表现为"发版失败"而不是"PR 失败"。
+3. `shrink`（显示名 `Release shrink (R8)`）— 同样 `needs: module-graph`，与 `verify` **并行**：
+
+```bash
+gradle :app:assembleRelease --stacktrace --no-daemon
+```
+
+随后校验 `app/proguard-rules.pro` 仍保留 `-keepclassmembers enum *`（§8.3）。
+
+**为什么拆成两个 job**：`:app:assembleRelease` 必须在 CI 里跑 —— release 变体开了 R8 + 资源压缩，
+只在发 tag 时才第一次执行收缩规则的话，规则写错会表现为"发版失败"而不是"PR 失败"。
+但 R8 加资源收缩在这个 16 模块工程里单独就要 3 分钟以上，原先它与 debug 构建串在同一条命令里，
+等于让每个 PR 都等收缩器跑完才出结论。拆开后收缩覆盖面一点没少，却不再占评审关键路径。
+
+> 仓库当前**没有**配置 `main` 的分支保护，所以 job 名目前只出现在 checks 列表里。
+> 将来若把 `Module graph`、`Build / Test / Lint`、`Release shrink (R8)` 设为必选检查，
+> 改这三处 `name:` 之前必须先改保护规则，否则 `main` 会直接推不上去。
 
 `CodeQL` 工作流用同一 Gradle 版本做手动构建追踪。`Release` 工作流只在推 `v*` 标签时触发（§18）。
+
+### §2.4 配置缓存的取舍
+
+`gradle.properties` 里 `org.gradle.configuration-cache=true`，并用
+`org.gradle.configuration-cache.problems=warn` 兜底：配置缓存是优化项，不是正确性要求，
+某个第三方插件暂时不兼容时应该只是少一次复用，而不是让整条流水线红掉。
+若某次改动确实需要关闭（例如排查奇怪的任务图差异），用命令行 `--no-configuration-cache` 临时关，
+不要改仓库里的默认值。
 
 ---
 
