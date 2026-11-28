@@ -360,7 +360,7 @@ Android Keystore（不可导出）
 |---|---|---|
 | `meteor_ai_credentials_v2` | `PrefsStringStore.DEFAULT_PREFS_NAME` | AI API Key（当前） |
 | `meteor_ai_credentials` | 旧版 | AI API Key（仅迁移用） |
-| `meteor_app_lock` | `EncryptedPrefsAppLock.PREFS_NAME` | 应用锁开关 `app_lock_enabled` |
+| `meteor_app_lock` | `EncryptedPrefsAppLock.PREFS_NAME` | 应用锁开关 `app_lock_enabled` 与加密证明 `app_lock_proof` |
 
 新增凭据类型必须新建命名空间，不得复用上面任何一个。
 
@@ -376,6 +376,27 @@ Android Keystore（不可导出）
 
 **应用锁是身份门禁，不是加密边界**：文件密钥不绑定生物识别，应用锁只决定谁能看到界面。
 没有可用生物识别时回退到锁屏 PIN/图案/密码；两者都没有时应用锁无法开启。
+
+**应用锁的密钥绑定（CWE-287）**：`EncryptedPrefsAppLock` 用一把
+`setUserAuthenticationRequired(true)` 的 Keystore 密钥（别名 `meteor_app_lock_key`，
+与 `meteor_file_key` 无关、也不参与文件加密），把 prompt 的 `CryptoObject` 与一次真实的
+Keystore 操作绑在一起：解锁等于"用这把密钥解开 `app_lock_proof`"，而不等于
+"回调说成功了"。这样 hook 直接调用回调拿不到任何东西，CodeQL 的
+`java/android/insecure-local-authentication` 也随之消失。
+
+绑定只在 API 30+ 可用（per-use 设备凭据授权从 API 30 开始），降级规则集中在
+`LockAuthMode.chooseAuthMode`，有单测覆盖：
+
+| 条件 | 模式 | 后果 |
+|---|---|---|
+| SDK < 30 | `PLAIN` | 不绑 `CryptoObject`，只用系统 prompt。设备凭据在旧版本无法参与 per-use 授权，绑了就等于锁死没录指纹的用户 |
+| 设备只有 Class 2 生物识别 | `PLAIN` | `CryptoObject` 不接受弱生物识别 |
+| SDK ≥ 30 且未存证明 | `ENROLL` | 首次解锁顺手把证明加密存进 `app_lock_proof` |
+| SDK ≥ 30 且已存证明 | `VERIFY` | 只有解出已知明文才放行 |
+
+密钥被新录入的生物识别作废时（`KeyPermanentlyInvalidatedException`）不报错、不锁死：
+清掉旧证明与原密钥，按当前录入重新 `ENROLL` 一次。**降级永远好过把主人挡在自己档案外面。**
+关闭应用锁会一并删除证明，避免重新开启时跳过登记。
 
 ---
 
@@ -782,7 +803,11 @@ interface AppLock {                           // FROZEN
 class KeystoreKeyStore { fun secretKey(alias: String = DEFAULT_ALIAS): SecretKey }
 class MediaKeyStore(file: File, wrappingCrypto: FileCrypto) { fun key(): SecretKey; fun ensureGenerated() }
 interface SecretStore { fun get(key: String): String?; fun put(key: String, value: String); fun remove(key: String) }
+class EncryptedPrefsAppLock(context: Context) : AppLock       // 实现，签名未变
 ```
+
+`EncryptedPrefsAppLock` 内部新增了 `LockAuthMode`（模块内可见）与 `chooseAuthMode(...)`
+决策函数；对外只有冻结接口 `AppLock`，签名一个字符未动。
 
 ### §19.2 core-storage
 
