@@ -40,8 +40,9 @@ Meteor 是本地优先的个人记忆档案。以下不变量**任何改动都�
 `gradle/` 下只有 `libs.versions.toml`，**没有** `gradlew`、`gradlew.bat`、`gradle/wrapper/`。
 这是有意的：CI 通过 `gradle/actions/setup-gradle` 注入固定版本。
 
-- CI 使用的 Gradle 版本：**8.11.1**（`.github/workflows/ci.yml`、`codeql.yml`、`release.yml` 三处一致）。
-- AGP 8.9.3 的最低要求正是 Gradle 8.11.1，升级 AGP 时必须同步核对三个 workflow。
+- CI 使用的 Gradle 版本：**8.11.1**（`.github/workflows/` 下 `ci.yml`、`codeql.yml`、
+  `release.yml`、`dependency-submission.yml` 四处一致）。
+- AGP 8.9.3 的最低要求正是 Gradle 8.11.1，升级 AGP 时必须同步核对这四个 workflow。
 - 本地想构建的话，自行安装 ≥8.11.1 的 Gradle 并直接执行 `gradle <task>`。
 
 ### §2.2 验证以 CI 为准
@@ -60,19 +61,42 @@ gh run view <run-id> --log-failed
 
 ### §2.3 CI 做什么
 
-`CI` 工作流两个 job，串行：
+`CI` 工作流三个 job：
 
 1. `module-graph` — 只跑 `tools/check-module-graph.sh`，不启动 Gradle。校验 §3 的依赖边。
-2. `build` — 一条 Gradle 命令：
+2. `verify`（显示名 `Build / Test / Lint`）— 一条 Gradle 命令，`needs: module-graph`：
 
 ```bash
-gradle :app:assembleDebug :app:assembleRelease testDebugUnitTest :app:lintDebug --stacktrace --no-daemon
+gradle :app:assembleDebug testDebugUnitTest :app:lintDebug --stacktrace --no-daemon
 ```
 
-`:app:assembleRelease` **必须在 CI 里跑**：release 变体开了 R8 + 资源压缩，只在发 tag 时
-才第一次执行收缩规则的话，规则写错会表现为"发版失败"而不是"PR 失败"。
+3. `shrink`（显示名 `Release shrink (R8)`）— 同样 `needs: module-graph`，与 `verify` **并行**：
+
+```bash
+gradle :app:assembleRelease --stacktrace --no-daemon
+```
+
+随后校验 `app/proguard-rules.pro` 仍保留 `-keepclassmembers enum *`（§8.3）。
+
+**为什么拆成两个 job**：`:app:assembleRelease` 必须在 CI 里跑 —— release 变体开了 R8 + 资源压缩，
+只在发 tag 时才第一次执行收缩规则的话，规则写错会表现为"发版失败"而不是"PR 失败"。
+但 R8 加资源收缩在这个 16 模块工程里单独就要 3 分钟以上，原先它与 debug 构建串在同一条命令里，
+等于让每个 PR 都等收缩器跑完才出结论。拆开后收缩覆盖面一点没少，却不再占评审关键路径。
+
+> 仓库当前**没有**配置 `main` 的分支保护，所以 job 名目前只出现在 checks 列表里。
+> 将来若把 `Module graph`、`Build / Test / Lint`、`Release shrink (R8)` 设为必选检查，
+> 改这三处 `name:` 之前必须先改保护规则，否则 `main` 会直接推不上去。
 
 `CodeQL` 工作流用同一 Gradle 版本做手动构建追踪。`Release` 工作流只在推 `v*` 标签时触发（§18）。
+`Dependency submission` 工作流把 Gradle 依赖图提交给 GitHub（§8.4）。
+
+### §2.4 配置缓存的取舍
+
+`gradle.properties` 里 `org.gradle.configuration-cache=true`，并用
+`org.gradle.configuration-cache.problems=warn` 兜底：配置缓存是优化项，不是正确性要求，
+某个第三方插件暂时不兼容时应该只是少一次复用，而不是让整条流水线红掉。
+若某次改动确实需要关闭（例如排查奇怪的任务图差异），用命令行 `--no-configuration-cache` 临时关，
+不要改仓库里的默认值。
 
 ---
 
@@ -338,7 +362,7 @@ Android Keystore（不可导出）
 |---|---|---|
 | `meteor_ai_credentials_v2` | `PrefsStringStore.DEFAULT_PREFS_NAME` | AI API Key（当前） |
 | `meteor_ai_credentials` | 旧版 | AI API Key（仅迁移用） |
-| `meteor_app_lock` | `EncryptedPrefsAppLock.PREFS_NAME` | 应用锁开关 `app_lock_enabled` |
+| `meteor_app_lock` | `EncryptedPrefsAppLock.PREFS_NAME` | 应用锁开关 `app_lock_enabled` 与加密证明 `app_lock_proof` |
 
 新增凭据类型必须新建命名空间，不得复用上面任何一个。
 
@@ -354,6 +378,27 @@ Android Keystore（不可导出）
 
 **应用锁是身份门禁，不是加密边界**：文件密钥不绑定生物识别，应用锁只决定谁能看到界面。
 没有可用生物识别时回退到锁屏 PIN/图案/密码；两者都没有时应用锁无法开启。
+
+**应用锁的密钥绑定（CWE-287）**：`EncryptedPrefsAppLock` 用一把
+`setUserAuthenticationRequired(true)` 的 Keystore 密钥（别名 `meteor_app_lock_key`，
+与 `meteor_file_key` 无关、也不参与文件加密），把 prompt 的 `CryptoObject` 与一次真实的
+Keystore 操作绑在一起：解锁等于"用这把密钥解开 `app_lock_proof`"，而不等于
+"回调说成功了"。这样 hook 直接调用回调拿不到任何东西，CodeQL 的
+`java/android/insecure-local-authentication` 也随之消失。
+
+绑定只在 API 30+ 可用（per-use 设备凭据授权从 API 30 开始），降级规则集中在
+`LockAuthMode.chooseAuthMode`，有单测覆盖：
+
+| 条件 | 模式 | 后果 |
+|---|---|---|
+| SDK < 30 | `PLAIN` | 不绑 `CryptoObject`，只用系统 prompt。设备凭据在旧版本无法参与 per-use 授权，绑了就等于锁死没录指纹的用户 |
+| 设备只有 Class 2 生物识别 | `PLAIN` | `CryptoObject` 不接受弱生物识别 |
+| SDK ≥ 30 且未存证明 | `ENROLL` | 首次解锁顺手把证明加密存进 `app_lock_proof` |
+| SDK ≥ 30 且已存证明 | `VERIFY` | 只有解出已知明文才放行 |
+
+密钥被新录入的生物识别作废时（`KeyPermanentlyInvalidatedException`）不报错、不锁死：
+清掉旧证明与原密钥，按当前录入重新 `ENROLL` 一次。**降级永远好过把主人挡在自己档案外面。**
+关闭应用锁会一并删除证明，避免重新开启时跳过登记。
 
 ---
 
@@ -456,6 +501,29 @@ API Key、应用锁、禁止截屏、AI 同意状态。它们要么是本机凭�
 
 删掉这条 = 升级后所有旧档案与旧偏好静默读不回来。新增任何"按名字存盘"的枚举，
 都必须确认这条规则仍在。
+
+### §8.4 依赖漏洞扫描链路
+
+两件事容易混在一起看，其实是两条完全不同的链路：
+
+- **源码级**问题看 `Security → Code scanning`，由 `.github/workflows/codeql.yml` 产出。
+- **依赖级**问题看 `Security → Dependabot alerts`，需要先把依赖图提交上去，也就是下表。
+
+下表描述后者：
+
+| 环节 | 由谁负责 | 说明 |
+|---|---|---|
+| 产出依赖图 | `.github/workflows/dependency-submission.yml` | 每次推 `main`、每周一各跑一次，提交 Gradle 解析出的完整依赖图 |
+| 比对漏洞库 | GitHub Dependabot | 依赖图里出现已知漏洞时给出 alert |
+| 升级依赖 | 人工 | 见下 |
+
+**为什么 Gradle 依赖不由 Dependabot 提 PR**：AGENTS.md §5 要求 AGP / Kotlin / Gradle /
+Compose BOM 的升级单独成一次提交并写明理由，机器人写不了那个理由。`.github/dependabot.yml`
+因此只自动升级 GitHub Actions —— 那类改动是机械的，只影响 CI。
+
+判据：`Security → Code scanning` 为空不等于"没有漏洞"，只等于"源码没查出问题"；
+依赖漏洞要看 `Security → Dependabot alerts`，而它只有在依赖图被提交过之后才有内容。
+新增依赖后若怀疑没被扫到，先确认依赖图里有这个包。
 
 ---
 
@@ -760,7 +828,11 @@ interface AppLock {                           // FROZEN
 class KeystoreKeyStore { fun secretKey(alias: String = DEFAULT_ALIAS): SecretKey }
 class MediaKeyStore(file: File, wrappingCrypto: FileCrypto) { fun key(): SecretKey; fun ensureGenerated() }
 interface SecretStore { fun get(key: String): String?; fun put(key: String, value: String); fun remove(key: String) }
+class EncryptedPrefsAppLock(context: Context) : AppLock       // 实现，签名未变
 ```
+
+`EncryptedPrefsAppLock` 内部新增了 `LockAuthMode`（模块内可见）与 `chooseAuthMode(...)`
+决策函数；对外只有冻结接口 `AppLock`，签名一个字符未动。
 
 ### §19.2 core-storage
 

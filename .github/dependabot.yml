@@ -1,0 +1,36 @@
+version: 2
+
+# Only this repository's tooling is checked here. The Gradle side (Compose,
+# AndroidX, Kotlin, AGP …) is *not* driven by Dependabot pull requests: AGENTS.md
+# §5 requires AGP / Kotlin / Gradle / Compose BOM upgrades to land as their own
+# commit with a stated reason, and a bot cannot write that reason. Security
+# alerts for those still arrive through the dependency graph submitted by
+# `.github/workflows/dependency-submission.yml`; the update itself is a manual,
+# deliberate step.
+#
+# GitHub Actions are different: a version bump there is mechanical and only
+# affects CI, so routine updates are welcome and grouped into one PR.
+
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "04:20"
+      timezone: "Asia/Shanghai"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "ci"
+    labels:
+      - "dependencies"
+      - "ci"
+    groups:
+      # One PR for the whole action set, so the three workflows that pin the
+      # same action versions never drift apart.
+      actions:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"

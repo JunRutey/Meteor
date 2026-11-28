@@ -1,8 +1,8 @@
 name: CodeQL
 
-# Advanced setup. The repository intentionally ships no Gradle wrapper
+# Advanced setup: the repository intentionally ships no Gradle wrapper
 # (see AGENTS.md and ci.yml), so CodeQL's default-setup autobuild used to
-# download its own Gradle 8.6 wrapper and fail: AGP 8.7.x requires Gradle
+# download its own Gradle 8.6 wrapper and fail: AGP 8.9.x requires Gradle
 # >= 8.9. Here the build is driven explicitly with the same Gradle version
 # ci.yml pins, so the Kotlin/Java sources are actually analyzed.
 #
@@ -33,8 +33,6 @@ concurrency:
 
 permissions:
   contents: read
-  actions: read
-  security-events: write
 
 jobs:
   analyze:
@@ -44,7 +42,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # `actions` finishes in ~50 s and runs in parallel with java-kotlin, so it
+        # adds no wall-clock time; both languages stay unconditional so the check
+        # names are identical on main and on pull requests.
         language: [ actions, java-kotlin ]
+
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
 
     steps:
       - name: Checkout

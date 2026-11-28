@@ -34,7 +34,11 @@ jobs:
       - name: Verify module dependency graph
         run: bash tools/check-module-graph.sh
 
-  build:
+  # Feedback job: everything a reviewer waits on. Deliberately excludes the
+  # minified release build — R8 plus resource shrinking costs ~3.5 minutes on its
+  # own and does not depend on the debug variant, so keeping it here made every
+  # PR wait for the shrinker before it could show a green tick.
+  verify:
     name: Build / Test / Lint
     runs-on: ubuntu-latest
     needs: module-graph
@@ -55,19 +59,12 @@ jobs:
         with:
           gradle-version: '8.11.1'
 
-      # One invocation instead of four separate ones: the validation tasks
-      # share the same configuration and daemon round trip.
-      #
-      # :app:assembleRelease is part of this run on purpose. app/build.gradle.kts
-      # enables R8 + resource shrinking for release, and without building that
-      # variant here the shrinker rules were only ever exercised for the first
-      # time on a release tag — a broken rule would have surfaced as a failed
-      # publish rather than a failed PR. The release build is unsigned here
-      # (SIGNING_* is unset), which is fine: R8 runs regardless.
+      # One invocation instead of three: the tasks share the same configuration
+      # and daemon round trip. See the `shrink` job for assembleRelease.
       - name: Build, test and lint
         run: >-
-          gradle :app:assembleDebug :app:assembleRelease testDebugUnitTest
-          :app:lintDebug --stacktrace --no-daemon
+          gradle :app:assembleDebug testDebugUnitTest :app:lintDebug
+          --stacktrace --no-daemon
 
       - name: Upload debug APK
         if: always()
@@ -90,3 +87,45 @@ jobs:
             **/build/reports/lint-results-*.txt
           if-no-files-found: ignore
           retention-days: 14
+
+  # `:app:assembleRelease` must stay part of CI on purpose:
+  # app/build.gradle.kts enables R8 + resource shrinking for release, and
+  # without this job the shrinker rules were only ever exercised for the first
+  # time on a release tag — a broken rule would have surfaced as a failed publish
+  # rather than a failed PR. It runs in parallel with `verify` so the shrinker is
+  # no longer on the review critical path; the release build is unsigned here
+  # (SIGNING_* is unset), which is fine because R8 runs regardless.
+  shrink:
+    name: Release shrink (R8)
+    runs-on: ubuntu-latest
+    needs: module-graph
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle 8.11.1
+        uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Build minified release variant
+        run: gradle :app:assembleRelease --stacktrace --no-daemon
+
+      # proguard-rules.pro must keep `-keepclassmembers enum *`: MediaKind,
+      # DarkMode and friends are persisted by valueOf(name), so R8 renaming them
+      # silently makes old archives unreadable (archive §8).
+      - name: Verify enum members survive shrinking
+        run: |
+          set -euo pipefail
+          RULES="app/proguard-rules.pro"
+          if ! grep -Eq '^[[:space:]]*-keepclassmembers[[:space:]]+enum[[:space:]]+\*' "$RULES"; then
+            echo "::error::$RULES 缺少 -keepclassmembers enum *，R8 会改名枚举并让旧档案读不回来"
+            exit 1
+          fi
+          echo "$RULES 保留了枚举成员名"
