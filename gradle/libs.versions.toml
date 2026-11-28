@@ -32,10 +32,16 @@ exifinterface = "1.4.2"
 securityCrypto = "1.1.0"
 biometric = "1.2.0-alpha05"
 
+# media3 1.9.4 transitively pulls guava 33.3.1-android, which carries a
+# deserialization resource-exhaustion advisory (CompactHashMap and friends).
+# This entry exists so the constraint in feature-media can lift it to the
+# patched line without hardcoding a version outside this catalog.
+guava = "33.7.2-android"
+
 junit = "4.13.2"
 # JVM-only JSON for unit tests: Android's org.json is a stub on the test
 # classpath, so protocol tests need a real implementation (same API).
-orgJson = "20240303"
+orgJson = "20260719"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
