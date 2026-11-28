@@ -525,6 +525,21 @@ Compose BOM 的升级单独成一次提交并写明理由，机器人写不了�
 依赖漏洞要看 `Security → Dependabot alerts`，而它只有在依赖图被提交过之后才有内容。
 新增依赖后若怀疑没被扫到，先确认依赖图里有这个包。
 
+**告警分类：先分清"进 APK 的"还是"只在构建机器上的"。**
+依赖图把项目配置与构建工具链（AGP、KSP/Hilt 处理器、Gradle 插件）一起解析，
+所以一次性能冒出几十条告警，绝大多数不进 APK。收到告警先问一句：
+
+| 归属 | 例子 | 处理路径 |
+|---|---|---|
+| **运行时**（进 APK） | `guava`←media3、`tink`←security-crypto | 直接升版本或加约束；这是真正会影响用户的风险 |
+| **仅测试** | `org.json`←`testImplementation` | 升版本即可，不进 APK |
+| **构建工具链** | `netty`/`bouncycastle`/`commons-compress`←AGP、`kotlin-gradle-plugin` | 只在构建 JVM 里跑，不进 APK；只能靠升 AGP/Kotlin/Gradle 消掉，而那按 AGENTS.md §5 必须单独提交 |
+
+判断"进不进 APK"的方法：在依赖图里从该包沿 `DEPENDS_ON` 反向追到
+`com.github.JunRutey/Meteor`，看路径上有没有 `com.android.tools.*`、
+`io.grpc`、`dagger-spi` 这类构建期坐标 —— 有就基本是工具链噪声。
+`core-crypto` 与 `feature-media` 的运行时依赖（`guava`、`tink`）是例外，它们确实进 APK。
+
 ---
 
 ## §9 索引
