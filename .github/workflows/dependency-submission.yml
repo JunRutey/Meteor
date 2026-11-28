@@ -1,0 +1,51 @@
+name: Dependency submission
+
+# CodeQL covers source-level issues, but nothing was ever feeding GitHub's
+# dependency graph for this project: the SBOM held only GitHub Actions and the
+# repository itself, so Dependabot had no materials to compare against
+# libs.versions.toml and could never raise a vulnerability alert for the Gradle
+# side. This workflow submits the resolved Gradle graph instead.
+#
+# `contents: write` is required by the Dependency Submission API. That is also
+# why this runs on main only: the token of a workflow triggered by a pull
+# request from a fork has no write permission, and a dependent
+# `workflow_run` dance is not worth it for a single-maintainer repository.
+
+on:
+  push:
+    branches: [ main ]
+  schedule:
+    # Weekly, so a new advisory against an unchanged dependency still reaches
+    # the graph without waiting for the next commit.
+    - cron: '41 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  submit:
+    name: Submit Gradle dependency graph
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # Same Gradle version as ci.yml; this repository ships no wrapper.
+      # The action resolves every configuration of every module, which is a
+      # configuration-only pass: no compilation, no lint.
+      #
+      # --no-configuration-cache: the action's injected resolution plugin must
+      # not be captured by (or invalidate) the configuration cache that
+      # gradle.properties enables. The graph itself is unaffected.
+      - name: Generate and submit dependency graph
+        uses: gradle/actions/dependency-submission@v5
+        with:
+          gradle-version: '8.11.1'
+          additional-arguments: '--no-configuration-cache'

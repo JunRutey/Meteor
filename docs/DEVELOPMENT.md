@@ -40,8 +40,9 @@ Meteor 是本地优先的个人记忆档案。以下不变量**任何改动都�
 `gradle/` 下只有 `libs.versions.toml`，**没有** `gradlew`、`gradlew.bat`、`gradle/wrapper/`。
 这是有意的：CI 通过 `gradle/actions/setup-gradle` 注入固定版本。
 
-- CI 使用的 Gradle 版本：**8.11.1**（`.github/workflows/ci.yml`、`codeql.yml`、`release.yml` 三处一致）。
-- AGP 8.9.3 的最低要求正是 Gradle 8.11.1，升级 AGP 时必须同步核对三个 workflow。
+- CI 使用的 Gradle 版本：**8.11.1**（`.github/workflows/` 下 `ci.yml`、`codeql.yml`、
+  `release.yml`、`dependency-submission.yml` 四处一致）。
+- AGP 8.9.3 的最低要求正是 Gradle 8.11.1，升级 AGP 时必须同步核对这四个 workflow。
 - 本地想构建的话，自行安装 ≥8.11.1 的 Gradle 并直接执行 `gradle <task>`。
 
 ### §2.2 验证以 CI 为准
@@ -87,6 +88,7 @@ gradle :app:assembleRelease --stacktrace --no-daemon
 > 改这三处 `name:` 之前必须先改保护规则，否则 `main` 会直接推不上去。
 
 `CodeQL` 工作流用同一 Gradle 版本做手动构建追踪。`Release` 工作流只在推 `v*` 标签时触发（§18）。
+`Dependency submission` 工作流把 Gradle 依赖图提交给 GitHub（§8.4）。
 
 ### §2.4 配置缓存的取舍
 
@@ -499,6 +501,29 @@ API Key、应用锁、禁止截屏、AI 同意状态。它们要么是本机凭�
 
 删掉这条 = 升级后所有旧档案与旧偏好静默读不回来。新增任何"按名字存盘"的枚举，
 都必须确认这条规则仍在。
+
+### §8.4 依赖漏洞扫描链路
+
+两件事容易混在一起看，其实是两条完全不同的链路：
+
+- **源码级**问题看 `Security → Code scanning`，由 `.github/workflows/codeql.yml` 产出。
+- **依赖级**问题看 `Security → Dependabot alerts`，需要先把依赖图提交上去，也就是下表。
+
+下表描述后者：
+
+| 环节 | 由谁负责 | 说明 |
+|---|---|---|
+| 产出依赖图 | `.github/workflows/dependency-submission.yml` | 每次推 `main`、每周一各跑一次，提交 Gradle 解析出的完整依赖图 |
+| 比对漏洞库 | GitHub Dependabot | 依赖图里出现已知漏洞时给出 alert |
+| 升级依赖 | 人工 | 见下 |
+
+**为什么 Gradle 依赖不由 Dependabot 提 PR**：AGENTS.md §5 要求 AGP / Kotlin / Gradle /
+Compose BOM 的升级单独成一次提交并写明理由，机器人写不了那个理由。`.github/dependabot.yml`
+因此只自动升级 GitHub Actions —— 那类改动是机械的，只影响 CI。
+
+判据：`Security → Code scanning` 为空不等于"没有漏洞"，只等于"源码没查出问题"；
+依赖漏洞要看 `Security → Dependabot alerts`，而它只有在依赖图被提交过之后才有内容。
+新增依赖后若怀疑没被扫到，先确认依赖图里有这个包。
 
 ---
 
