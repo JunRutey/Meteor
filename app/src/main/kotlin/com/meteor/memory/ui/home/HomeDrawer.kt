@@ -5,7 +5,9 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -43,6 +45,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -275,6 +278,20 @@ internal fun HomeDrawer(
                 items(items = rows, key = { item -> item.id }) { item ->
                     val dragging = reorder.drag?.id == item.id
                     val clickRow: (() -> Unit)? = if (reorder.sorting) null else ({ open(item) })
+                    // Lifting and dropping the dragged row is animated rather
+                    // than switched: the value is read inside the layer block,
+                    // so the transition repaints one row without recomposing.
+                    val lift = remember { Animatable(0f) }
+                    LaunchedEffect(dragging) {
+                        lift.animateTo(
+                            targetValue = if (dragging) 1f else 0f,
+                            animationSpec = if (animationsEnabled) {
+                                MotionTokens.state()
+                            } else {
+                                snap()
+                            },
+                        )
+                    }
 
                     Box(
                         modifier = Modifier
@@ -298,9 +315,10 @@ internal fun HomeDrawer(
                             .zIndex(if (dragging) 1f else 0f)
                             .graphicsLayer {
                                 translationY = if (dragging) reorder.dragOffsetPx else 0f
-                                scaleX = if (dragging) 1.02f else 1f
-                                scaleY = if (dragging) 1.02f else 1f
-                                shadowElevation = if (dragging) draggedRowElevationPx else 0f
+                                val liftAmount = lift.value
+                                scaleX = 1f + 0.02f * liftAmount
+                                scaleY = 1f + 0.02f * liftAmount
+                                shadowElevation = draggedRowElevationPx * liftAmount
                                 shape = draggedRowShape
                             },
                     ) {
