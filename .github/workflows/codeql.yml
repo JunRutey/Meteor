@@ -80,7 +80,7 @@ jobs:
       # Same Gradle version as ci.yml. No wrapper in this repo by design.
       - name: Set up Gradle 9.6.0
         if: matrix.language == 'java-kotlin'
-        uses: gradle/actions/setup-gradle@v5
+        uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '9.6.0'
 
