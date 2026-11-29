@@ -23,9 +23,11 @@ ksp = "2.3.14"
 # choice for this toolchain.
 hilt = "2.59.2"
 
-compileSdk = "35"
+# compileSdk/targetSdk 36: AGP 9.5 supports up to API 37, and 36 unlocks the
+# minCompileSdk-36 dependency line (media3 1.10.x). See ADR-077.
+compileSdk = "36"
 minSdk = "26"
-targetSdk = "35"
+targetSdk = "36"
 
 composeBom = "2025.12.01"
 coreKtx = "1.16.0"
@@ -40,14 +42,16 @@ splashscreen = "1.2.0"
 # Media (ADR-052 / ADR-053): playback plus image metadata stay on AndroidX only.
 # No FFmpeg: ffmpeg-kit was archived in 2025, and ExoPlayer +
 # MediaMetadataRetriever + ExifInterface already cover play, frames and metadata.
-# media3 stays on 1.9.x: 1.10.0 raised minCompileSdk to 36, and this project
-# builds against compileSdk 35 (see the compileSdk note above).
+# media3 stays on 1.9.x until its dedicated upgrade commit: 1.10.0 raised
+# minCompileSdk to 36, and compileSdk is now 36, so the 1.10.x line is
+# unlocked.
 media3 = "1.9.4"
 exifinterface = "1.4.2"
 
 # security-crypto 1.1.0 is the first stable release since the 2020 alpha line;
-# it keeps the same EncryptedSharedPreferences API. biometric stays on the 1.2.0
-# alpha: the 1.4.0 line requires minCompileSdk 36.
+# it keeps the same EncryptedSharedPreferences API. biometric stays on the
+# 1.2.0 alpha for now: the 1.4.0 line requires minCompileSdk 36 (now met), but
+# its bump is deliberately left to a dedicated commit.
 securityCrypto = "1.1.0"
 biometric = "1.2.0-alpha05"
 
