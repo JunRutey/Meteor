@@ -13,8 +13,8 @@ android {
         applicationId = "com.meteor.memory"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 45
-        versionName = "1.7.6"
+        versionCode = 46
+        versionName = "1.8.0"
     }
 
     buildFeatures {
