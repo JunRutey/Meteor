@@ -66,6 +66,14 @@ private data class LunarDateSelection(
 private fun isUsableLunarDate(date: LocalDate?, lunarYear: Int): Boolean =
     date != null && (date.year == lunarYear || date.year == lunarYear + 1)
 
+/**
+ * The calendar a picker opens on: only a saved lunar birth date reopens on the
+ * lunar calendar. No profile at all starts on the Gregorian calendar, so a
+ * first-time choice is not biased towards the lunar wheels.
+ */
+internal fun initialCalendarIsLunar(initialProfile: BirthProfile?): Boolean =
+    initialProfile is BirthProfile.Lunar
+
 /** Row height of one wheel option, padded by 2dp spacing. */
 private val DateWheelItemHeight = 36.dp
 private val DateWheelItemSpacing = 2.dp
@@ -75,6 +83,9 @@ private val DateWheelCenterPadding = 54.dp
 
 /**
  * Shared birth-date editor for first launch and for Settings.
+ *
+ * A picker without a saved birth date opens on the Gregorian calendar; a
+ * saved profile reopens on the calendar it was chosen on.
  *
  * The wheels only scroll: dragging one never changes the date, because picking
  * mid-flick would save whichever day happened to pass the centre line. Only a
@@ -101,7 +112,7 @@ internal fun BirthDatePicker(
     val initialSolar = (initialProfile as? BirthProfile.Solar)?.gregorianDate
     val initialLunar = initialProfile as? BirthProfile.Lunar
 
-    var useLunar by rememberSaveable { mutableStateOf(initialProfile !is BirthProfile.Solar) }
+    var useLunar by rememberSaveable { mutableStateOf(initialCalendarIsLunar(initialProfile)) }
     var solarDateText by rememberSaveable { mutableStateOf(initialSolar?.toString().orEmpty()) }
     var solarWheelDateText by rememberSaveable {
         mutableStateOf((initialSolar ?: today).toString())
