@@ -45,7 +45,7 @@ jobs:
       # not be captured by (or invalidate) the configuration cache that
       # gradle.properties enables. The graph itself is unaffected.
       - name: Generate and submit dependency graph
-        uses: gradle/actions/dependency-submission@v5
+        uses: gradle/actions/dependency-submission@v6
         with:
           gradle-version: '9.6.0'
           additional-arguments: '--no-configuration-cache'

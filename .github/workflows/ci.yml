@@ -55,7 +55,7 @@ jobs:
       # No gradle wrapper in this repo by design: local Gradle execution is
       # forbidden (see AGENTS.md). CI pins the Gradle version instead.
       - name: Set up Gradle 9.6.0
-        uses: gradle/actions/setup-gradle@v5
+        uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '9.6.0'
 
@@ -110,7 +110,7 @@ jobs:
           java-version: '17'
 
       - name: Set up Gradle 9.6.0
-        uses: gradle/actions/setup-gradle@v5
+        uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '9.6.0'
 
