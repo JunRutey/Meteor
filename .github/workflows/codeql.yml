@@ -2,8 +2,8 @@ name: CodeQL
 
 # Advanced setup: the repository intentionally ships no Gradle wrapper
 # (see AGENTS.md and ci.yml), so CodeQL's default-setup autobuild used to
-# download its own Gradle 8.6 wrapper and fail: AGP 8.9.x requires Gradle
-# >= 8.9. Here the build is driven explicitly with the same Gradle version
+# download its own Gradle 8.6 wrapper and fail: AGP 9.5.x requires Gradle
+# >= 9.6.0. Here the build is driven explicitly with the same Gradle version
 # ci.yml pins, so the Kotlin/Java sources are actually analyzed.
 #
 # Default setup must stay disabled in repository settings: CodeQL refuses to
@@ -78,11 +78,11 @@ jobs:
           languages: actions
 
       # Same Gradle version as ci.yml. No wrapper in this repo by design.
-      - name: Set up Gradle 8.11.1
+      - name: Set up Gradle 9.6.0
         if: matrix.language == 'java-kotlin'
         uses: gradle/actions/setup-gradle@v5
         with:
-          gradle-version: '8.11.1'
+          gradle-version: '9.6.0'
 
       # :app depends on every module (see app/build.gradle.kts), so this one
       # task compiles all Kotlin/Java sources that CodeQL needs to see.

@@ -47,5 +47,5 @@ jobs:
       - name: Generate and submit dependency graph
         uses: gradle/actions/dependency-submission@v5
         with:
-          gradle-version: '8.11.1'
+          gradle-version: '9.6.0'
           additional-arguments: '--no-configuration-cache'
