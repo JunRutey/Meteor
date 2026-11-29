@@ -1,14 +1,38 @@
 [versions]
-agp = "8.9.3"
-kotlin = "2.0.21"
-ksp = "2.0.21-1.0.28"
-hilt = "2.52"
+# AGP 9.5.3 is the newest stable 9.x line (9.6 is alpha only). AGP 9 brings
+# built-in Kotlin (the Kotlin Gradle plugin is pinned at 2.2.10 for the whole
+# 9.0-9.5 line) and the newer R8 whose resource shrinking now runs inside the
+# compiler. AGP 9.5 requires Gradle >= 9.6.0; the four workflows pin that
+# version in sync (see docs/DEVELOPMENT.md §2.1 and ADR-077).
+agp = "9.5.3"
+# Only the Compose compiler plugin still takes an explicit Kotlin version:
+# kotlin-android is gone under AGP 9's built-in Kotlin, and declaring
+# org.jetbrains.kotlin.plugin.compose at the same version keeps KGP aligned
+# with the 2.2.10 that AGP 9.0-9.5 ships. See ADR-077.
+kotlin = "2.2.10"
+# KSP2, on the version scheme decoupled from Kotlin since KSP 2.3.0 (no more
+# <kotlin>-<ksp> prefix). The 2.3.x line registers its generated sources
+# through the built-in-Kotlin-compatible API; the older 2.2.10-2.0.2 pair
+# trips AGP 9's "kotlin.sourceSets DSL is not allowed" error. KSP 2.3.x
+# satisfies AGP 9.0-9.5's runtime constraint on the KSP gradle plugin, and
+# Hilt's processor has been KSP2-capable since Dagger 2.54.
+ksp = "2.3.14"
+# Hilt 2.59+ is required under AGP 9: the Hilt Gradle plugin only gained AGP 9
+# support in 2.59. The 2.60.x line is built with Kotlin 2.3.x and does not line
+# up with the KGP 2.2.10 that AGP 9.0-9.5 ships, so 2.59.2 is the coherent
+# choice for this toolchain.
+hilt = "2.59.2"
 
-compileSdk = "35"
+# compileSdk/targetSdk 36: AGP 9.5 supports up to API 37, and 36 unlocks the
+# minCompileSdk-36 dependency line (media3 1.10.x). See ADR-077.
+compileSdk = "36"
 minSdk = "26"
-targetSdk = "35"
+targetSdk = "36"
 
-composeBom = "2025.12.01"
+# Compose BOM 2026.06.01 (ui 1.11.4, material3 1.4.0): the newest BOM whose
+# artifacts accept compileSdk 36. BOM 2026.08+ maps ui 1.12.x, whose AAR
+# metadata requires minCompileSdk 37. See ADR-077.
+composeBom = "2026.06.01"
 coreKtx = "1.16.0"
 lifecycle = "2.10.0"
 activityCompose = "1.10.1"
@@ -21,18 +45,20 @@ splashscreen = "1.2.0"
 # Media (ADR-052 / ADR-053): playback plus image metadata stay on AndroidX only.
 # No FFmpeg: ffmpeg-kit was archived in 2025, and ExoPlayer +
 # MediaMetadataRetriever + ExifInterface already cover play, frames and metadata.
-# media3 stays on 1.9.x: 1.10.0 raised minCompileSdk to 36, and this project
-# builds against compileSdk 35 (see the compileSdk note above).
-media3 = "1.9.4"
+# media3 1.10.1 (newest 1.10.x patch): 1.10.0 raised minCompileSdk to 36 and
+# compileSdk is now 36 (verified against the AAR metadata). It still pulls
+# guava 33.3.1-android transitively, see the guava entry below.
+media3 = "1.10.1"
 exifinterface = "1.4.2"
 
 # security-crypto 1.1.0 is the first stable release since the 2020 alpha line;
-# it keeps the same EncryptedSharedPreferences API. biometric stays on the 1.2.0
-# alpha: the 1.4.0 line requires minCompileSdk 36.
+# it keeps the same EncryptedSharedPreferences API. biometric stays on the
+# 1.2.0 alpha for now: the 1.4.0 line requires minCompileSdk 36 (now met), but
+# its bump is deliberately left to a dedicated commit.
 securityCrypto = "1.1.0"
 biometric = "1.2.0-alpha05"
 
-# media3 1.9.4 transitively pulls guava 33.3.1-android, which carries a
+# media3 1.10.1 still transitively pulls guava 33.3.1-android, which carries a
 # deserialization resource-exhaustion advisory (CompactHashMap and friends).
 # This entry exists so the constraint in feature-media can lift it to the
 # patched line without hardcoding a version outside this catalog.
@@ -59,7 +85,7 @@ compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = 
 compose-animation = { group = "androidx.compose.animation", name = "animation" }
 compose-ui = { group = "androidx.compose.ui", name = "ui" }
 compose-material3 = { group = "androidx.compose.material3", name = "material3" }
-# compose-ui already pulls ui-graphics transitively (see ui-1.7.5.pom), but the
+# compose-ui already pulls ui-graphics transitively (see the ui POM), but the
 # app compiles against Color/Path/Stroke directly, so the alias stays.
 compose-ui-graphics = { group = "androidx.compose.ui", name = "ui-graphics" }
 
@@ -79,7 +105,6 @@ org-json = { group = "org.json", name = "json", version.ref = "orgJson" }
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
 android-library = { id = "com.android.library", version.ref = "agp" }
-kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 hilt = { id = "com.google.dagger.hilt.android", version.ref = "hilt" }

@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -32,7 +33,6 @@ import androidx.compose.ui.unit.sp
 import com.meteor.memory.R
 import java.time.LocalDate
 import java.time.format.TextStyle
-import java.util.Locale
 
 /**
  * 日记页通用页头：左侧返回箭头、20sp 标题、右侧动作（如「预览」胶囊）。
@@ -98,7 +98,7 @@ internal fun DiaryScreenHeader(
  */
 @Composable
 internal fun diaryDayLabel(date: LocalDate): String {
-    val locale = Locale.getDefault()
+    val locale = LocalLocale.current.platformLocale
     return stringResource(
         R.string.diary_day_label,
         date.monthValue,

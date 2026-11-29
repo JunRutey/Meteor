@@ -40,10 +40,11 @@ Meteor 是本地优先的个人记忆档案。以下不变量**任何改动都�
 `gradle/` 下只有 `libs.versions.toml`，**没有** `gradlew`、`gradlew.bat`、`gradle/wrapper/`。
 这是有意的：CI 通过 `gradle/actions/setup-gradle` 注入固定版本。
 
-- CI 使用的 Gradle 版本：**8.11.1**（`.github/workflows/` 下 `ci.yml`、`codeql.yml`、
+- CI 使用的 Gradle 版本：**9.6.0**（`.github/workflows/` 下 `ci.yml`、`codeql.yml`、
   `release.yml`、`dependency-submission.yml` 四处一致）。
-- AGP 8.9.3 的最低要求正是 Gradle 8.11.1，升级 AGP 时必须同步核对这四个 workflow。
-- 本地想构建的话，自行安装 ≥8.11.1 的 Gradle 并直接执行 `gradle <task>`。
+- AGP 9.5.x 的最低要求是 Gradle 9.6.0（升级记录见 [ADR-077](adr/ADR-077-agp9-build-chain-upgrade.md)），
+  升级 AGP 时必须同步核对这四个 workflow。
+- 本地想构建的话，自行安装 ≥9.6.0 的 Gradle 并直接执行 `gradle <task>`。
 
 ### §2.2 验证以 CI 为准
 
@@ -97,6 +98,13 @@ gradle :app:assembleRelease --stacktrace --no-daemon
 某个第三方插件暂时不兼容时应该只是少一次复用，而不是让整条流水线红掉。
 若某次改动确实需要关闭（例如排查奇怪的任务图差异），用命令行 `--no-configuration-cache` 临时关，
 不要改仓库里的默认值。
+
+同一取舍下的另外两个开关（[ADR-077](adr/ADR-077-agp9-build-chain-upgrade.md)）：
+`org.gradle.configuration-cache.parallel=true` 让缓存条目并行存取（Gradle 9.x 孵化特性），
+`org.gradle.tooling.parallel=true` 并行化 Tooling API 动作（只影响 IDE sync）。
+两者都是纯优化，出问题时同样降级处理而不是硬撑。
+**Isolated Projects 暂不启用**：Gradle 9.6 里仍属实验性、违规即硬失败，
+不适合无人值守的 CI 首发；启用与否需另写 ADR。
 
 ---
 
@@ -778,9 +786,11 @@ feature 内需要同样的时长时，用同值常量并在注释里说明来源
 - 所有版本集中在 `gradle/libs.versions.toml`，**禁止在模块里硬编码版本号**。
 - 升级前先读目标 AAR 的 `META-INF/com/android/build/gradle/aar-metadata.properties`，
   确认 `minCompileSdk` 与 `minAndroidGradlePluginVersion` 不高于当前配置。
-- 当前约束：`compileSdk = 35`。要求 36/37 的依赖（media3 1.10+、core-ktx 1.17+、
-  lifecycle 2.11、navigation 2.10、hilt-navigation-compose 1.4、biometric 1.4）
-  必须等一次独立的 compileSdk 升级。
+- 当前约束：`compileSdk = 36`（[ADR-077](adr/ADR-077-agp9-build-chain-upgrade.md)）。
+  要求 36 的依赖已解锁：media3 已随 ADR-077 升到 1.10.1；core-ktx 1.17+、
+  lifecycle 2.11、navigation 2.10、hilt-navigation-compose 1.4、biometric 1.4
+  仍按 §17.2 各自单独提交。要求 37 的依赖（Compose BOM 2026.08+ 的 ui 1.12+ 等）
+  必须等下一次独立的 compileSdk 升级。
 - 显式声明你直接使用的东西，不要靠传递依赖编译。
 
 ### §17.4 禁止入库
