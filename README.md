@@ -62,10 +62,10 @@
 - 在 Actions 页面下载 `meteor-debug-apk` 构件即可安装
 - 打 `v*` 标签 → 触发 [`Release`](.github/workflows/release.yml)，生成签名 APK 并发布
 
-CI 固定使用 Gradle 8.11.1，并且**同时构建 debug 与 release 变体**——release 才跑 R8
+CI 固定使用 Gradle 9.6.0，并且**同时构建 debug 与 release 变体**——release 才跑 R8
 与资源压缩，只在发 tag 时才第一次执行收缩规则的话，规则写错会表现为发版失败而不是 PR 失败。
 
-本地想构建的话自行安装 ≥8.11.1 的 Gradle；验证仍以 CI 为准。
+本地想构建的话自行安装 ≥9.6.0 的 Gradle；验证仍以 CI 为准。
 详见 [开发手册 §2](docs/DEVELOPMENT.md#2-环境与验证闭环) 与 [AGENTS.md](AGENTS.md)。
 
 ## 模块结构
