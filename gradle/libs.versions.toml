@@ -42,10 +42,10 @@ splashscreen = "1.2.0"
 # Media (ADR-052 / ADR-053): playback plus image metadata stay on AndroidX only.
 # No FFmpeg: ffmpeg-kit was archived in 2025, and ExoPlayer +
 # MediaMetadataRetriever + ExifInterface already cover play, frames and metadata.
-# media3 stays on 1.9.x until its dedicated upgrade commit: 1.10.0 raised
-# minCompileSdk to 36, and compileSdk is now 36, so the 1.10.x line is
-# unlocked.
-media3 = "1.9.4"
+# media3 1.10.1 (newest 1.10.x patch): 1.10.0 raised minCompileSdk to 36 and
+# compileSdk is now 36 (verified against the AAR metadata). It still pulls
+# guava 33.3.1-android transitively, see the guava entry below.
+media3 = "1.10.1"
 exifinterface = "1.4.2"
 
 # security-crypto 1.1.0 is the first stable release since the 2020 alpha line;
@@ -55,7 +55,7 @@ exifinterface = "1.4.2"
 securityCrypto = "1.1.0"
 biometric = "1.2.0-alpha05"
 
-# media3 1.9.4 transitively pulls guava 33.3.1-android, which carries a
+# media3 1.10.1 still transitively pulls guava 33.3.1-android, which carries a
 # deserialization resource-exhaustion advisory (CompactHashMap and friends).
 # This entry exists so the constraint in feature-media can lift it to the
 # patched line without hardcoding a version outside this catalog.
