@@ -152,7 +152,7 @@ jobs:
           echo "$CHANGELOG 已包含 ${TAG}，应用内更新日志与 $NOTES 对齐。"
 
       - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           # On a tag push this is the pushed tag; on manual runs it is required input.
           tag_name: ${{ inputs.tag || github.ref_name }}
