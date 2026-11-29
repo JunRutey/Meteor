@@ -42,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.meteor.memory.R
@@ -49,7 +50,6 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
-import java.util.Locale
 
 private data class LunarDateSelection(
     val year: Int,
@@ -93,7 +93,7 @@ internal fun BirthDatePicker(
 ) {
     val today = remember { LocalDate.now() }
     val calendar = remember { ChineseLunarCalendar() }
-    val locale = Locale.getDefault()
+    val locale = LocalLocale.current.platformLocale
     val dateFormatter = remember(locale) {
         DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withLocale(locale)
     }

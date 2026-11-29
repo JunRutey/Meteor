@@ -29,7 +29,10 @@ compileSdk = "36"
 minSdk = "26"
 targetSdk = "36"
 
-composeBom = "2025.12.01"
+# Compose BOM 2026.06.01 (ui 1.11.4, material3 1.4.0): the newest BOM whose
+# artifacts accept compileSdk 36. BOM 2026.08+ maps ui 1.12.x, whose AAR
+# metadata requires minCompileSdk 37. See ADR-077.
+composeBom = "2026.06.01"
 coreKtx = "1.16.0"
 lifecycle = "2.10.0"
 activityCompose = "1.10.1"
@@ -82,7 +85,7 @@ compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = 
 compose-animation = { group = "androidx.compose.animation", name = "animation" }
 compose-ui = { group = "androidx.compose.ui", name = "ui" }
 compose-material3 = { group = "androidx.compose.material3", name = "material3" }
-# compose-ui already pulls ui-graphics transitively (see ui-1.7.5.pom), but the
+# compose-ui already pulls ui-graphics transitively (see the ui POM), but the
 # app compiles against Color/Path/Stroke directly, so the alias stays.
 compose-ui-graphics = { group = "androidx.compose.ui", name = "ui-graphics" }
 
