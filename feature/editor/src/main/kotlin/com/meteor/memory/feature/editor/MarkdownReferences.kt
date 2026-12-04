@@ -17,8 +17,11 @@ import com.meteor.memory.core.storage.MediaStore
  * The rule "a reference must be alone on its line" is what keeps the editor from
  * hiding characters inside a text field (ADR-049): only a whole line is lifted
  * out, so the text inside every text block stays byte-identical to storage.
+ *
+ * 公开给宿主的行级渲染器复用（如 `:app` 的日记分享图片）：解析规则只此一份，
+ * 宿主不得另行手写正则，否则同一条引用在预览与分享图里会分叉。
  */
-internal sealed interface LineReference {
+sealed interface LineReference {
 
     /** Markdown alt text — doubles as the description (ADR-049). */
     val caption: String
@@ -30,7 +33,7 @@ internal sealed interface LineReference {
     data class Media(val id: String, override val caption: String) : LineReference
 }
 
-internal object MarkdownReferences {
+object MarkdownReferences {
 
     /** Anchored on the whole line, so an inline reference stays editable text. */
     private val REFERENCE_LINE = Regex("""^!\[([^\]]*)]\(([^)]+)\)$""")
