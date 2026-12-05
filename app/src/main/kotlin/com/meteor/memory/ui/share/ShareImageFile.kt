@@ -32,4 +32,23 @@ internal object ShareImageFile {
         val stem = if (pageCount <= 1) "" else "-${pageIndex + 1}"
         return "meteor-diary-$date-$timestampMs$stem.png"
     }
+
+    /**
+     * 防覆盖命名：同名已存在时追加 `-1`、`-2`……
+     *
+     * Android 10+ 写 MediaStore 会自动改名，用不着它；Android 8/9 直接写
+     * 公共目录，同一天的第二次保存只能靠它避让，绝不覆盖已有的分享图。
+     */
+    fun uniqueName(name: String, exists: (String) -> Boolean): String {
+        if (!exists(name)) return name
+        val dot = name.lastIndexOf('.')
+        val stem = if (dot > 0) name.substring(0, dot) else name
+        val suffix = if (dot > 0) name.substring(dot) else ""
+        var index = 1
+        while (true) {
+            val candidate = "$stem-$index$suffix"
+            if (!exists(candidate)) return candidate
+            index++
+        }
+    }
 }
