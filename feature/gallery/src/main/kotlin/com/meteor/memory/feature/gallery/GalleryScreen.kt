@@ -193,10 +193,20 @@ fun GalleryScreen(
     animationsEnabled: Boolean = true,
     /**
      * Opens the device media picker (图片 / 视频 / 音频); the import runs through
-     * the shared MediaStore pipeline (ADR-068). Null hides the sheet row.
+     * the shared MediaStore pipeline (ADR-068).
+     *
+     * Which picker appears is the **host's** decision and follows the user's
+     * `MediaPickerMode` setting (ADR-059) — the album does not choose, it only
+     * reports the intent. Null hides the sheet row.
      */
     onImportMedia: (() -> Unit)? = null,
-    /** Opens the document picker (ADR-065). Null hides the sheet row. */
+    /**
+     * Opens the document picker (ADR-065). Null hides the sheet row.
+     *
+     * Deliberately **not** tied to `MediaPickerMode`: the in-app picker only lists
+     * what `MediaStore` indexes (pictures, video, audio), and a document is not in
+     * it. The host therefore always uses the system document picker here.
+     */
     onImportFiles: (() -> Unit)? = null,
     /** Non-null while an import is running; disables the import entry. */
     importing: GalleryImportSource? = null,
