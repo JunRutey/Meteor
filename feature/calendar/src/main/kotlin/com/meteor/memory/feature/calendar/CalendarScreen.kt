@@ -47,15 +47,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.MaskFilter
 import androidx.compose.ui.graphics.BlurStyle
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.MaskFilter
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -130,17 +131,18 @@ private fun Modifier.moodGlow(selected: Boolean, animationsEnabled: Boolean): Mo
     if (glow <= 0.001f) return this
     return this.drawBehind {
         val reach = 12.dp.toPx()
+        val radius = size.minDimension / 2f
         drawIntoCanvas { canvas ->
             // Two blurred layers of the same circle: a tight contact halo plus a
             // wide faint one. One layer reads as a blur, two as a falloff.
             canvas.drawCircle(
-                center = center,
-                radius = size.minDimension / 2f,
+                center = Offset(size.width / 2f, size.height / 2f),
+                radius = radius,
                 paint = moodGlowPaint(hue, glow * 0.6f, reach * 0.38f),
             )
             canvas.drawCircle(
-                center = center,
-                radius = size.minDimension / 2f,
+                center = Offset(size.width / 2f, size.height / 2f),
+                radius = radius,
                 paint = moodGlowPaint(hue, glow * 0.42f, reach),
             )
         }
