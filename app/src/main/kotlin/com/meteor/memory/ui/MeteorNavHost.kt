@@ -772,8 +772,13 @@ fun MeteorNavHost(
             val truncated by galleryViewModel.truncated.collectAsStateWithLifecycle()
 
             val pickFiles = rememberAttachmentPicker(galleryViewModel::importFiles)
-            // 添加媒体（ADR-068）：设备选择器 → MediaImporter 逐张加密入库。
-            val pickMedia = rememberMediaUriPicker(galleryViewModel::importMedia)
+            // 媒体行的选择器**跟随设置**（ADR-059 / ADR-078）：内置选择器选出的条目
+            // 带 EXIF 拍摄时间与时长，「按源数据排序」依赖它；系统选择器则只给 URI。
+            // 与日记编辑器、人物页用的是同一个判断，用户在哪改设置这里都跟着变。
+            val systemMediaPicker = rememberMediaUriPicker(galleryViewModel::importMedia)
+            HandleMediaPickerResult(navController) { uris ->
+                galleryViewModel.importMedia(uris.map { uri -> Uri.parse(uri) })
+            }
 
             RefreshOnResume { galleryViewModel.refresh() }
 
@@ -793,7 +798,17 @@ fun MeteorNavHost(
                 onClearDate = galleryViewModel::clearDateFilter,
                 truncated = truncated,
                 truncatedLimit = GalleryViewModel.MAX_ITEMS,
-                onImportMedia = pickMedia,
+                onImportMedia = {
+                    if (mediaPickerMode == MediaPickerMode.IN_APP) {
+                        navController.navigate(
+                            mediaPickerRoute(personId = null, kinds = MediaKind.entries.toSet()),
+                        )
+                    } else {
+                        systemMediaPicker()
+                    }
+                },
+                // 文件行**不**跟随设置：内建选择器只列 MediaStore 里的图片/视频/音频，
+                // 文档（txt、聊天记录、压缩包）不在它的索引里，只能走系统文档选择器。
                 onImportFiles = pickFiles,
                 importing = importing,
                 importProgress = importProgress,

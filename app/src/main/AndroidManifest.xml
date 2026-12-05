@@ -39,6 +39,15 @@
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
+
+    <!--
+        分享图「保存到本地」直存系统相册的 Pictures/<应用名>/ 目录：Android 10+
+        走 MediaStore（分区存储）不需要任何权限，Android 8/9 写公共目录才需要
+        这一条，故按惯例把上限收在 28。
+    -->
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
     <application
         android:name=".MeteorApp"
         android:allowBackup="false"
