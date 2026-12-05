@@ -23,7 +23,7 @@ class DiaryShareBodyTest {
 
     @Test
     fun `overflow starts a new page without splitting a line`() {
-        val pages = DiaryShareBody.paginate(listOf(60, 60, 10), budgetPx = 100)
+        val pages = DiaryShareBody.paginate(listOf(40, 60, 10), budgetPx = 100)
         assertEquals(listOf(0..1, 2..2), pages.slices)
         assertFalse(pages.truncated)
     }
