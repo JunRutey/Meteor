@@ -1,5 +1,7 @@
 package com.meteor.memory.ui.share
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -25,9 +27,11 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.drawText
@@ -89,14 +93,19 @@ private fun DiaryShareCard(
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Image(
-                painter = painterResource(R.mipmap.ic_launcher_round),
-                contentDescription = null,
-                modifier = Modifier
-                    .size(30.dp)
-                    .clip(CircleShape),
+            val appIcon = rememberAppIcon(
+                sizePx = with(LocalDensity.current) { APP_ICON_SIZE.roundToPx() },
             )
-            Spacer(modifier = Modifier.width(10.dp))
+            if (appIcon != null) {
+                Image(
+                    bitmap = appIcon,
+                    contentDescription = null,
+                    modifier = Modifier
+                        .size(APP_ICON_SIZE)
+                        .clip(CircleShape),
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+            }
             Text(
                 text = stringResource(R.string.app_name),
                 style = MaterialTheme.typography.titleMedium,
@@ -223,6 +232,42 @@ private fun ShareReference(
         }
     }
 }
+
+/** 分享图左上角应用图标的边长。 */
+private val APP_ICON_SIZE = 30.dp
+
+/**
+ * 把启动图标栅格化成位图，供分享卡使用。
+ *
+ * `painterResource` 只支持 VectorDrawable 与 PNG/JPG/WEBP 等位图资源，而
+ * `mipmap-anydpi-v26/ic_launcher_round` 是 `<adaptive-icon>` XML，直接抛
+ * `IllegalArgumentException`（真机冒烟日志 2026-12-05）。所以这里让
+ * `AdaptiveIconDrawable` 自己画进位图：自适应图标视口是 108dp、安全圆是
+ * 72dp，按 108/72 放大取中心再裁圆，效果与启动器的圆形图标一致。
+ *
+ * 失败时返回 null，卡面退化为只有应用名，绝不因此让分享页崩掉。
+ */
+@Composable
+private fun rememberAppIcon(sizePx: Int): ImageBitmap? {
+    val context = LocalContext.current
+    return remember(context, sizePx) {
+        runCatching {
+            val drawable = context.getDrawable(R.mipmap.ic_launcher_round)
+                ?: return@runCatching null
+            val outer = (sizePx * ADAPTIVE_VIEWPORT / ADAPTIVE_SAFE_DIAMETER).toInt()
+            val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bitmap)
+            val offset = (outer - sizePx) / 2
+            drawable.setBounds(-offset, -offset, outer - offset, outer - offset)
+            drawable.draw(canvas)
+            bitmap.asImageBitmap()
+        }.getOrNull()
+    }
+}
+
+/** 自适应图标视口与安全圆直径（dp），提取图标时按两者之比放大取中心。 */
+private const val ADAPTIVE_VIEWPORT = 108f
+private const val ADAPTIVE_SAFE_DIAMETER = 72f
 
 /**
  * 右下角的时间水印：一枚半透明圆角小签，写着「日记的时间」。
