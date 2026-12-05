@@ -1025,7 +1025,7 @@ feature 的 Composable 一律通过参数接收状态、通过回调向上报告
 |---|---|---|
 | `feature-settings` | `SettingsRepository`、`AppSettings`、`DarkMode`/`FontScale`/`MediaPickerMode`、`SettingsScreen` | `DataStore<Preferences>`；调用三个 `migrate*` 与 `seedPeopleTags` |
 | `feature-calendar` | `CalendarScreen`、`CalendarHeader`、`Mood.emoji()` | 全部状态（month/today/moods/…）与所有意图的持久化 |
-| `feature-editor` | `EditorModule`、`MarkdownEditorModule`、`MarkdownField`、`MarkdownPreview`、`MarkdownEditing`、`MediaBlockState` | 插入/删除/图片解析回调；`LocalMediaHost` |
+| `feature-editor` | `EditorModule`、`MarkdownEditorModule`、`MarkdownField`、`MarkdownPreview`、`MarkdownEditing`、`MarkdownStyles`、`MarkdownReferences`/`LineReference`、`MediaBlockState` | 插入/删除/图片解析回调；`LocalMediaHost` |
 | `feature-media` | `MediaHost`、`ProvideMediaHost`、`MediaThumb`、`VideoPlayerCard`、`AudioPlayerCard`、`MediaPickerScreen`、`MediaStreamDataSource` | 一个 `MediaHost` 实例并包住整棵树 |
 | `feature-gallery` | `GalleryScreen`、`MediaViewerScreen`、`GalleryKind`/`GallerySortMode`/`GalleryFilter`/`GalleryItem` | 已排好序的 `GalleryDay` 列表；删除只发意图；`onAddMedia` 由宿主打开媒体选择器 |
 | `feature-people` | `PeopleListScreen`、`PersonDetailScreen`、`PersonEditScreen`、`PeopleTagLibrary` | `availableTags`、标签持久化、媒体路由 |

@@ -21,6 +21,10 @@ captures/
 
 # Local-only tooling (session CA bundle, scratch)
 .tools/
+# Local scratch: PR bodies, CI log dumps
+.tmp-r/
+# 诊断日志导出（真机冒烟时临时放进仓库根目录），不入库
+/meteor-log-*.txt
 # Agent/workspace memory: local session state, never part of the archive sources
 .workbuddy/
 

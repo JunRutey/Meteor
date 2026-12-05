@@ -225,6 +225,22 @@
 
     <string name="diary_preview_edit">修改日记</string>
 
+    <!-- 日记分享图片 -->
+    <string name="diary_share">分享</string>
+    <string name="diary_share_title">分享日记</string>
+    <string name="diary_share_hint">左上角是应用标识，右下角是日记的时间水印。</string>
+    <string name="diary_share_save">保存到本地</string>
+    <string name="diary_share_send">分享…</string>
+    <string name="diary_share_saved">图片已保存</string>
+    <string name="diary_share_failed">生成或分享图片失败，请重试。</string>
+    <string name="diary_share_clip_label">日记图片</string>
+    <string name="diary_share_chooser">分享到…</string>
+    <string name="diary_share_image_missing">（图片未能载入）</string>
+    <string name="diary_share_truncated">……内容过长，这张图片只截取了前面部分。</string>
+    <string name="diary_share_page_marker">%1$d / %2$d</string>
+    <string name="diary_share_page_label">第 %1$d / %2$d 张，左右滑动切换</string>
+    <string name="diary_share_saved_many">已保存 %1$d 张图片</string>
+
     <!-- 每日一问（ADR-068）：界面文案在 :feature-question，这里只放通知与跳转失败提示。 -->
     <string name="question_notification_title">你有个问题等着回答</string>
     <string name="question_notification_body">%1$s</string>

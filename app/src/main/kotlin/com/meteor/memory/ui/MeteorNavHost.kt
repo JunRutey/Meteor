@@ -1316,6 +1316,9 @@ fun MeteorNavHost(
                 // Without this the preview fell back to "pending" for every
                 // `meteor://media/` card (ADR-064).
                 resolveMedia = viewModel::mediaState,
+                // 分享图唤起的系统分享框也是「我们自己打开的系统界面」，
+                // 应用锁状态机要放行这段往返（与相册分享同一处理）。
+                onSystemScreenOpened = onSystemScreenOpened,
                 onActivate = { target ->
                     when {
                         target.startsWith("meteor://image/") ||

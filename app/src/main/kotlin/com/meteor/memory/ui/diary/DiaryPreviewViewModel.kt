@@ -33,6 +33,8 @@ data class DiaryPreviewState(
     val date: LocalDate,
     /** 写下这份记录的时刻（本地化）；记录还没写过时为空。 */
     val writtenAtLabel: String? = null,
+    /** 时间水印用的写入时刻（`yyyy-MM-dd HH:mm`），分享图右下角展示。 */
+    val watermarkLabel: String? = null,
     /** 补写：写于另一天。主日期只剩那天本身，写入时刻挪到「记录于」。 */
     val backfilled: Boolean = false,
     val body: String = "",
@@ -66,6 +68,7 @@ class DiaryPreviewViewModel @Inject constructor(
             _state.update {
                 it.copy(
                     writtenAtLabel = writtenAt?.let(::formatAt),
+                    watermarkLabel = writtenAt?.let(::formatWatermark),
                     backfilled = writtenAt != null && DiaryDates.isBackfilled(date, writtenAt),
                     body = document?.body.orEmpty(),
                     exists = document != null,
@@ -110,6 +113,12 @@ class DiaryPreviewViewModel @Inject constructor(
     private fun formatAt(instant: Instant): String =
         DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT)
             .withLocale(Locale.getDefault())
+            .withZone(ZoneId.systemDefault())
+            .format(instant)
+
+    /** 水印固定用数字格式，与正文里的 `meteor-sig` 时间戳同一种气质。 */
+    private fun formatWatermark(instant: Instant): String =
+        DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", Locale.ROOT)
             .withZone(ZoneId.systemDefault())
             .format(instant)
 
