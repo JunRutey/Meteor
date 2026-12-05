@@ -1,8 +1,13 @@
 name: Prerelease
 
-# Publishes the artifact that `CI` already built and signed for a *ready* pull
-# request (ADR-079). It never builds anything: the APK comes from the CI run
+# Publishes the artifact that `Shrink` already built and signed for a *ready*
+# pull request (ADR-079). It never builds anything: the APK comes from the run
 # that produced it, so a pull request is compiled exactly once.
+#
+# The upstream workflow is `Shrink`, not `CI`, because that is where the R8
+# artifact comes from — and because its success already means "R8 ran green on
+# this commit", which is the condition a prerelease should depend on. `CI` alone
+# proves the debug build works, not that the shrunken one does.
 #
 # Why `workflow_run` and not a job inside CI: a pull request's workflow file is
 # taken from the pull request itself, while this workflow always comes from the
@@ -10,8 +15,8 @@ name: Prerelease
 # publishes is not the code under review.
 #
 # Gating, in order:
-#   1. the CI run came from a pull request            (main pushes never ship)
-#   2. that CI run succeeded                          (only green builds publish)
+#   1. the Shrink run came from a pull request        (main pushes never ship)
+#   2. that Shrink run succeeded                      (only green builds publish)
 #   3. the pull request comes from this repository    (fork code is never signed)
 #   4. the run is for the pull request's current head (no stale artifact)
 #   5. the pull request is open, ready and targets main
@@ -19,7 +24,7 @@ name: Prerelease
 
 on:
   workflow_run:
-    workflows: [ 'CI' ]
+    workflows: [ 'Shrink' ]
     types: [ completed ]
 
 permissions:
@@ -110,7 +115,7 @@ jobs:
           out "head_sha=$HEAD_SHA"
           echo "关联 PR #$PR（$SHA）"
 
-      - name: Download the CI artifact
+      - name: Download the Shrink artifact
         if: steps.pr.outputs.skip == 'false'
         uses: actions/download-artifact@v8
         with:

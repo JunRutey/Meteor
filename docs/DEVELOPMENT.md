@@ -62,7 +62,7 @@ gh run view <run-id> --log-failed
 
 ### §2.3 CI 做什么
 
-`CI` 工作流四个 job（[ADR-079](adr/ADR-079-branch-ci-and-prerelease-channels.md)）：
+`CI` 工作流三个 job（[ADR-079](adr/ADR-079-branch-ci-and-prerelease-channels.md)）：
 
 1. `module-graph`（显示名 `Module graph`）— 只跑 `tools/check-module-graph.sh`，不启动 Gradle。
    校验 §3 的依赖边。
@@ -74,8 +74,10 @@ gh run view <run-id> --log-failed
 gradle :app:assembleDebug testDebugUnitTest :app:lintDebug --stacktrace --no-daemon
 ```
 
-4. `release-shrink`（显示名 `Release shrink (R8)`）— 同样 `needs: module-graph`，与 `verify` **并行**，
-   但**只在 PR、`main` 推送与手动派发时运行**（开发分支推送不跑，见 §2.4）：
+R8 那条线在**另一个工作流** `Shrink` 里（[ADR-079](adr/ADR-079-branch-ci-and-prerelease-channels.md) §二.2）：
+
+`release-shrink`（显示名 `Release shrink (R8)`）— **只在 PR、`main` 推送与手动派发时触发**，
+开发分支推送根本不启动这个工作流：
 
 ```bash
 gradle :app:assembleRelease -Pmeteor.versionName=<预发行或正式版版本号> --stacktrace --no-daemon
@@ -85,10 +87,13 @@ gradle :app:assembleRelease -Pmeteor.versionName=<预发行或正式版版本号
 APK 里读回的 `versionName` 与注入值一致、`main` 上必须已签名；
 最后把 APK 与 `build-info.json` 作为 `meteor-release-apk` 构件上传。
 
-**为什么 R8 单独成 job**：`:app:assembleRelease` 必须在 CI 里跑 —— release 变体开了 R8 +
-资源压缩，只在发 tag 时才第一次执行收缩规则的话，规则写错会表现为"发版失败"而不是"门禁失败"。
-但 R8 加资源收缩在这个 16 模块工程里单独就要 3 分钟以上，与 debug 构建串在一条命令里，
-等于让每个 PR 都等收缩器跑完才出结论。
+**为什么 R8 单独成一个工作流，而不是 `CI` 里带 `if:` 的作业**：被 `if:` 跳过的作业
+仍会发布一条 check run，而 GitHub 把 skipped 算作必选检查通过——于是「推分支时跳过」
+会在那个 commit 上留下一条 `Release shrink (R8) = skipped`，之后基于同一 commit 的 PR
+就可能凭它合入。独立工作流不会被分支推送触发，这个检查名也就只可能来自一次真实的 R8 运行。
+
+`Prerelease` 依赖的是 `Shrink` 的成功（不是 `CI`）：它要的就是那个 R8 构件，
+而「`Shrink` 绿」本身就等价于「R8 在这个 commit 上跑通了」。
 
 ### §2.4 分支、PR 与门禁
 
@@ -104,13 +109,13 @@ APK 里读回的 `versionName` 与注入值一致、`main` 上必须已签名；
 功能分支（`feat/<name>`）的流程：
 
 1. 推分支 → CI 只跑 light（`Module graph` + `Workflow lint` + `Build / Test / Lint`），不等 R8；
-2. 开 **草稿** PR → R8 照常跑（草稿不发预发行，但要验证收缩规则）；
-3. 转**正式** PR → `Prerelease` 在 CI 绿了之后自动生成一条预发行（§18.4）；
+2. 开 **草稿** PR → `Shrink` 照常跑 R8（草稿不发预发行，但要验证收缩规则）；
+3. 转**正式** PR → `Prerelease` 在 `Shrink` 绿了之后自动生成一条预发行（§18.4）；
 4. 合并后 `main` 上再跑一次全量（含 R8），且必须签名。
 
-> **为什么草稿也跑 R8**：GitHub 把 `skipped` 算作必选检查通过，而草稿时跳过的 R8 会在
-> 同一个 commit SHA 上留下一条 skipped 记录；把 PR 标为 ready 并不换 SHA，于是分支保护
-> 可能在一个从未跑过 R8 的提交上放行。省 3 分钟、赔掉门槛，不划算。
+> **为什么 R8 不在 `CI` 里做条件跳过**：被 `if:` 跳过的作业仍会发布 check run，
+> 而 GitHub 把 skipped 算作必选检查通过。`Release shrink (R8)` 因此必须待在
+> 「分支推送不会触发」的独立工作流里，否则门槛可以被一条 skipped 记录满足。
 >
 > **为什么 `ci.yml` 的 `pull_request` 不设 `paths-ignore`**：GitHub 把 `skipped`
 > 也算作必选检查通过，但**从未上报**（`Expected`/`pending`）会一直卡住合并。

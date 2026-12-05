@@ -60,13 +60,13 @@
 
 - 推送到**任意分支**或提交 PR → 触发 [`CI`](.github/workflows/ci.yml)
 - 在 Actions 页面下载 `meteor-debug-apk` 构件即可安装
-- **转正式 PR 且 CI 绿了** → [`Prerelease`](.github/workflows/prerelease.yml) 自动发布预发行，
-  装的就是 CI 刚产出的那个 R8 签名包，不重新构建
+- **转正式 PR 且 R8 绿了** → [`Prerelease`](.github/workflows/prerelease.yml) 自动发布预发行，
+  装的就是 [`Shrink`](.github/workflows/shrink.yml) 刚产出的那个 R8 签名包，不重新构建
 - 打 `v*` 标签 → 触发 [`Release`](.github/workflows/release.yml)，生成签名 APK 并发布正式版
 
-CI 固定使用 Gradle 9.6.0。R8 与资源压缩只在 **PR（含草稿）、合并到 `main`、手动派发**时跑；
-开发分支推送只跑 debug 构建、单测与 lint——日常迭代不必为收缩器排队，
-而收缩规则写错仍然会拦在 PR 上。
+CI 固定使用 Gradle 9.6.0。R8 与资源压缩在独立的 [`Shrink`](.github/workflows/shrink.yml) 工作流里，
+只在 **PR（含草稿）、合并到 `main`、手动派发**时触发；开发分支推送只跑 debug 构建、单测与 lint——
+日常迭代不必为收缩器排队，而收缩规则写错仍然会拦在 PR 上。
 
 预发行与正式版**同包名**，不能同时安装；应用内「设置 → 应用更新 → 更新渠道」
 可以在两者之间切换。详见 [ADR-079](docs/adr/ADR-079-branch-ci-and-prerelease-channels.md)。

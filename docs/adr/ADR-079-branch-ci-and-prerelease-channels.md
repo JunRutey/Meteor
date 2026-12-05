@@ -27,11 +27,12 @@
 
 | 工作流 | 触发 | 产物 | 会不会发布 |
 | --- | --- | --- | --- |
-| `CI` | 任意分支 push、PR → main、手动 | debug APK、测试与 lint 报告、**R8 签名包** | 否（只上传构件） |
-| `Prerelease` | `CI` 完成（`workflow_run`） | 复用上一环的构件 | 是，`prerelease: true` |
+| `CI` | 任意分支 push、PR → main、手动 | debug APK、测试与 lint 报告 | 否 |
+| `Shrink` | **仅** PR → main、`main` push、手动 | **R8 签名包** + `build-info.json` | 否（只上传构件） |
+| `Prerelease` | `Shrink` 完成（`workflow_run`） | 复用上一环的构件 | 是，`prerelease: true` |
 | `Release` | 推正式 tag、手动 | 从 tag 独立重建的签名包 | 是，正式版 |
 
-**关键改动：预发行的包不是新建的，是 `CI` 已经产出的那一个。** `Prerelease` 只做
+**关键改动：预发行的包不是新建的，是 `Shrink` 已经产出的那一个。** `Prerelease` 只做
 「验签 → 改名 → 建 Release」，因此一个 PR 在一次评审里只编译一次（debug + release），
 而不再是「CI 编两次 + 发布再编一次」。
 
@@ -41,30 +42,30 @@
 `Dependency submission` 同样**保持独立**：它需要 `contents: write`，而 PR 触发的工作流
 文件取自 PR 自身，把写权限作业放进一个 PR 可编辑的文件会破坏安全边界。
 
-### 二.2 R8 在 PR 上跑，在开发分支推送时不跑
+### 二.2 R8 单独成一个工作流，而不是 `CI` 里的一个条件作业
 
-`release-shrink`（显示名 `Release shrink (R8)`）在三种情况下运行：
+| 事件 | `CI`（light） | `Shrink`（R8） |
+| --- | --- | --- |
+| 开发分支 push | ✅ | **不触发** |
+| PR（含草稿） | ✅ | ✅ |
+| 合并到 `main` | ✅ | ✅（**必须签名**，缺 secret 直接失败） |
+| 手动派发 | ✅ | ✅ |
 
-```yaml
-github.event_name == 'pull_request' ||
-(github.event_name == 'push' && github.ref == 'refs/heads/main') ||
-github.event_name == 'workflow_dispatch'
-```
+第一版把 R8 写成 `ci.yml` 里带 `if:` 的作业，条件是「非草稿 PR / main / 手动」。
+在真实 CI 里验证后发现这不成立，原因值得记下来：
 
-| 事件 | light | R8 | 说明 |
-| --- | --- | --- | --- |
-| 开发分支 push | ✅ | ❌ | 日常迭代，不排 3 分钟收缩 |
-| PR（含草稿） | ✅ | ✅ | 评审门槛 |
-| 合并到 `main` | ✅ | ✅（**必须签名**） | 缺 secret 直接失败 |
-| 手动派发 | ✅ | ✅ | 救火 |
+**被 `if:` 跳过的作业仍然会发布一条 check run，而 GitHub 把 skipped 算作必选检查通过。**
+于是「推开发分支 → 该作业被跳过」会在那个 commit 上留下 `Release shrink (R8) = skipped`；
+之后基于同一 commit 开 PR 时，重复记录里只要有一条 skipped，分支保护在「跳过=通过」的语义下
+就不再有意义（实测同一 SHA 上同时出现 `Release shrink (R8)` 的 `skipped` 与 `success` 两条记录）。
 
-**草稿 PR 也跑 R8**，虽然那会多花 3 分钟。原因是一个容易被忽略的语义：
-GitHub 把 `skipped` 当作**必选检查通过**，而「草稿时跳过 R8」会在同一个 commit SHA 上留下
-一条 skipped 记录；把这个 PR 标为 ready 并不会换 SHA，于是分支保护可能在这个提交
-从未跑过 R8 的情况下就满足条件。**门槛上的省时，换来的是一个刚好在门槛位置的洞。**
-多花的时间是便宜的那一侧。
+拆成独立工作流后，分支推送**根本不触发**这个工作流，因此**这个检查名只可能由一次真实的
+R8 运行产生**，不存在歧义。代价是多一个 workflow 文件，换来的是门槛可以被证明。
 
-`Prerelease` 在 R8 绿了之后才触发（`workflow_run.conclusion == 'success'`），
+草稿 PR 同样跑 R8：草稿是评审的预演，收缩规则与签名同样值得在那时验证，而它已经不再是
+「省 3 分钟就会漏掉验证」的那种省法。
+
+`Prerelease` 在 `Shrink` 绿了之后才触发（`workflow_run.conclusion == 'success'`），
 所以「CI 绿了才发预发行」不是约定，而是链路结构。草稿仍然不发预发行——
 那是「要不要对外发布」的问题，与「要不要验证」是两件事。
 
@@ -154,12 +155,12 @@ enum class UpdateChannel { STABLE, PRERELEASE }   // feature-settings
 - 不允许强推、不允许删除分支。
 
 > **「跳过」的语义**：GitHub 把 `success`、`skipped`、`neutral` 都算作通过必选检查，
-> 只有**从未上报**（停在 `Expected`/`pending`）才会拦住合并。这正是两条触发规则的原因：
+> 只有**从未上报**（停在 `Expected`/`pending`）才会拦住合并。这是本次两处设计的根因：
 >
-> - `ci.yml` 的 `pull_request` 触发**故意不设 `paths-ignore`**：被路径过滤掉的 PR 会让
->   `Release shrink (R8)` 永远停在 `Expected`，把本该合入的 PR 卡死；
-> - 不能靠「条件跳过」来表达「这个 PR 不需要 R8」——那等于放行；
-> - 所以草稿也跑 R8（§二.2），省下的是 3 分钟，赔上的是门槛本身。
+> - **PR 触发不设 `paths-ignore`**：被路径过滤掉的 PR 会让必选检查永远停在 `Expected`，
+>   把本该合入的 PR 卡死；
+> - **R8 拆成独立工作流**（§二.2）：只要一个必经触发的作业能被 `if:` 跳过，
+>   就会被跳过的那次「通过」污染门槛。不让它出现在会被跳过的工作流里，是唯一干净的做法。
 
 ## 三、R1 四问
 

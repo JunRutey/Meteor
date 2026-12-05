@@ -37,9 +37,10 @@
 | **正式版** | `Release` 工作流 | 推送 `v<major>.<minor>.<patch>` 标签，且标签必须在 `main` 上 |
 | **预发行** | `Prerelease` 工作流 | **自动**，转正式 PR 且 CI 绿了之后 |
 
-- R8 在 PR（含草稿）、合并到 `main`、手动派发时跑；开发分支推送不跑。
-  草稿也跑是因为「跳过」在分支保护里算通过，省下的 3 分钟会变成门槛上的洞。
-- 预发行的包就是 `CI` 产出的那一个，`Prerelease` 不重新构建。
+- R8 在 `Shrink` 工作流里：只有 PR（含草稿）、合并到 `main`、手动派发触发，
+  开发分支推送根本不启动它。它必须是**独立工作流**——被 `if:` 跳过的作业仍会发布
+  check run，而 GitHub 把 skipped 算作必选检查通过，门槛会被一条跳过记录满足。
+- 预发行的包就是 `Shrink` 产出的那一个，`Prerelease` 不重新构建。
 - fork 的 PR 永不签名、永不发布。
 - 详见 [ADR-079](docs/adr/ADR-079-branch-ci-and-prerelease-channels.md)。
 
