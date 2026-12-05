@@ -228,6 +228,7 @@
     <!-- 日记分享图片 -->
     <string name="diary_share">分享</string>
     <string name="diary_share_title">分享日记</string>
+    <string name="diary_share_hint">左上角是应用标识，右下角是日记的时间水印。</string>
     <string name="diary_share_save">保存到本地</string>
     <string name="diary_share_send">分享…</string>
     <string name="diary_share_saved">图片已保存</string>

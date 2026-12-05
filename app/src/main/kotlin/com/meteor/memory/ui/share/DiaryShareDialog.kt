@@ -6,6 +6,7 @@ import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,8 +14,11 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -25,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -114,12 +119,20 @@ internal fun DiaryShareDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         title = { Text(text = stringResource(R.string.diary_share_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                // 预览卡：圆角 + 描边，所见即最终生成的那张图。
+                val previewShape = MaterialTheme.shapes.medium
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 300.dp)
-                        .verticalScroll(rememberScrollState()),
+                        .heightIn(max = 320.dp)
+                        .verticalScroll(rememberScrollState())
+                        .clip(previewShape)
+                        .border(
+                            width = 1.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant,
+                            shape = previewShape,
+                        ),
                 ) {
                     Image(
                         bitmap = bitmap,
@@ -131,6 +144,14 @@ internal fun DiaryShareDialog(
                             ),
                         contentScale = ContentScale.FillWidth,
                     )
+                }
+                Text(
+                    text = stringResource(R.string.diary_share_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (busy) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 }
                 when (status) {
                     ShareStatus.Idle -> Unit
@@ -148,7 +169,12 @@ internal fun DiaryShareDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = sendShare, enabled = !busy) {
+            // 「分享…」是主行动，用实心胶囊按钮；「保存到本地」保持低调的文字按钮。
+            Button(
+                onClick = sendShare,
+                enabled = !busy,
+                shape = RoundedCornerShape(20.dp),
+            ) {
                 Text(text = stringResource(R.string.diary_share_send))
             }
         },

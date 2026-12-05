@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -101,9 +100,10 @@ private fun DiaryShareCard(
                     contentDescription = null,
                     modifier = Modifier
                         .size(APP_ICON_SIZE)
-                        .clip(CircleShape),
+                        // 只留很小的圆角：图标要完整可辨，不做圆形裁切。
+                        .clip(RoundedCornerShape(8.dp)),
                 )
-                Spacer(modifier = Modifier.width(10.dp))
+                Spacer(modifier = Modifier.width(12.dp))
             }
             Text(
                 text = stringResource(R.string.app_name),
@@ -242,7 +242,7 @@ private fun ShareReference(
 }
 
 /** 分享图左上角应用图标的边长。 */
-private val APP_ICON_SIZE = 30.dp
+private val APP_ICON_SIZE = 32.dp
 
 /**
  * 把启动图标栅格化成位图，供分享卡使用。
@@ -250,8 +250,11 @@ private val APP_ICON_SIZE = 30.dp
  * `painterResource` 只支持 VectorDrawable 与 PNG/JPG/WEBP 等位图资源，而
  * `mipmap-anydpi-v26/ic_launcher_round` 是 `<adaptive-icon>` XML，直接抛
  * `IllegalArgumentException`（真机冒烟日志 2026-12-05）。所以这里让
- * `AdaptiveIconDrawable` 自己画进位图：自适应图标视口是 108dp、安全圆是
- * 72dp，按 108/72 放大取中心再裁圆，效果与启动器的圆形图标一致。
+ * `AdaptiveIconDrawable` 自己画进位图。
+ *
+ * **完整优先**：按图标自身视口 1:1 绘制、只留很小的圆角，不再按启动器的
+ * 108/72 安全区放大取中心——那会把图标四角的内容裁掉（真机反馈"图标显示
+ * 不完整"）。分享图里的品牌标识要的是完整可辨，不是与启动器像素级一致。
  *
  * 失败时返回 null，卡面退化为只有应用名，绝不因此让分享页崩掉。
  */
@@ -264,20 +267,14 @@ private fun rememberAppIcon(sizePx: Int): ImageBitmap? {
         runCatching {
             val drawable = resources.getDrawable(R.mipmap.ic_launcher_round, null)
                 ?: return@runCatching null
-            val outer = (sizePx * ADAPTIVE_VIEWPORT / ADAPTIVE_SAFE_DIAMETER).toInt()
             val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(bitmap)
-            val offset = (outer - sizePx) / 2
-            drawable.setBounds(-offset, -offset, outer - offset, outer - offset)
+            drawable.setBounds(0, 0, sizePx, sizePx)
             drawable.draw(canvas)
             bitmap.asImageBitmap()
         }.getOrNull()
     }
 }
-
-/** 自适应图标视口与安全圆直径（dp），提取图标时按两者之比放大取中心。 */
-private const val ADAPTIVE_VIEWPORT = 108f
-private const val ADAPTIVE_SAFE_DIAMETER = 72f
 
 /**
  * 右下角的时间水印：一枚半透明圆角小签，写着「日记的时间」。
