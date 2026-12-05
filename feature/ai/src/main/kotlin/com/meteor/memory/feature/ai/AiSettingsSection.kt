@@ -164,12 +164,7 @@ fun AiSettingsSection(
                 singleLine = true,
                 // The model is what the user sends their words to, so this field takes
                 // the primary hue — the same one the composer and the user's bubble wear.
-                label = {
-                    Text(
-                        text = stringResource(R.string.ai_settings_model),
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                },
+                label = { Text(text = stringResource(R.string.ai_settings_model)) },
                 placeholder = { Text(text = stringResource(R.string.ai_settings_model_hint)) },
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = MaterialTheme.colorScheme.primary,

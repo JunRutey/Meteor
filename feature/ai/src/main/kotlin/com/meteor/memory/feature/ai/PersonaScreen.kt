@@ -36,10 +36,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -389,12 +387,12 @@ fun PersonaScreen(
 private fun PersonaAvatar(name: String) {
     // The avatar stands for the persona the assistant speaks as, so it wears the
     // assistant hue (tertiary): container fills the circle, base inks the letter.
-    // Purely decorative — the name is already the heading right next to it — so it
-    // is hidden from accessibility instead of repeating the name.
+    // The initial repeats a name that is already the heading right next to it, so it
+    // is removed from the accessibility tree rather than announced twice.
     Surface(
         modifier = Modifier
             .size(44.dp)
-            .semantics { contentDescription = "" },
+            .clearAndSetSemantics {},
         shape = CircleShape,
         color = MaterialTheme.colorScheme.tertiaryContainer,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.18f)),
@@ -432,7 +430,7 @@ private fun PersonaTag(text: String, fill: Color, ink: Color) {
  * the number beside it stays a plain label.
  */
 @Composable
-private fun PersonaTopicRow(topic: PersonaTopicRow, topCount: Int) {
+private fun PersonaTopicBar(topic: PersonaTopicRow, topCount: Int) {
     val weight by animateFloatAsState(
         targetValue = (topic.count.toFloat() / topCount).coerceIn(0f, 1f),
         animationSpec = glide(),
@@ -458,7 +456,6 @@ private fun PersonaTopicRow(topic: PersonaTopicRow, topCount: Int) {
             modifier = Modifier.fillMaxWidth(),
             color = MaterialTheme.colorScheme.primary,
             trackColor = MaterialTheme.colorScheme.primaryContainer,
-            strokeCap = StrokeCap.Round,
         )
     }
 }

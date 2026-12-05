@@ -82,13 +82,16 @@ fun AiSettingsScreen(
                 .padding(bottom = 28.dp),
         ) {
             DeepSeekCard()
+            // The controls below are settings, so this card is sheet-like chrome:
+            // it stays on the neutral surface with a hairline of the secondary hue,
+            // the same "this is a setting" hue the section labels inside it wear.
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 shape = RoundedCornerShape(20.dp),
                 color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.16f)),
             ) {
                 Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
                     if (enabled && consentAccepted) {

@@ -26,7 +26,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -166,7 +165,10 @@ private fun AiUsageTotalsCard(totals: AiUsageTotals) {
                 ink = MaterialTheme.colorScheme.tertiary,
             )
             if (totals.cacheTokens > 0) {
-                val percent = totals.cacheHitTokens * 100 / totals.cacheTokens
+                // The counters are Long (lifetime totals can exceed Int), and the
+                // row takes a percentage: convert once, here, rather than widening
+                // the row's parameter to a type it never needs.
+                val percent = (totals.cacheHitTokens * 100 / totals.cacheTokens).toInt()
                 AiCacheRow(percent = percent)
             }
         }
@@ -241,7 +243,6 @@ private fun AiCacheRow(percent: Int) {
             modifier = Modifier.fillMaxWidth(),
             color = MaterialTheme.colorScheme.secondary,
             trackColor = MaterialTheme.colorScheme.secondaryContainer,
-            strokeCap = StrokeCap.Round,
         )
     }
 }
