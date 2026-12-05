@@ -30,8 +30,8 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.drawText
@@ -249,10 +249,12 @@ private val APP_ICON_SIZE = 30.dp
  */
 @Composable
 private fun rememberAppIcon(sizePx: Int): ImageBitmap? {
-    val context = LocalContext.current
-    return remember(context, sizePx) {
+    // 用 LocalResources 而不是 LocalContext：后者拿资源值在配置变更时不失效
+    // （lint 的 LocalContextGetResourceValueCall，直接是 error）。
+    val resources = LocalResources.current
+    return remember(resources, sizePx) {
         runCatching {
-            val drawable = context.getDrawable(R.mipmap.ic_launcher_round)
+            val drawable = resources.getDrawable(R.mipmap.ic_launcher_round, null)
                 ?: return@runCatching null
             val outer = (sizePx * ADAPTIVE_VIEWPORT / ADAPTIVE_SAFE_DIAMETER).toInt()
             val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
