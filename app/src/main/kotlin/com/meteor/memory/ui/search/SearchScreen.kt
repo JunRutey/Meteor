@@ -1,8 +1,6 @@
 package com.meteor.memory.ui.search
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,10 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -38,16 +33,29 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.meteor.memory.R
 import com.meteor.memory.core.storage.RecordType
+import com.meteor.memory.ui.components.MeteorCard
+import com.meteor.memory.ui.components.MeteorChip
+import com.meteor.memory.ui.components.MeteorEmptyState
+import com.meteor.memory.ui.components.MeteorSpacing
+import com.meteor.memory.ui.theme.Accent
+import com.meteor.memory.ui.theme.LocalAccents
+import com.meteor.memory.ui.theme.LocalAnimationsEnabled
+import com.meteor.memory.ui.theme.MeteorAccents
+import com.meteor.memory.ui.theme.MotionTokens
 
 /**
  * 搜索页：页头 + 主题色描边搜索框 + 类型筛选胶囊 + 结果卡片。
  *
  * 筛选在本地对结果做类型过滤：搜索索引里没有独立的「图片」记录
  * （图片挂在日记正文里），所以这里提供 日记 / 心情 / 档案 三类。
+ *
+ * 每种记录类型有自己的色相（[forType]），筛选胶囊、结果卡的
+ * 描边与类型标签都读同一份，所以一眼能看出命中的是哪一类。
  */
 @Composable
 fun SearchScreen(
@@ -61,6 +69,8 @@ fun SearchScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val accents = LocalAccents.current
+    val animationsEnabled = LocalAnimationsEnabled.current
     var filter by rememberSaveable { mutableStateOf(SearchFilter.ALL) }
     Column(modifier = modifier.fillMaxSize()) {
         Row(
@@ -71,7 +81,7 @@ fun SearchScreen(
                 modifier = Modifier.size(48.dp).clickable(onClick = onBack),
                 contentAlignment = Alignment.Center,
             ) {
-                BackChevron()
+                BackChevron(tint = accents.sky.base)
             }
             Text(
                 text = stringResource(R.string.search_title),
@@ -92,7 +102,7 @@ fun SearchScreen(
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 shape = RoundedCornerShape(26.dp),
-                leadingIcon = { SearchGlyph(tint = MaterialTheme.colorScheme.primary) },
+                leadingIcon = { SearchGlyph(tint = accents.sky.base) },
                 placeholder = {
                     Text(
                         text = stringResource(R.string.search_hint),
@@ -104,9 +114,9 @@ fun SearchScreen(
                 colors = OutlinedTextFieldDefaults.colors(
                     unfocusedContainerColor = MaterialTheme.colorScheme.surface,
                     focusedContainerColor = MaterialTheme.colorScheme.surface,
-                    unfocusedBorderColor = MaterialTheme.colorScheme.primary,
-                    focusedBorderColor = MaterialTheme.colorScheme.primary,
-                    cursorColor = MaterialTheme.colorScheme.primary,
+                    unfocusedBorderColor = accents.sky.base,
+                    focusedBorderColor = accents.sky.base,
+                    cursorColor = accents.sky.base,
                 ),
             )
         }
@@ -118,8 +128,9 @@ fun SearchScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             SearchFilter.entries.forEach { option ->
-                FilterChip(
+                MeteorChip(
                     label = stringResource(option.labelRes),
+                    accent = accents.at(option.ordinal),
                     selected = filter == option,
                     onClick = { filter = option },
                 )
@@ -137,25 +148,22 @@ fun SearchScreen(
             SearchUiState.Idle -> EmptyState(
                 title = stringResource(R.string.search_idle),
                 subtitle = stringResource(R.string.search_idle_hint),
+                accent = accents.sky,
             )
 
             SearchUiState.Empty -> EmptyState(
                 title = stringResource(R.string.search_empty),
                 subtitle = stringResource(R.string.search_empty_hint),
+                accent = accents.iris,
             )
 
             is SearchUiState.Failed -> Text(
                 text = stringResource(R.string.search_failed, state.message),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 16.dp, end = 16.dp, top = 14.dp)
-                    .background(
-                        MaterialTheme.colorScheme.errorContainer,
-                        RoundedCornerShape(20.dp),
-                    )
-                    .padding(16.dp),
+                    .padding(start = 16.dp, end = 16.dp, top = 14.dp),
                 fontSize = 14.sp,
-                color = MaterialTheme.colorScheme.onErrorContainer,
+                color = MaterialTheme.colorScheme.error,
             )
 
             is SearchUiState.Results -> {
@@ -164,6 +172,7 @@ fun SearchScreen(
                     EmptyState(
                         title = stringResource(R.string.search_empty),
                         subtitle = stringResource(R.string.search_empty_filter_hint),
+                        accent = accents.amber,
                     )
                 } else {
                     LazyColumn(
@@ -179,6 +188,24 @@ fun SearchScreen(
                         items(rows, key = { it.recordId }) { row ->
                             ResultCard(
                                 row = row,
+                                accent = accents.forType(row.type),
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = if (animationsEnabled) {
+                                        MotionTokens.enter<Float>()
+                                    } else {
+                                        null
+                                    },
+                                    placementSpec = if (animationsEnabled) {
+                                        MotionTokens.item<IntOffset>()
+                                    } else {
+                                        null
+                                    },
+                                    fadeOutSpec = if (animationsEnabled) {
+                                        MotionTokens.exit<Float>()
+                                    } else {
+                                        null
+                                    },
+                                ),
                                 onClick = {
                                     when (row.type) {
                                         RecordType.DIARY -> onOpenDiary(row.date)
@@ -221,81 +248,30 @@ private enum class SearchFilter(val labelRes: Int) {
 }
 
 @Composable
-private fun FilterChip(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    Box(
-        modifier = Modifier
-            .height(36.dp)
-            .background(
-                color = if (selected) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.primaryContainer
-                },
-                shape = RoundedCornerShape(18.dp),
-            )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = label,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Medium,
-            color = if (selected) {
-                MaterialTheme.colorScheme.onPrimary
-            } else {
-                MaterialTheme.colorScheme.secondary
-            },
-        )
-    }
-}
-
-@Composable
-private fun EmptyState(title: String, subtitle: String) {
-    Column(
+private fun EmptyState(title: String, subtitle: String, accent: Accent) {
+    MeteorEmptyState(
+        title = title,
+        body = subtitle,
+        accent = accent,
         modifier = Modifier
             .fillMaxWidth()
             .padding(start = 20.dp, end = 20.dp, top = 36.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(72.dp)
-                .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            SearchGlyph(tint = MaterialTheme.colorScheme.primary, glyphSize = 32.dp)
-        }
-        Text(
-            text = title,
-            modifier = Modifier.padding(top = 16.dp),
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Text(
-            text = subtitle,
-            modifier = Modifier.padding(top = 4.dp),
-            fontSize = 13.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
+    )
 }
 
 @Composable
-private fun ResultCard(row: SearchRow, onClick: () -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+private fun ResultCard(
+    row: SearchRow,
+    accent: Accent,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    MeteorCard(
+        modifier = modifier.fillMaxWidth().clickable(onClick = onClick),
+        accent = accent,
+        contentPadding = MeteorSpacing.lg,
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -303,7 +279,7 @@ private fun ResultCard(row: SearchRow, onClick: () -> Unit) {
                     text = row.type.label(),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = accent.base,
                 )
                 Text(
                     text = row.dateLabel,
@@ -325,8 +301,7 @@ private fun ResultCard(row: SearchRow, onClick: () -> Unit) {
 }
 
 @Composable
-private fun BackChevron() {
-    val tint = MaterialTheme.colorScheme.onSurface
+private fun BackChevron(tint: androidx.compose.ui.graphics.Color) {
     Canvas(Modifier.size(22.dp)) {
         val stroke = 1.8.dp.toPx()
         val unit = size.width / 24f
@@ -365,6 +340,21 @@ private fun SearchGlyph(
             cap = StrokeCap.Round,
         )
     }
+}
+
+/**
+ * The hue of one record type.
+ *
+ * The mapping is fixed per type rather than per row position: a search result
+ * list then reads as "these three are diaries, this one is a mood", which is
+ * what the type label already says in words.
+ */
+private fun MeteorAccents.forType(type: RecordType): Accent = when (type) {
+    RecordType.DIARY -> sky
+    RecordType.MOOD -> amber
+    RecordType.PROFILE, RecordType.PERSONA -> teal
+    RecordType.CHAT_LOG -> iris
+    RecordType.QUESTION -> sage
 }
 
 @Composable

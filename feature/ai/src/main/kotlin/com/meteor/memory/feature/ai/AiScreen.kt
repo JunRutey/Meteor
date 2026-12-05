@@ -1,5 +1,18 @@
 package com.meteor.memory.feature.ai
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.SpringSpec
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -44,6 +57,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -52,6 +66,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -67,6 +83,25 @@ data class AiPersonChip(val personId: String, val label: String)
 private const val BOTTOM_SLACK_DP = 24
 private const val SCROLL_TO_END_OFFSET = Int.MAX_VALUE / 4
 private const val MAX_RESULT_LINE_CHARS = 120
+
+/*
+ * Motion values duplicated rather than imported: `MotionTokens` lives in `:app`
+ * and a feature module must not depend on it (docs/DEVELOPMENT.md §15.2).
+ * ITEM_MS / EXIT_MS are `MotionTokens.item()` (250 ms, Decelerate) and
+ * `MotionTokens.exit()` (150 ms, Accelerate); `bouncy()` below is
+ * `MotionTokens.bouncy()`. Opacity and colour stay on tweens; everything that
+ * travels or resizes settles on a spring.
+ */
+private const val ITEM_MS = 250
+private const val EXIT_MS = 150
+
+/** Critically damped spring, matching `MotionTokens.glide()`. */
+private fun <T> glide(): SpringSpec<T> =
+    spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
+
+/** Slightly bouncy spring, matching `MotionTokens.bouncy()`. */
+private fun <T> bouncy(): SpringSpec<T> =
+    spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow)
 
 /** One persisted chat bubble. History is encrypted on disk, not in the archive. */
 data class AiChatBubble(
@@ -376,6 +411,18 @@ fun AiScreen(
                             key = { _, bubble -> bubble.id },
                         ) { index, bubble ->
                             ChatMessage(
+                                // Insert / move / remove on the message list uses the
+                                // spring placement spec and a spring fade-in: the key is
+                                // the bubble id, so a new message never invalidates the
+                                // ones above it. `glide()` is critically damped, so it
+                                // cannot overshoot alpha past 1 the way a bouncy spring
+                                // would. The exit stays a short tween (§15.2: an exit is
+                                // always shorter than its entrance).
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = glide(),
+                                    placementSpec = glide<IntOffset>(),
+                                    fadeOutSpec = tween(durationMillis = EXIT_MS, easing = FastOutLinearInEasing),
+                                ),
                                 bubble = bubble,
                                 enabled = canInteract,
                                 canContinue = index == messages.lastIndex,
@@ -413,36 +460,29 @@ fun AiScreen(
                     }
                 }
 
-                if (!followTail && listState.canScrollForward) {
-                    Surface(
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(16.dp)
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .clickable(role = Role.Button) {
-                                followTail = true
-                                coroutineScope.launch {
-                                    listState.animateScrollToItem(
-                                        index = listState.layoutInfo.totalItemsCount - 1,
-                                        scrollOffset = SCROLL_TO_END_OFFSET,
-                                    )
-                                }
+                // Kept composed at all times so the exit can play: removing it from
+                // the tree would cut the control off mid-animation.
+                //
+                // The button lives in its own composable because `AnimatedVisibility`
+                // is declared three times with one signature — top level, on
+                // `RowScope` and on `ColumnScope`. Inside this `Column`, the
+                // unqualified name resolves to the `ColumnScope` extension, which
+                // takes no `align`; a top-level function has no scope in scope, so
+                // the overload is unambiguous there.
+                Box(modifier = Modifier.align(Alignment.BottomEnd)) {
+                    JumpToLatestButton(
+                        visible = !followTail && listState.canScrollForward,
+                        description = jumpLatestDescription,
+                        onClick = {
+                            followTail = true
+                            coroutineScope.launch {
+                                listState.animateScrollToItem(
+                                    index = listState.layoutInfo.totalItemsCount - 1,
+                                    scrollOffset = SCROLL_TO_END_OFFSET,
+                                )
                             }
-                            .semantics { contentDescription = jumpLatestDescription },
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        shadowElevation = 4.dp,
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            AiIcon(
-                                AiIconKind.ChevronDown,
-                                iconSize = 18.dp,
-                                tint = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                    }
+                        },
+                    )
                 }
             }
 
@@ -532,6 +572,7 @@ fun AiScreen(
 
 @Composable
 private fun ChatMessage(
+    modifier: Modifier = Modifier,
     bubble: AiChatBubble,
     enabled: Boolean,
     canContinue: Boolean,
@@ -544,7 +585,7 @@ private fun ChatMessage(
 ) {
     if (bubble.fromUser) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp),
             horizontalAlignment = Alignment.End,
         ) {
             Surface(
@@ -587,7 +628,7 @@ private fun ChatMessage(
         }
     } else {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp),
             verticalAlignment = Alignment.Top,
         ) {
             AssistantAvatar()
@@ -600,14 +641,22 @@ private fun ChatMessage(
                 if (bubble.text.isNotBlank()) {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                        // The assistant speaks in the tertiary hue: the avatar beside
+                        // this bubble already wears it, and the user's own bubble keeps
+                        // the primary one, so the two sides never share a tint. The fill
+                        // is the container, softened; the ink stays onSurface so a long
+                        // reply keeps its contrast.
+                        color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.38f),
                         shape = RoundedCornerShape(
                             topStart = 20.dp,
                             topEnd = 20.dp,
                             bottomEnd = 20.dp,
                             bottomStart = 6.dp,
                         ),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        border = BorderStroke(
+                            1.dp,
+                            MaterialTheme.colorScheme.tertiary.copy(alpha = 0.22f),
+                        ),
                     ) {
                         Column(
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
@@ -708,13 +757,16 @@ private fun AiSpeechButton(
             loading -> CircularProgressIndicator(
                 modifier = Modifier.size(16.dp),
                 strokeWidth = 2.dp,
-                color = MaterialTheme.colorScheme.primary,
+                // Reading the reply aloud is the assistant's own voice, so the busy
+                // and stop states take the assistant hue; the idle play icon stays
+                // neutral.
+                color = MaterialTheme.colorScheme.tertiary,
             )
 
             speaking -> AiIcon(
                 AiIconKind.Stop,
                 iconSize = 18.dp,
-                tint = MaterialTheme.colorScheme.primary,
+                tint = MaterialTheme.colorScheme.tertiary,
             )
 
             else -> AiIcon(
@@ -748,14 +800,16 @@ private fun AiRegenerateButton(enabled: Boolean, onClick: () -> Unit) {
 private fun AssistantAvatar() {
     Surface(
         modifier = Modifier.size(28.dp),
-        color = MaterialTheme.colorScheme.primaryContainer,
+        // The assistant owns the tertiary hue; the user's own bubble keeps the
+        // primary one, so the two sides of a conversation never share a tint.
+        color = MaterialTheme.colorScheme.tertiaryContainer,
         shape = CircleShape,
     ) {
         Box(contentAlignment = Alignment.Center) {
             AiIcon(
                 AiIconKind.Sparkle,
                 iconSize = 15.dp,
-                tint = MaterialTheme.colorScheme.primary,
+                tint = MaterialTheme.colorScheme.tertiary,
             )
         }
     }
@@ -818,14 +872,19 @@ private fun LiveTurn(
             if (content.isNotBlank()) {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                    // Same assistant fill as a settled reply, so a turn that is still
+                    // streaming does not change colour when it lands in the history.
+                    color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.38f),
                     shape = RoundedCornerShape(
                         topStart = 20.dp,
                         topEnd = 20.dp,
                         bottomEnd = 20.dp,
                         bottomStart = 6.dp,
                     ),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    border = BorderStroke(
+                        1.dp,
+                        MaterialTheme.colorScheme.tertiary.copy(alpha = 0.22f),
+                    ),
                 ) {
                     SelectionContainer {
                         AiReplyText(
@@ -888,13 +947,21 @@ private fun ProcessSteps(steps: List<AiProcessStep>, initiallyExpanded: Boolean)
     var expanded by remember(initiallyExpanded) {
         mutableStateOf(initiallyExpanded)
     }
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 0f else -90f,
+        animationSpec = glide(),
+        label = "processChevron",
+    )
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Surface(
             shape = RoundedCornerShape(14.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+            // This chip is the status badge of a whole group of tool calls, so it
+            // wears the tool hue (tertiary) instead of the user's hue (primary):
+            // container fills the chip, base inks the icon and the label.
+            color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.5f),
             border = BorderStroke(
                 1.dp,
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                MaterialTheme.colorScheme.tertiary.copy(alpha = 0.28f),
             ),
         ) {
             Row(
@@ -905,18 +972,27 @@ private fun ProcessSteps(steps: List<AiProcessStep>, initiallyExpanded: Boolean)
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 AiIcon(
-                    if (expanded) AiIconKind.ChevronDown else AiIconKind.ChevronRight,
+                    AiIconKind.ChevronDown,
+                    modifier = Modifier.rotate(chevronRotation),
                     iconSize = 13.dp,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = MaterialTheme.colorScheme.tertiary,
                 )
                 Text(
                     text = stringResource(R.string.ai_process_group, steps.size),
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.colorScheme.tertiary,
                 )
             }
         }
-        if (expanded) {
+        // Panel open/close moves a size, so it settles on a spring (glide) while
+        // opacity stays on a tween — a tween that overshoots reads as a glitch.
+        AnimatedVisibility(
+            visible = expanded,
+            enter = fadeIn(tween(durationMillis = ITEM_MS, easing = FastOutSlowInEasing)) +
+                expandVertically(animationSpec = glide()),
+            exit = fadeOut(tween(durationMillis = EXIT_MS, easing = FastOutLinearInEasing)) +
+                shrinkVertically(animationSpec = glide()),
+        ) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 steps.forEach { step ->
                     when (step) {
@@ -986,6 +1062,11 @@ private fun WebToolStep(event: AiServerToolEvent) {
 @Composable
 private fun ReasoningStep(text: String) {
     var open by remember { mutableStateOf(false) }
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (open) 0f else -90f,
+        animationSpec = glide(),
+        label = "reasoningChevron",
+    )
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
@@ -997,7 +1078,8 @@ private fun ReasoningStep(text: String) {
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             AiIcon(
-                if (open) AiIconKind.ChevronDown else AiIconKind.ChevronRight,
+                AiIconKind.ChevronDown,
+                modifier = Modifier.rotate(chevronRotation),
                 iconSize = 12.dp,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1007,7 +1089,13 @@ private fun ReasoningStep(text: String) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        if (open) {
+        AnimatedVisibility(
+            visible = open,
+            enter = fadeIn(tween(durationMillis = ITEM_MS, easing = FastOutSlowInEasing)) +
+                expandVertically(animationSpec = glide()),
+            exit = fadeOut(tween(durationMillis = EXIT_MS, easing = FastOutLinearInEasing)) +
+                shrinkVertically(animationSpec = glide()),
+        ) {
             SelectionContainer {
                 Text(
                     text = text,
@@ -1026,16 +1114,45 @@ private fun ToolStep(step: AiProcessStep.Tool) {
         modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Text(
-            text = stringResource(
-                R.string.ai_tool_line,
-                if (step.done) "✓" else "…",
-                toolLabel(step.name),
-                step.arguments,
-            ),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Row(
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            // One tool call's status badge: a finished call and a running one are
+            // told apart by the glyph, and both sit on the tool hue (tertiary),
+            // never on the user's hue. The glyph is symbolic, so the badge carries a
+            // spoken label: the status used to be part of the line's text.
+            val statusLabel = stringResource(
+                if (step.done) R.string.ai_tool_status_done else R.string.ai_tool_status_running,
+            )
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = MaterialTheme.colorScheme.tertiaryContainer,
+            ) {
+                Text(
+                    text = if (step.done) "✓" else "…",
+                    modifier = Modifier
+                        .padding(horizontal = 5.dp, vertical = 1.dp)
+                        .semantics { contentDescription = statusLabel },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.tertiary,
+                    maxLines = 1,
+                )
+            }
+            Text(
+                // The status glyph moved into the badge, so the line is asked for
+                // without it; the format keeps its leading separator space.
+                text = stringResource(
+                    R.string.ai_tool_line,
+                    "",
+                    toolLabel(step.name),
+                    step.arguments,
+                ).trimStart(),
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         val result = step.result
         if (!result.isNullOrBlank()) {
             Text(
@@ -1057,7 +1174,8 @@ private fun ThinkingIndicator() {
         CircularProgressIndicator(
             modifier = Modifier.size(16.dp),
             strokeWidth = 2.dp,
-            color = MaterialTheme.colorScheme.primary,
+            // The assistant is working, so the spinner follows the assistant hue.
+            color = MaterialTheme.colorScheme.tertiary,
         )
         Text(
             text = stringResource(R.string.ai_busy),
@@ -1074,16 +1192,18 @@ private fun BlockedPanel(message: String, onOpenSettings: () -> Unit) {
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        // A setup gate rather than anything the assistant said: the secondary hue
+        // marks it as chrome, and keeps primary for the user's own messages.
         Surface(
             modifier = Modifier.size(64.dp),
-            color = MaterialTheme.colorScheme.primaryContainer,
+            color = MaterialTheme.colorScheme.secondaryContainer,
             shape = CircleShape,
         ) {
             Box(contentAlignment = Alignment.Center) {
                 AiIcon(
                     AiIconKind.Alert,
                     iconSize = 28.dp,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = MaterialTheme.colorScheme.secondary,
                 )
             }
         }
@@ -1162,3 +1282,53 @@ private fun toolLabel(name: String): String = stringResource(
         else -> R.string.ai_tool_unknown
     },
 )
+
+/**
+ * The floating "jump to the latest message" button.
+ *
+ * A top-level composable on purpose. `AnimatedVisibility` is declared three
+ * times with one signature — top level, on `RowScope` and on `ColumnScope` —
+ * so calling it from inside the chat's `Column` resolves to the `ColumnScope`
+ * extension, whose `modifier` has no `align` and which therefore cannot place
+ * this button. Here no layout scope is in scope, so the top-level overload is
+ * the only candidate.
+ *
+ * The scale-in is a spring because the control visibly changes size as it
+ * arrives; the fade-out is the shorter tween that pairs with it.
+ */
+@Composable
+private fun JumpToLatestButton(
+    visible: Boolean,
+    description: String,
+    onClick: () -> Unit,
+) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(tween(durationMillis = ITEM_MS, easing = FastOutSlowInEasing)) +
+            scaleIn(animationSpec = bouncy(), initialScale = 0.8f),
+        exit = fadeOut(tween(durationMillis = EXIT_MS, easing = FastOutLinearInEasing)),
+    ) {
+        Surface(
+            modifier = Modifier
+                .padding(16.dp)
+                .size(40.dp)
+                .clip(CircleShape)
+                .clickable(role = Role.Button, onClick = onClick)
+                .semantics { contentDescription = description },
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            shadowElevation = 4.dp,
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                AiIcon(
+                    AiIconKind.ChevronDown,
+                    iconSize = 18.dp,
+                    // A navigation affordance, not a message: secondary keeps it
+                    // clear of both bubble hues.
+                    tint = MaterialTheme.colorScheme.secondary,
+                )
+            }
+        }
+    }
+}

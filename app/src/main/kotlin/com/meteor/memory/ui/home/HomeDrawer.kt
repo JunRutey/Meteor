@@ -82,10 +82,29 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
 import com.meteor.memory.R
 import com.meteor.memory.feature.calendar.R as CalendarR
+import com.meteor.memory.ui.theme.Accent
+import com.meteor.memory.ui.theme.MeteorAccents
+import com.meteor.memory.ui.theme.LocalAccents
 import com.meteor.memory.ui.theme.MotionTokens
 
 /** Every function row is the same height; the drag maths depends on it. */
 private val DRAWER_ROW_HEIGHT = 54.dp
+
+/**
+ * The accent each drawer entry is tinted with.
+ *
+ * Colour here is identity, not decoration: the palette's six roles are handed
+ * out so that no two neighbouring entries share a hue, which lets the drawer be
+ * scanned by colour as well as by label. The mapping is fixed rather than
+ * positional, so reordering the drawer never re-tints a feature.
+ */
+private fun DrawerItem.accent(accents: MeteorAccents): Accent = when (this) {
+    DrawerItem.QUESTIONS -> accents.amber
+    DrawerItem.ALBUM -> accents.sky
+    DrawerItem.PEOPLE -> accents.coral
+    DrawerItem.AI -> accents.iris
+    DrawerItem.SEARCH -> accents.teal
+}
 
 /**
  * 首页左侧功能抽屉（ADR-071）：点顶部「Meteor」滑出。
@@ -129,6 +148,7 @@ internal fun HomeDrawer(
 ) {
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
+    val accents = LocalAccents.current
     val rowHeightPx = with(density) { DRAWER_ROW_HEIGHT.toPx() }
     // The dragged row is lifted inside its own graphics layer instead of getting
     // a separate shadow modifier: the elevation is part of the per-frame layer
@@ -340,7 +360,8 @@ internal fun HomeDrawer(
                             } else {
                                 null
                             },
-                        ) { DrawerGlyph(item) }
+                            accent = item.accent(accents),
+                        ) { DrawerGlyph(item, tint = item.accent(accents).base) }
 
                         DrawerItemMenu(
                             expanded = menuForId == item.id,
@@ -377,7 +398,8 @@ internal fun HomeDrawer(
                 label = stringResource(CalendarR.string.calendar_open_settings),
                 hint = stringResource(R.string.home_drawer_settings_hint),
                 onClick = onOpenSettings,
-            ) { SettingsGlyph() }
+                accent = accents.sage,
+            ) { SettingsGlyph(tint = accents.sage.base) }
 
             Text(
                 text = stringResource(R.string.home_drawer_version, versionName),
@@ -660,6 +682,7 @@ private fun DrawerRow(
     onClick: (() -> Unit)?,
     onLongClick: (() -> Unit)? = null,
     elevated: Boolean = false,
+    accent: Accent? = null,
     modifier: Modifier = Modifier,
     trailing: (@Composable () -> Unit)? = null,
     icon: @Composable () -> Unit,
@@ -692,7 +715,7 @@ private fun DrawerRow(
             modifier = Modifier
                 .size(40.dp)
                 .clip(RoundedCornerShape(13.dp))
-                .background(MaterialTheme.colorScheme.primaryContainer),
+                .background(accent?.container ?: MaterialTheme.colorScheme.primaryContainer),
             contentAlignment = Alignment.Center,
         ) {
             Box(Modifier.size(22.dp)) { icon() }
@@ -820,19 +843,18 @@ private fun ManageGlyph() {
 // --- 图标：全部用 Canvas 画，避免给 :app 引入 material-icons ----------------
 
 @Composable
-private fun DrawerGlyph(item: DrawerItem) {
+private fun DrawerGlyph(item: DrawerItem, tint: Color) {
     when (item) {
-        DrawerItem.QUESTIONS -> QuestionGlyph()
-        DrawerItem.ALBUM -> AlbumGlyph()
-        DrawerItem.PEOPLE -> PeopleGlyph()
-        DrawerItem.AI -> SparkGlyph()
-        DrawerItem.SEARCH -> SearchGlyph()
+        DrawerItem.QUESTIONS -> QuestionGlyph(tint)
+        DrawerItem.ALBUM -> AlbumGlyph(tint)
+        DrawerItem.PEOPLE -> PeopleGlyph(tint)
+        DrawerItem.AI -> SparkGlyph(tint)
+        DrawerItem.SEARCH -> SearchGlyph(tint)
     }
 }
 
 @Composable
-private fun QuestionGlyph() {
-    val tint = MaterialTheme.colorScheme.primary
+private fun QuestionGlyph(tint: Color) {
     Canvas(Modifier.size(22.dp)) {
         val stroke = 1.8.dp.toPx()
         val unit = size.width / 24f
@@ -896,8 +918,7 @@ private fun QuestionGlyph() {
 }
 
 @Composable
-private fun AlbumGlyph() {
-    val tint = MaterialTheme.colorScheme.primary
+private fun AlbumGlyph(tint: Color) {
     Canvas(Modifier.size(22.dp)) {
         val stroke = 1.8.dp.toPx()
         val unit = size.width / 24f
@@ -937,8 +958,7 @@ private fun AlbumGlyph() {
 }
 
 @Composable
-private fun PeopleGlyph() {
-    val tint = MaterialTheme.colorScheme.primary
+private fun PeopleGlyph(tint: Color) {
     Canvas(Modifier.size(22.dp)) {
         val stroke = 1.8.dp.toPx()
         val unit = size.width / 24f
@@ -981,8 +1001,7 @@ private fun PeopleGlyph() {
 }
 
 @Composable
-private fun SparkGlyph() {
-    val tint = MaterialTheme.colorScheme.primary
+private fun SparkGlyph(tint: Color) {
     Canvas(Modifier.size(22.dp)) {
         val cx = size.width / 2f
         val cy = size.height / 2f
@@ -1004,8 +1023,7 @@ private fun SparkGlyph() {
 }
 
 @Composable
-private fun SearchGlyph() {
-    val tint = MaterialTheme.colorScheme.primary
+private fun SearchGlyph(tint: Color) {
     Canvas(Modifier.size(22.dp)) {
         val stroke = 1.8.dp.toPx()
         val unit = size.width / 24f
@@ -1026,8 +1044,7 @@ private fun SearchGlyph() {
 }
 
 @Composable
-private fun SettingsGlyph() {
-    val tint = MaterialTheme.colorScheme.primary
+private fun SettingsGlyph(tint: Color) {
     Canvas(Modifier.size(22.dp)) {
         val stroke = 1.8.dp.toPx()
         val unit = size.width / 24f

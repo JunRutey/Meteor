@@ -1,6 +1,8 @@
 package com.meteor.memory.feature.question
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -96,6 +98,7 @@ fun QuestionDetailScreen(
             onInsertLink = onInsertLink,
             onSaveAnswer = onSaveAnswer,
             onCancel = requestCancel,
+            animationsEnabled = animationsEnabled,
             modifier = modifier,
         )
     } else {
@@ -218,80 +221,100 @@ private fun ReadingBody(
         }
     }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        state = listState,
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        item(key = "question-info") {
-            QuestionInfoCard(state = state)
-        }
-        item(key = "question-reminders") {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+    // 整屏阅读内容带着弹簧出现一次。包在 LazyColumn 外面而不是每个 item 里：
+    // QuestionAppear 记住自己的过渡状态，列表项被回收后重建不会再播一遍；
+    // 列表内部的增删移交给 animateItem。
+    QuestionAppear(animationsEnabled = animationsEnabled) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            state = listState,
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item(key = "question-info") {
+                QuestionInfoCard(state = state)
+            }
+            item(key = "question-reminders") {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    // 提醒是「之后要发生的事」：面板底色保持中性，色相交给描边与
+                    // 里面的 chips（tertiary），和问题（primary）、回答（secondary）
+                    // 都不是同一个色相。底色不跟着染色，是为了让 chips 的
+                    // tertiaryContainer 填充仍然读得出形状。
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.35f)),
                 ) {
-                    QuestionReminderEditor(
-                        reminders = state.reminders,
-                        onAdd = onAddReminder,
-                        onRemove = onRemoveReminder,
-                        animationsEnabled = animationsEnabled,
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        QuestionReminderEditor(
+                            reminders = state.reminders,
+                            onAdd = onAddReminder,
+                            onRemove = onRemoveReminder,
+                            animationsEnabled = animationsEnabled,
+                        )
+                        state.error?.let { message ->
+                            Text(
+                                text = message,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
+                }
+            }
+
+            item(key = "answer-section") {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(start = 4.dp, top = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.question_answer_section),
+                        style = MaterialTheme.typography.titleSmall,
+                        // 小标题跟着它下面的回答走（secondary），不再和「回答」按钮抢主色。
+                        color = MaterialTheme.colorScheme.secondary,
                     )
-                    state.error?.let { message ->
+                    if (state.hasAnswers) {
                         Text(
-                            text = message,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
+                            text = state.answers.size.toString(),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
             }
-        }
 
-        item(key = "answer-section") {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(start = 4.dp, top = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.question_answer_section),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                if (state.hasAnswers) {
+            if (state.hasAnswers) {
+                items(state.answers, key = { it.id }) { answer ->
+                    AnswerCard(
+                        answer = answer,
+                        onDelete = { onRequestDeleteAnswer(answer.id) },
+                        enabled = !state.deleting && !state.saving,
+                        modifier = if (animationsEnabled) {
+                            // key 是 answer.id，不含下标：弹簧只管走位，淡入淡出仍是 tween。
+                            Modifier.animateItem(
+                                fadeInSpec = QuestionMotion.itemIn(),
+                                placementSpec = QuestionMotion.glide(),
+                                fadeOutSpec = QuestionMotion.itemOut(),
+                            )
+                        } else {
+                            Modifier
+                        },
+                    )
+                }
+            } else {
+                item(key = "answer-empty") {
                     Text(
-                        text = state.answers.size.toString(),
-                        style = MaterialTheme.typography.labelSmall,
+                        text = stringResource(R.string.question_answer_empty),
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-            }
-        }
-
-        if (state.hasAnswers) {
-            items(state.answers, key = { it.id }) { answer ->
-                AnswerCard(
-                    answer = answer,
-                    onDelete = { onRequestDeleteAnswer(answer.id) },
-                    enabled = !state.deleting && !state.saving,
-                )
-            }
-        } else {
-            item(key = "answer-empty") {
-                Text(
-                    text = stringResource(R.string.question_answer_empty),
-                    modifier = Modifier.padding(horizontal = 4.dp),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
         }
     }
@@ -306,6 +329,7 @@ private fun EditingBody(
     onInsertLink: (String, String?) -> Unit,
     onSaveAnswer: () -> Unit,
     onCancel: () -> Unit,
+    animationsEnabled: Boolean,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxSize()) {
@@ -320,6 +344,7 @@ private fun EditingBody(
                     previewing = state.previewing,
                     enabled = !state.saving,
                     onToggle = onTogglePreview,
+                    animationsEnabled = animationsEnabled,
                 )
             },
         )
@@ -327,8 +352,10 @@ private fun EditingBody(
         Surface(
             modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp),
             shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            // 引用的是问题本身：和阅读态的问题卡同一套 primary 角色，
+            // 下面的编辑器因此是「在回答它」而不是另一件事。
+            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)),
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
@@ -411,8 +438,10 @@ private fun QuestionInfoCard(state: QuestionDetailUi) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        // 问题是这一页的主体：primaryContainer 浅底 + primary 描边。
+        // 回答（secondary）与提醒（tertiary）因此各自落在别的色相上。
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -443,12 +472,16 @@ private fun AnswerCard(
     answer: AnswerRow,
     onDelete: () -> Unit,
     enabled: Boolean,
+    modifier: Modifier = Modifier,
 ) {
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        // 回答是「已经写下的东西」：和列表页的回答预览同一套角色——
+        // secondaryContainer 浅底 + onSecondaryContainer 墨色（contentColor 让
+        // MarkdownPreview 的正文也落在同一个墨色上）。
+        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.4f),
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
@@ -463,7 +496,9 @@ private fun AnswerCard(
                     // 回答时间精确到分钟：这是「什么时候想通的」那一半信息。
                     text = stringResource(R.string.question_answered_at, answer.answeredAtLabel),
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
+                    // 画在 secondaryContainer 浅底上，所以用 onSecondaryContainer 而不是
+                    // secondary base：小字要的是 7:1，不是「够看」。
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
                 )
                 TextButton(onClick = onDelete, enabled = enabled) {
                     Text(text = stringResource(R.string.question_answer_delete))
@@ -483,17 +518,34 @@ private fun PreviewChip(
     previewing: Boolean,
     enabled: Boolean,
     onToggle: () -> Unit,
+    animationsEnabled: Boolean,
 ) {
+    // 预览 / 编辑是「看自己写下的东西」，归 secondary；主色留给保存按钮。
+    // 换的是颜色而不是形状，所以用 tween（state()）：颜色过冲会像渲染错误。
+    val container by animateColorAsState(
+        targetValue = if (enabled) {
+            MaterialTheme.colorScheme.secondaryContainer
+        } else {
+            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.4f)
+        },
+        animationSpec = if (animationsEnabled) QuestionMotion.state() else snap(),
+        label = "questionPreviewChipContainer",
+    )
+    val ink by animateColorAsState(
+        targetValue = if (enabled) {
+            MaterialTheme.colorScheme.onSecondaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.4f)
+        },
+        animationSpec = if (animationsEnabled) QuestionMotion.state() else snap(),
+        label = "questionPreviewChipInk",
+    )
     Surface(
         modifier = Modifier
             .height(36.dp)
             .clickable(enabled = enabled, onClick = onToggle),
         shape = RoundedCornerShape(18.dp),
-        color = if (enabled) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
-        },
+        color = container,
     ) {
         Box(
             modifier = Modifier.padding(horizontal = 12.dp),
@@ -505,7 +557,7 @@ private fun PreviewChip(
                 ),
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.secondary,
+                color = ink,
             )
         }
     }

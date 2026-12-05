@@ -49,6 +49,8 @@
     <string name="ai_composer_expand">展开输入</string>
     <string name="ai_edit_banner">正在编辑这条提问</string>
     <string name="ai_tool_line">%1$s %2$s · %3$s</string>
+    <string name="ai_tool_status_done">已完成</string>
+    <string name="ai_tool_status_running">进行中</string>
     <string name="ai_tool_approval_title">确认 AI 修改</string>
     <string name="ai_tool_approval_message">AI 请求执行「%1$s」。以下是本次操作的完整参数。请核对内容；拒绝或关闭将不会执行。</string>
     <string name="ai_tool_approval_batch_title">确认 AI 批量修改</string>

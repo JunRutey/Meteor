@@ -2,12 +2,15 @@ package com.meteor.memory.feature.gallery
 
 import android.text.format.Formatter
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -17,12 +20,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.meteor.memory.feature.media.MediaGlyph
 import com.meteor.memory.feature.media.MediaGlyphKind
+import com.meteor.memory.feature.media.mediaGlyphRole
 
 /**
  * Grid tile for an imported file (ADR-065).
@@ -30,9 +35,14 @@ import com.meteor.memory.feature.media.MediaGlyphKind
  * A file has no thumbnail, so the tile is a card: the generic file glyph plus the
  * original name and size. It occupies the same square as a media tile so the day
  * grid stays aligned.
+ *
+ * The glyph wears [mediaGlyphRole]'s neutral pair — a document is not one of the
+ * three media kinds — but it gets its own pastel disc instead of a bare line
+ * icon, so a file tile is distinguishable from an audio tile at a glance.
  */
 @Composable
 internal fun FileCard(item: GalleryItem) {
+    val role = mediaGlyphRole(MediaGlyphKind.File)
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -40,7 +50,15 @@ internal fun FileCard(item: GalleryItem) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        MediaGlyph(MediaGlyphKind.File, iconSize = 28.dp)
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(RoundedCornerShape(13.dp))
+                .background(role.container),
+            contentAlignment = Alignment.Center,
+        ) {
+            MediaGlyph(MediaGlyphKind.File, iconSize = 22.dp, tint = role.onContainer)
+        }
         Text(
             text = item.fileName ?: stringResource(R.string.gallery_kind_file),
             style = MaterialTheme.typography.labelSmall,
@@ -76,13 +94,15 @@ internal fun FileTextPane(
     text: String?,
     modifier: Modifier = Modifier,
 ) {
+    val scheme = MaterialTheme.colorScheme
+    val role = mediaGlyphRole(MediaGlyphKind.File)
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surface,
+        color = scheme.surface,
         border = BorderStroke(
             1.dp,
-            MaterialTheme.colorScheme.outlineVariant,
+            scheme.outlineVariant,
         ),
     ) {
         Column(
@@ -91,18 +111,54 @@ internal fun FileTextPane(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(
-                text = fileName ?: stringResource(R.string.gallery_kind_file),
-                style = MaterialTheme.typography.titleSmall,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (text.isNullOrBlank()) {
+            // The glyph's own role decides the fill, matching the grid tile: the
+            // viewer and the grid say "this is a document" the same way.
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(role.container),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    MediaGlyph(MediaGlyphKind.File, iconSize = 20.dp, tint = role.onContainer)
+                }
                 Text(
-                    text = stringResource(R.string.gallery_file_no_text),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = fileName ?: stringResource(R.string.gallery_kind_file),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = scheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
+            }
+            if (text.isNullOrBlank()) {
+                // "Not readable here" is a failure to explain, not an empty state,
+                // so it takes the error hue's pastel with a glyph to match. It is
+                // the one place on this pane that is not about the file itself.
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(scheme.errorContainer)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                ) {
+                    MediaGlyph(
+                        kind = MediaGlyphKind.Missing,
+                        iconSize = 20.dp,
+                        tint = scheme.onErrorContainer,
+                    )
+                    Text(
+                        text = stringResource(R.string.gallery_file_no_text),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = scheme.onErrorContainer,
+                    )
+                }
             } else {
                 Box(
                     modifier = Modifier
@@ -112,6 +168,7 @@ internal fun FileTextPane(
                     Text(
                         text = text,
                         style = MaterialTheme.typography.bodyMedium,
+                        color = scheme.onSurface,
                     )
                 }
             }

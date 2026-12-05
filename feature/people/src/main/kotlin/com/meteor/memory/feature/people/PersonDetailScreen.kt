@@ -1,6 +1,7 @@
 package com.meteor.memory.feature.people
 
 import android.text.format.Formatter
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -35,6 +36,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -141,6 +144,8 @@ fun PersonDetailScreen(
                     relation = relation,
                     tags = tags,
                     note = note,
+                    // 同一个 seed（personId）→ 列表页与详情页给同一个人同一种头像底色。
+                    avatarSeed = personId.hashCode(),
                 )
             }
 
@@ -233,7 +238,14 @@ fun PersonDetailScreen(
             }
 
             items(records, key = { it.recordId }) { row ->
-                RecordCard(row = row)
+                RecordCard(
+                    row = row,
+                    modifier = Modifier.animateItem(
+                        fadeInSpec = PersonMotion.itemIn(),
+                        placementSpec = PersonMotion.glide(),
+                        fadeOutSpec = PersonMotion.itemOut(),
+                    ),
+                )
             }
         }
     }
@@ -262,6 +274,13 @@ private fun DetailTopBar(
     val backDescription = stringResource(R.string.people_back)
     val editDescription = stringResource(R.string.people_edit)
     val moreDescription = stringResource(R.string.people_more_actions)
+    // 菜单开着时「⋯」转 90°：小而脆的弹簧（MotionTokens.bouncy()），只是状态提示，
+    // 语义仍由原来的 contentDescription 承担。
+    val moreRotation by animateFloatAsState(
+        targetValue = if (menuExpanded) 90f else 0f,
+        animationSpec = PersonMotion.bouncy(),
+        label = "personMoreRotation",
+    )
 
     Row(
         modifier = Modifier
@@ -308,6 +327,7 @@ private fun DetailTopBar(
             ) {
                 PersonIcon(
                     PersonIconKind.More,
+                    modifier = Modifier.rotate(moreRotation),
                     iconSize = 22.dp,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -340,71 +360,84 @@ private fun ProfileHero(
     relation: Relation?,
     tags: List<String>,
     note: String,
+    avatarSeed: Int,
 ) {
     val initial = displayName.trim().firstOrNull()?.toString() ?: "?"
+    val (avatarContainer, avatarInk) = personAvatarColors(avatarSeed)
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(18.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Surface(
-                modifier = Modifier.size(64.dp),
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.primaryContainer,
-                border = BorderStroke(
-                    1.dp,
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
-                ),
+        Box(modifier = Modifier.fillMaxWidth()) {
+            // 头部装饰：三个色相各一枚低透明度圆，裁在卡片圆角之内。不承载信息，
+            // 所以没有语义节点；透明度压得很低，名字的对比度仍由 surface 决定。
+            PersonDecor(
+                lead = MaterialTheme.colorScheme.primaryContainer,
+                partner = MaterialTheme.colorScheme.secondaryContainer,
+                third = MaterialTheme.colorScheme.tertiaryContainer,
+                modifier = Modifier.matchParentSize().clip(RoundedCornerShape(24.dp)),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(18.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text(
-                        text = initial,
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                }
-            }
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Text(
-                    text = displayName.ifBlank { stringResource(R.string.people_detail_unnamed) },
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                Surface(
+                    modifier = Modifier.size(64.dp),
+                    shape = CircleShape,
+                    color = avatarContainer,
+                    border = BorderStroke(
+                        1.dp,
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                    ),
                 ) {
-                    val emphasizedLabel = relation?.let { relationLabel(it) }
-                    val labels = personTagLabels(relation, tags)
-                    if (labels.isEmpty()) {
-                        TagPill(label = relationLabel(null), emphasized = false)
-                    } else {
-                        labels.forEach { label ->
-                            TagPill(label = label, emphasized = label == emphasizedLabel)
-                        }
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = initial,
+                            fontSize = 24.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = avatarInk,
+                        )
                     }
                 }
-                if (note.isNotBlank()) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
                     Text(
-                        text = note,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = displayName.ifBlank { stringResource(R.string.people_detail_unnamed) },
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.SemiBold,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val emphasizedLabel = relation?.let { relationLabel(it) }
+                        val labels = personTagLabels(relation, tags)
+                        if (labels.isEmpty()) {
+                            TagPill(label = relationLabel(null), emphasized = false)
+                        } else {
+                            labels.forEach { label ->
+                                TagPill(label = label, emphasized = label == emphasizedLabel)
+                            }
+                        }
+                    }
+                    if (note.isNotBlank()) {
+                        // 备注属于「联系信息」那一类，和标签不同角色，用 tertiary 的墨色。
+                        Text(
+                            text = note,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.tertiary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
         }
@@ -413,31 +446,33 @@ private fun ProfileHero(
 
 @Composable
 private fun TagPill(label: String, emphasized: Boolean) {
+    // 关系标签走 secondary 这一个色相（与列表页的关系标签同一角色），其余标签留在
+    // 中性色上：一眼能看出「这个人跟我的关系」和「其他标签」的区别。
+    val container = if (emphasized) {
+        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)
+    } else {
+        MaterialTheme.colorScheme.surfaceVariant
+    }
+    val border = if (emphasized) {
+        MaterialTheme.colorScheme.secondary.copy(alpha = 0.25f)
+    } else {
+        MaterialTheme.colorScheme.outlineVariant
+    }
+    val ink = if (emphasized) {
+        MaterialTheme.colorScheme.onSecondaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = if (emphasized) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
-        } else {
-            MaterialTheme.colorScheme.surfaceVariant
-        },
-        border = BorderStroke(
-            1.dp,
-            if (emphasized) {
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
-            } else {
-                MaterialTheme.colorScheme.outlineVariant
-            },
-        ),
+        color = container,
+        border = BorderStroke(1.dp, border),
     ) {
         Text(
             text = label,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
             style = MaterialTheme.typography.labelMedium,
-            color = if (emphasized) {
-                MaterialTheme.colorScheme.onPrimaryContainer
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
+            color = ink,
             maxLines = 1,
         )
     }
@@ -461,6 +496,8 @@ private fun SectionCard(
             Text(
                 text = title,
                 style = MaterialTheme.typography.labelLarge,
+                // 备注 / 正文这两块纯阅读内容的标题留在 primary：真正的主色只给
+                // 「这个人是谁」和「这块是关于他的什么」，不撒得到处都是。
                 color = MaterialTheme.colorScheme.primary,
             )
             content()
@@ -483,7 +520,9 @@ internal fun SectionHeader(
         Text(
             text = title,
             style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary,
+            // 记录/媒体这类「可操作分区」的标题走 secondary：和 SectionCard 里的
+            // 备注/正文标题（primary）区分开，扫一眼就知道哪块有动作。
+            color = MaterialTheme.colorScheme.secondary,
         )
         TextButton(onClick = onAction, enabled = enabled) {
             Text(text = action, style = MaterialTheme.typography.labelLarge)
@@ -492,9 +531,9 @@ internal fun SectionHeader(
 }
 
 @Composable
-private fun RecordCard(row: PersonRecordRow) {
+private fun RecordCard(row: PersonRecordRow, modifier: Modifier = Modifier) {
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -519,10 +558,12 @@ private fun RecordCard(row: PersonRecordRow) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (row.title != null) {
+                        // 记录类型走 tertiary：卡片里 title / 类型 / 日期三层各用一个
+                        // 角色，层次不靠字号硬撑。
                         Text(
                             text = row.typeLabel,
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = MaterialTheme.colorScheme.tertiary,
                         )
                         row.sizeBytes?.let { size ->
                             Text(
@@ -569,7 +610,8 @@ internal fun StatusLine(message: String, error: Boolean = false) {
         color = if (error) {
             MaterialTheme.colorScheme.error
         } else {
-            MaterialTheme.colorScheme.primary
+            // 成功/进度类提示走 secondary：和分区标题、错误色都不撞。
+            MaterialTheme.colorScheme.secondary
         },
     )
 }

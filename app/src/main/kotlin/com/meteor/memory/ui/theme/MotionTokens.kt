@@ -4,7 +4,10 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.TweenSpec
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 
 /**
@@ -71,4 +74,37 @@ object MotionTokens {
     /** List item insertion / removal / move. */
     fun <T> item(): TweenSpec<T> =
         tween(durationMillis = Medium1, easing = Decelerate)
+
+    // --- springs ------------------------------------------------------------
+    //
+    // Tween specs are the right shape for opacity and colour: those cannot
+    // overshoot without looking like a rendering bug. Anything that *moves* or
+    // *resizes* reads as more physical with a spring, because the settle is
+    // what tells the eye the element has mass. The three specs below are the
+    // whole vocabulary — no call site should build its own.
+
+    /**
+     * Small, snappy: a chip, a checkbox, an icon that reacts to a tap.
+     *
+     * High stiffness with a touch of bounce, so it settles in roughly 200 ms
+     * and never rings.
+     */
+    fun <T> bouncy(): SpringSpec<T> =
+        spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow)
+
+    /**
+     * The default for a value that travels: a pill indicator, a progress
+     * fill, a card that lifts.
+     *
+     * Critically damped on purpose — a diary's chrome should glide, not wobble.
+     */
+    fun <T> glide(): SpringSpec<T> =
+        spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
+
+    /**
+     * Large surfaces: a bottom sheet, a full-width card, a page-level
+     * container. Softer and slower than [glide] so a big move does not snap.
+     */
+    fun <T> soft(): SpringSpec<T> =
+        spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessLow)
 }

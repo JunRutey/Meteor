@@ -40,7 +40,10 @@ import com.meteor.memory.feature.settings.DarkMode
 import com.meteor.memory.feature.settings.FontScale
 import com.meteor.memory.ui.life.OnboardingFlowScreen
 import com.meteor.memory.ui.life.OnboardingLoadFailureScreen
+import com.meteor.memory.ui.decor.BackdropVariant
+import com.meteor.memory.ui.decor.MeteorBackdrop
 import com.meteor.memory.ui.theme.MeteorTheme
+import com.meteor.memory.ui.theme.resolvePaletteId
 
 /**
  * App shell above the NavHost: themes from [RootViewModel.settings] and shows
@@ -139,6 +142,10 @@ fun MeteorRoot(versionName: String, onContentReady: () -> Unit = {}) {
         darkTheme = darkTheme,
         animationsEnabled = settings.animationsEnabled,
         dynamicColor = settings.dynamicColor,
+        // An unknown id (a backup from a newer build, a corrupted value) falls
+        // back to the default instead of leaving the app unthemed.
+        palette = resolvePaletteId(settings.paletteId),
+        dynamicFlow = settings.dynamicFlowEnabled,
         fontScale = fontScale,
     ) {
         Surface(
@@ -155,6 +162,16 @@ fun MeteorRoot(versionName: String, onContentReady: () -> Unit = {}) {
                     // hidden, so the home header keeps its original offset.
                     .windowInsetsPadding(WindowInsets.safeDrawing),
             ) {
+                // One backdrop for the whole app rather than one per screen: the
+                // aurora drifts continuously behind every destination, so a page
+                // transition never cuts between two different backgrounds. It
+                // stops on its own when the lifecycle leaves STARTED or the user
+                // turns animations off.
+                MeteorBackdrop(
+                    variant = BackdropVariant.Aurora,
+                    intensity = 0.55f,
+                    modifier = Modifier.fillMaxSize(),
+                )
                 when (locked) {
                     // Show only the app name, never a frame of decrypted content.
                     null -> StartupPlaceholder()

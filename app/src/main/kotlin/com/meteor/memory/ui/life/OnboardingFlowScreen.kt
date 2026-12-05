@@ -5,8 +5,9 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,7 +24,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -42,6 +42,13 @@ import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.meteor.memory.R
+import com.meteor.memory.ui.components.MeteorCard
+import com.meteor.memory.ui.components.MeteorIconTile
+import com.meteor.memory.ui.components.MeteorRadii
+import com.meteor.memory.ui.components.MeteorSpacing
+import com.meteor.memory.ui.theme.LocalAccents
+import com.meteor.memory.ui.theme.LocalAnimationsEnabled
+import com.meteor.memory.ui.theme.MotionTokens
 
 private const val STEP_FEATURES = 0
 private const val STEP_PRIVACY = 1
@@ -54,6 +61,7 @@ fun OnboardingFlowScreen(
     viewModel: OnboardingViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
+    val accents = LocalAccents.current
     val saveState by viewModel.saveState.collectAsStateWithLifecycle()
     var step by rememberSaveable { mutableStateOf(STEP_FEATURES) }
     var selectedProfile by remember { mutableStateOf<BirthProfile?>(null) }
@@ -64,6 +72,10 @@ fun OnboardingFlowScreen(
         step = STEP_BIRTH_DATE
     }
 
+    // Each step tints the page with its own accent, so the progress dots, the
+    // brand tile and the step label always agree about where the flow is.
+    val stepAccent = accents.at(step)
+
     Column(
         modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 16.dp),
     ) {
@@ -71,14 +83,10 @@ fun OnboardingFlowScreen(
             modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Surface(
-                color = MaterialTheme.colorScheme.primaryContainer,
-                shape = CircleShape,
-            ) {
+            MeteorIconTile(accent = stepAccent, size = 44.dp) {
                 Text(
                     text = "✦",
-                    modifier = Modifier.padding(12.dp),
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    color = stepAccent.onContainer,
                     style = MaterialTheme.typography.titleLarge,
                 )
             }
@@ -90,7 +98,7 @@ fun OnboardingFlowScreen(
                 Text(
                     text = stringResource(R.string.onboarding_step, step + 1),
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = stepAccent.base,
                 )
             }
         }
@@ -98,27 +106,33 @@ fun OnboardingFlowScreen(
             modifier = Modifier.fillMaxWidth().padding(bottom = 18.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
+            val animationsEnabled = LocalAnimationsEnabled.current
             repeat(STEP_COUNT) { index ->
+                val filled by animateColorAsState(
+                    targetValue = if (index <= step) stepAccent.base else
+                        MaterialTheme.colorScheme.outlineVariant,
+                    animationSpec = if (animationsEnabled) MotionTokens.state() else snap(),
+                    label = "onboarding-step-dot",
+                )
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .height(4.dp)
                         .background(
-                            color = if (index <= step) MaterialTheme.colorScheme.primary else
-                                MaterialTheme.colorScheme.outlineVariant,
+                            color = filled,
                             shape = CircleShape,
                         ),
                 )
             }
         }
 
-        Surface(
+        MeteorCard(
             modifier = Modifier.weight(1f).fillMaxWidth(),
-            color = MaterialTheme.colorScheme.surface,
-            shape = RoundedCornerShape(26.dp),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            accent = stepAccent,
+            shape = RoundedCornerShape(MeteorRadii.sheet),
+            contentPadding = 20.dp,
         ) {
-            Box(modifier = Modifier.fillMaxSize().padding(20.dp)) {
+            Box(modifier = Modifier.fillMaxSize()) {
                 when (step) {
                     STEP_FEATURES -> OnboardingTextPage(
                         title = stringResource(R.string.onboarding_intro_title),
@@ -157,7 +171,7 @@ fun OnboardingFlowScreen(
 
                     STEP_BIRTH_DATE -> Column(
                         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(MeteorSpacing.md),
                     ) {
                         Text(
                             text = stringResource(R.string.onboarding_birth_title),
@@ -295,20 +309,20 @@ private fun OnboardingPermissionsPage(
 
 @Composable
 fun OnboardingLoadFailureScreen(onRetry: () -> Unit) {
-    Surface(Modifier.fillMaxSize()) {
+    val accents = LocalAccents.current
+    Box(Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier.fillMaxSize().padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            Surface(
+            MeteorCard(
                 modifier = Modifier.fillMaxWidth(),
-                color = MaterialTheme.colorScheme.surface,
-                shape = RoundedCornerShape(24.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                accent = accents.coral,
+                shape = RoundedCornerShape(MeteorRadii.sheet),
+                contentPadding = MeteorSpacing.xl,
             ) {
                 Column(
-                    modifier = Modifier.padding(24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
@@ -316,7 +330,7 @@ fun OnboardingLoadFailureScreen(onRetry: () -> Unit) {
                         textAlign = TextAlign.Center,
                         color = MaterialTheme.colorScheme.error,
                     )
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(MeteorSpacing.lg))
                     Button(
                         onClick = onRetry,
                         shape = RoundedCornerShape(24.dp),

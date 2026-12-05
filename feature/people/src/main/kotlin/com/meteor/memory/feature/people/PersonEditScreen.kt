@@ -2,7 +2,6 @@ package com.meteor.memory.feature.people
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -161,7 +160,9 @@ fun PersonEditScreen(
         }
         val fieldsMaxHeight by animateDpAsState(
             targetValue = maxHeight * fieldsCapFraction,
-            animationSpec = tween(durationMillis = FIELDS_HEIGHT_ANIMATION_MS),
+            // 高度会变的东西用弹簧（MotionTokens.glide() 同值）：原来的 180 ms tween
+            // 是硬编码的，且收尾有一顿；弹簧让卡片像有质量一样滑过去。
+            animationSpec = PersonMotion.glide(),
             label = "personIdentityMaxHeight",
         )
 
@@ -245,12 +246,14 @@ fun PersonEditScreen(
                     .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(
-                    text = stringResource(R.string.people_body_section),
-                    modifier = Modifier.padding(horizontal = 4.dp),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                )
+            Text(
+                text = stringResource(R.string.people_body_section),
+                modifier = Modifier.padding(horizontal = 4.dp),
+                style = MaterialTheme.typography.labelLarge,
+                // 正文是这一页的主区，标题用 primary；身份卡片里的字段标签走容器自带的
+                // 中性色，不抢这个颜色。
+                color = MaterialTheme.colorScheme.primary,
+            )
                 Box(modifier = Modifier.weight(1f)) {
                     MarkdownField(
                         text = notes,
@@ -383,7 +386,9 @@ private fun Header(
                 },
                 style = MaterialTheme.typography.labelSmall,
                 color = if (saved) {
-                    MaterialTheme.colorScheme.primary
+                    // 「已保存并加密」是一次成功的写盘：和详情页的状态提示同一个角色
+                    // （secondary），不占用主色。
+                    MaterialTheme.colorScheme.secondary
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 },
@@ -422,6 +427,3 @@ private const val FIELDS_MAX_FRACTION = 0.44f
  * the body and expands it again).
  */
 private const val FIELDS_FOCUSED_FRACTION = 0.18f
-
-/** Smooth but short enough that the keyboard animation dominates. */
-private const val FIELDS_HEIGHT_ANIMATION_MS = 180

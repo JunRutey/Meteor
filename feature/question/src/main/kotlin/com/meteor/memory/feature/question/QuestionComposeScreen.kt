@@ -16,6 +16,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -79,15 +80,17 @@ fun QuestionComposeScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             state.dateLabel?.let { day ->
+                // 为某一天补问：这是一段日期信息，不是问题正文，也不是提醒——
+                // 所以落在 secondaryContainer 上（这一页没有回答，不会和它撞色相）。
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer,
+                    color = MaterialTheme.colorScheme.secondaryContainer,
                 ) {
                     Text(
                         text = stringResource(R.string.question_compose_for_day, day),
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
                     )
                 }
             }
@@ -103,13 +106,22 @@ fun QuestionComposeScreen(
                 placeholder = {
                     Text(text = stringResource(R.string.question_compose_placeholder))
                 },
+                // 输入区是这一页的主体：整块归主色。未聚焦也用主色描边（低透明度），
+                // 否则默认的 outline 灰会让它和下面中性底色的提醒卡片看起来是同一类东西。
+                // 提醒（tertiary）与补问日期（secondary）因此各自是别的色相。
+                colors = OutlinedTextFieldDefaults.colors(
+                    unfocusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                    cursorColor = MaterialTheme.colorScheme.primary,
+                ),
             )
 
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
                 color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                // 与详情页的提醒面板同一套：底色中性，色相只在描边（tertiary）上。
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.35f)),
             ) {
                 QuestionReminderEditor(
                     reminders = state.reminders,
@@ -155,6 +167,9 @@ fun QuestionComposeScreen(
             )
         }
 
+        // 保存按钮是这一页唯一的落定动作：它是整屏唯一一块**实心**主色（Button 默认
+        // 就是 primary），输入区只是主色描边，提醒 chips 是 tertiary，
+        // 补问日期是 secondaryContainer——四个区域各不相同。
         Button(
             onClick = onSave,
             enabled = state.canSubmit,

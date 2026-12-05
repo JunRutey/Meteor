@@ -110,6 +110,44 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Persists the palette choice as an opaque id.
+     *
+     * Validation happens in `:app`'s `MeteorPaletteId.fromName`, which falls
+     * back to the default for a name this build does not know — so a value
+     * written by a newer build can never put the theme into an invalid state.
+     */
+    fun setPaletteId(id: String) {
+        viewModelScope.launch {
+            repository.setPaletteId(id)
+            appLog.info(TAG, "palette=$id")
+        }
+    }
+
+    /**
+     * 动态流光: whether the palette's hues keep drifting.
+     *
+     * Picking a palette while dynamic colour is on also turns dynamic colour
+     * off, because "I want this palette" and "follow my wallpaper" are
+     * contradictory answers to the same question. Without that, choosing a
+     * palette under dynamic colour did nothing visible, which read as a broken
+     * picker.
+     */
+    fun setPaletteIdAndDisableDynamicColor(id: String) {
+        viewModelScope.launch {
+            repository.setDynamicColor(false)
+            repository.setPaletteId(id)
+            appLog.info(TAG, "palette=$id dynamic color=false")
+        }
+    }
+
+    fun setDynamicFlowEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.setDynamicFlowEnabled(enabled)
+            appLog.info(TAG, "dynamic flow=$enabled")
+        }
+    }
+
     fun setFontScale(scale: FontScale) {
         viewModelScope.launch {
             repository.setFontScale(scale)
