@@ -10,12 +10,16 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -30,12 +34,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -53,6 +60,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -130,7 +138,9 @@ fun AiSettingsSection(
             .fillMaxWidth()
             .animateContentSize(
                 animationSpec = if (animationsEnabled) {
-                    tween(durationMillis = PANEL_MS, easing = FastOutSlowInEasing)
+                    // The whole block changes height when the master switch flips, so
+                    // the size settles on a spring; opacity and colour stay on tweens.
+                    soft<IntSize>()
                 } else {
                     snap()
                 },
@@ -152,8 +162,20 @@ fun AiSettingsSection(
                 onValueChange = onModelChange,
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
-                label = { Text(text = stringResource(R.string.ai_settings_model)) },
+                // The model is what the user sends their words to, so this field takes
+                // the primary hue — the same one the composer and the user's bubble wear.
+                label = {
+                    Text(
+                        text = stringResource(R.string.ai_settings_model),
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                },
                 placeholder = { Text(text = stringResource(R.string.ai_settings_model_hint)) },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                    focusedLabelColor = MaterialTheme.colorScheme.primary,
+                    cursorColor = MaterialTheme.colorScheme.primary,
+                ),
             )
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -202,6 +224,9 @@ fun AiSettingsSection(
             Text(
                 text = stringResource(R.string.ai_settings_reasoning),
                 style = MaterialTheme.typography.bodyLarge,
+                // Reasoning depth is a mode, so it wears the same secondary hue the
+                // selected mode chips and reasoning options use in the chat sheet.
+                color = MaterialTheme.colorScheme.secondary,
             )
             Row(
                 modifier = Modifier
@@ -212,7 +237,13 @@ fun AiSettingsSection(
                 ReasoningMode.entries.forEach { mode ->
                     val label = reasoningLabel(mode)
                     if (mode.wire == reasoning) {
-                        Button(onClick = { onReasoningChange(mode.wire) }) { Text(label) }
+                        Button(
+                            onClick = { onReasoningChange(mode.wire) },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.secondary,
+                                contentColor = MaterialTheme.colorScheme.onSecondary,
+                            ),
+                        ) { Text(label) }
                     } else {
                         OutlinedButton(onClick = { onReasoningChange(mode.wire) }) { Text(label) }
                     }
@@ -221,11 +252,17 @@ fun AiSettingsSection(
             Text(
                 text = stringResource(R.string.ai_settings_reasoning_hint),
                 style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
             Text(
                 text = stringResource(R.string.ai_settings_tts_voice),
                 style = MaterialTheme.typography.bodyLarge,
+                // A voice is one of two options the user picks, so this section takes
+                // the "this setting is the current one" hue (secondary) that the
+                // reasoning options above already wear. The assistant's own hue
+                // (tertiary) stays reserved for what the model is allowed to write.
+                color = MaterialTheme.colorScheme.secondary,
             )
             Row(
                 modifier = Modifier
@@ -236,7 +273,13 @@ fun AiSettingsSection(
                 TtsVoice.entries.forEach { voice ->
                     val label = ttsVoiceLabel(voice)
                     if (voice.wire == ttsVoice) {
-                        Button(onClick = { onTtsVoiceChange(voice.wire) }) { Text(label) }
+                        Button(
+                            onClick = { onTtsVoiceChange(voice.wire) },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.secondary,
+                                contentColor = MaterialTheme.colorScheme.onSecondary,
+                            ),
+                        ) { Text(label) }
                     } else {
                         OutlinedButton(onClick = { onTtsVoiceChange(voice.wire) }) { Text(label) }
                     }
@@ -247,7 +290,9 @@ fun AiSettingsSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.46f),
+                        // What the model may write is a tool permission, so the row sits
+                        // on the tool hue's container while its switch inks the base.
+                        color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.45f),
                         shape = MaterialTheme.shapes.medium,
                     )
                     .padding(horizontal = 16.dp, vertical = 12.dp),
@@ -258,13 +303,22 @@ fun AiSettingsSection(
                     Text(
                         text = stringResource(R.string.ai_settings_write),
                         style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.tertiary,
                     )
                     Text(
                         text = stringResource(R.string.ai_settings_write_desc),
                         style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Switch(checked = writeEnabled, onCheckedChange = onWriteChange)
+                Switch(
+                    checked = writeEnabled,
+                    onCheckedChange = onWriteChange,
+                    colors = SwitchDefaults.colors(
+                        checkedTrackColor = MaterialTheme.colorScheme.tertiary,
+                        checkedThumbColor = MaterialTheme.colorScheme.onTertiary,
+                    ),
+                )
             }
 
             // Granular grants (ADR-030): the master switch alone no longer means
@@ -273,19 +327,15 @@ fun AiSettingsSection(
                 visible = writeEnabled,
                 enter = if (animationsEnabled) {
                     fadeIn(tween(PANEL_MS, easing = FastOutSlowInEasing)) +
-                        slideInVertically(
-                            initialOffsetY = { it / 24 },
-                            animationSpec = tween(PANEL_MS, easing = FastOutSlowInEasing),
-                        )
+                        // A panel unfolding moves a size: spring for the height, tween
+                        // for the fade (§15.2).
+                        expandVertically(animationSpec = soft<IntSize>())
                 } else {
                     EnterTransition.None
                 },
                 exit = if (animationsEnabled) {
-                    fadeOut(tween(PANEL_EXIT_MS, easing = FastOutSlowInEasing)) +
-                        slideOutVertically(
-                            targetOffsetY = { it / 24 },
-                            animationSpec = tween(PANEL_EXIT_MS, easing = FastOutSlowInEasing),
-                        )
+                    fadeOut(tween(PANEL_EXIT_MS, easing = FastOutLinearInEasing)) +
+                        shrinkVertically(animationSpec = soft<IntSize>())
                 } else {
                     ExitTransition.None
                 },
@@ -467,7 +517,10 @@ private fun AiMasterSwitchRow(
         modifier = Modifier
             .fillMaxWidth()
             .background(
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.46f),
+                // The master switch is the one control that turns the whole feature
+                // on, so it takes the primary hue: container fills the row, base inks
+                // the title and the switch.
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
                 shape = MaterialTheme.shapes.medium,
             )
             .padding(horizontal = 16.dp, vertical = 12.dp),
@@ -478,10 +531,12 @@ private fun AiMasterSwitchRow(
             Text(
                 text = stringResource(R.string.ai_settings_enable),
                 style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.primary,
             )
             Text(
                 text = stringResource(R.string.ai_settings_enable_desc),
                 style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         Switch(
@@ -493,6 +548,10 @@ private fun AiMasterSwitchRow(
                     onEnabledChange(wanted)
                 }
             },
+            colors = SwitchDefaults.colors(
+                checkedTrackColor = MaterialTheme.colorScheme.primary,
+                checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+            ),
         )
     }
 
@@ -578,7 +637,9 @@ private fun AiSettingsEntryRow(
             .fillMaxWidth()
             .alpha(if (enabled) 1f else 0.55f)
             .background(
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.46f),
+                // The entry into the dedicated AI page sits under the master switch
+                // and belongs to it, so it keeps the primary hue's container.
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f),
                 shape = MaterialTheme.shapes.medium,
             )
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
@@ -589,13 +650,18 @@ private fun AiSettingsEntryRow(
             Text(
                 text = stringResource(R.string.ai_settings_entry),
                 style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.primary,
             )
-            Text(text = subtitle, style = MaterialTheme.typography.bodySmall)
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         AiIcon(
             AiIconKind.ChevronRight,
             iconSize = 18.dp,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = MaterialTheme.colorScheme.primary,
         )
     }
 }
@@ -639,7 +705,10 @@ private fun ToggleRow(
         modifier = Modifier
             .fillMaxWidth()
             .background(
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.46f),
+                // Granular grants belong to the same tool permission as the master
+                // write switch above, so they share its hue: container fills, base
+                // inks the switch.
+                color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.28f),
                 shape = MaterialTheme.shapes.medium,
             )
             .padding(horizontal = 16.dp, vertical = 12.dp),
@@ -647,10 +716,25 @@ private fun ToggleRow(
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(text = title, style = MaterialTheme.typography.bodyLarge)
-            Text(text = subtitle, style = MaterialTheme.typography.bodySmall)
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.tertiary,
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedTrackColor = MaterialTheme.colorScheme.tertiary,
+                checkedThumbColor = MaterialTheme.colorScheme.onTertiary,
+            ),
+        )
     }
 }
 
@@ -683,10 +767,18 @@ private const val MASK_DOTS = 8
 private const val COPIED_BADGE_MS = 1_500L
 
 /**
- * Panel enter/exit on the app-wide MotionTokens scale (200 in, 150 out).
+ * Panel enter/exit on the app-wide MotionTokens scale (200 in, 150 out), and
+ * the spring the panel's height settles on.
  *
- * Local constants rather than an import: MotionTokens lives in `:app` and a
- * feature module may not depend on it.
+ * Local constants rather than an import: `MotionTokens` lives in `:app` and a
+ * feature module must not depend on it (docs/DEVELOPMENT.md §15.2). `soft()` is
+ * `MotionTokens.soft()` — a large surface unfolding, so critically damped with
+ * low stiffness. Opacity stays on the tweens: an overshooting alpha reads as a
+ * rendering bug, while a size that settles is what gives the panel its weight.
  */
 private const val PANEL_MS = 200
 private const val PANEL_EXIT_MS = 150
+
+/** Critically damped, low-stiffness spring, matching `MotionTokens.soft()`. */
+private fun <T> soft(): SpringSpec<T> =
+    spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessLow)
