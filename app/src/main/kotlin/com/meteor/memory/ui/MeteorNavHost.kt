@@ -117,6 +117,7 @@ import com.meteor.memory.ui.search.SearchViewModel
 import com.meteor.memory.ui.settings.AiTestState
 import com.meteor.memory.ui.settings.SettingsViewModel
 import com.meteor.memory.ui.theme.MotionTokens
+import com.meteor.memory.ui.theme.rememberPaletteOptions
 import com.meteor.memory.update.UpdateError
 import com.meteor.memory.update.UpdateState
 import dagger.hilt.android.EntryPointAccessors
@@ -1155,6 +1156,8 @@ fun MeteorNavHost(
                 onDynamicColorChanged = viewModel::setDynamicColor,
                 onAnimationsChanged = viewModel::setAnimationsEnabled,
                 onHideStatusBarChanged = viewModel::setHideStatusBar,
+                paletteOptions = rememberPaletteOptions(),
+                onPaletteChanged = viewModel::setPaletteId,
                 onBack = { navController.popBackStack() },
             )
         }

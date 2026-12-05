@@ -110,6 +110,20 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Persists the palette choice as an opaque id.
+     *
+     * Validation happens in `:app`'s `MeteorPaletteId.fromName`, which falls
+     * back to the default for a name this build does not know — so a value
+     * written by a newer build can never put the theme into an invalid state.
+     */
+    fun setPaletteId(id: String) {
+        viewModelScope.launch {
+            repository.setPaletteId(id)
+            appLog.info(TAG, "palette=$id")
+        }
+    }
+
     fun setFontScale(scale: FontScale) {
         viewModelScope.launch {
             repository.setFontScale(scale)

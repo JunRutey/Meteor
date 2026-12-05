@@ -122,6 +122,7 @@
     <string name="diary_signed_at">记录于 %1$s</string>
     <string name="diary_day_label">%1$d 月 %2$d 日 · %3$s</string>
     <string name="diary_back">返回</string>
+    <string name="diary_preview_empty_body">这一天还没有写下内容。</string>
 
     <!-- T10：返回确认与删除当天日记。返回确认文案与 feature/people 的 people_unsaved_* 保持一致。 -->
     <string name="editor_unsaved_title">确认返回吗？</string>
@@ -219,8 +220,10 @@
     <string name="about_donate_unavailable">打赏二维码暂不可用。</string>
     <string name="about_changelog">更新日志</string>
     <string name="about_changelog_empty">暂无更新日志。</string>
+    <string name="about_changelog_empty_body">随应用附带的更新日志文件里还没有任何版本记录。</string>
     <string name="about_changelog_version_title">更新日志 · %1$s</string>
     <string name="about_changelog_version_empty">这个版本没有可显示的更新内容。</string>
+    <string name="about_changelog_version_empty_body">这一版没有留下可展示的更新条目。</string>
     <string name="about_link_unavailable">没有找到可以打开该链接的应用。</string>
 
     <string name="diary_preview_edit">修改日记</string>
@@ -255,4 +258,13 @@
     <string name="question_error_answer_delete">删除回答失败，请重试。</string>
     <string name="question_error_delete">删除失败，请重试。</string>
     <string name="question_error_load">读取问题失败，请重试。</string>
+
+    <!-- 配色方案名称。配色本身定义在 ui/theme/MeteorPalettes.kt，
+         名称是界面文案，所以放在这里而不是枚举里。 -->
+    <string name="palette_mist_blue">晨雾蓝</string>
+    <string name="palette_coral_dawn">珊瑚晨</string>
+    <string name="palette_forest">森屿</string>
+    <string name="palette_dusk_violet">暮紫</string>
+    <string name="palette_ocean">海岸</string>
+    <string name="palette_ink_gold">墨金</string>
 </resources>
