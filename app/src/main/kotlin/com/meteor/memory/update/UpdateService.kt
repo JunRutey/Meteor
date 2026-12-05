@@ -11,6 +11,7 @@ import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import com.meteor.memory.core.log.AppLog
+import com.meteor.memory.feature.settings.UpdateChannel
 import com.meteor.memory.system.NotificationFeature
 import com.meteor.memory.system.UpdateNotificationProgress
 import kotlinx.coroutines.CoroutineScope
@@ -80,19 +81,26 @@ class UpdateService(
     @Volatile
     private var downloadedUpdate: Pair<String, File>? = null
 
-    fun checkOnLaunch() {
-        if (launchCheckStarted.compareAndSet(false, true)) checkForUpdate(manual = false)
+    fun checkOnLaunch(channel: UpdateChannel = UpdateChannel.STABLE) {
+        if (launchCheckStarted.compareAndSet(false, true)) {
+            checkForUpdate(manual = false, channel = channel)
+        }
     }
 
     /**
-     * Phase one: ask GitHub for the latest release, never download anything.
+     * Phase one: ask GitHub which release is the newest *on [channel]*, never
+     * download anything (ADR-079).
+     *
+     * The channel is passed in rather than injected: the caller already reads
+     * the preference, and keeping the dependency out of this class means the
+     * service has no opinion about storage.
      *
      * [manual] marks a tap on 「检查更新」 in Settings. The shell uses it to ask
      * again about a version it already prompted for in this process, so a
      * person who dismissed the launch dialog can still reach the update by
      * pressing the button instead of finding a permanently parked row.
      */
-    fun checkForUpdate(manual: Boolean = false) {
+    fun checkForUpdate(manual: Boolean = false, channel: UpdateChannel = UpdateChannel.STABLE) {
         scope.launch {
             if (!checkMutex.tryLock()) {
                 appLog.debug(TAG, "update check already running")
@@ -102,18 +110,18 @@ class UpdateService(
                 notificationFeature.hideUpdateNotification()
                 _state.value = UpdateState.Checking
                 pendingRelease = null
-                appLog.info(TAG, "update check started, current=$currentVersion")
-                val release = withContext(Dispatchers.IO) { fetchLatestRelease() }
-                pendingRelease = release
-                if (release.version <= currentVersion) {
-                    appLog.info(TAG, "up to date, latest=${release.version}")
+                appLog.info(TAG, "update check started, current=$currentVersion channel=$channel")
+                val release = withContext(Dispatchers.IO) { fetchLatestRelease(channel) }
+                if (release == null || release.version <= currentVersion) {
+                    appLog.info(TAG, "up to date, latest=${release?.version}")
                     _state.value = UpdateState.UpToDate
                     return@launch
                 }
+                pendingRelease = release
 
                 val versionName = release.version.toString()
-                appLog.info(TAG, "update available: $versionName (manual=$manual)")
-                _state.value = UpdateState.Available(versionName, manual, release.notes)
+                appLog.info(TAG, "update available: $versionName (manual=$manual channel=$channel)")
+                _state.value = UpdateState.Available(versionName, manual, release.notes, release.channel)
             } catch (failure: UpdateException) {
                 appLog.warn(TAG, "update check failed: ${failure.reason}", failure.cause ?: failure)
                 notificationFeature.hideUpdateNotification()
@@ -247,23 +255,62 @@ class UpdateService(
     }
 
     /**
-     * Release metadata, official API first. If GitHub's API is unreachable
-     * (the usual reason being a network that cannot reach it directly), the
-     * same request is retried once through a mirror that relays the API. The
-     * response body is identical JSON, so parsing and its URL pinning are
-     * shared for both paths.
+     * Release metadata for [channel], official API first, or null when the
+     * channel offers nothing installable at all. If GitHub's API is unreachable
+     * (the usual reason being a network that cannot reach it directly), the same
+     * request is retried once through a mirror that relays the API. The response
+     * body is identical JSON, so parsing and its URL pinning are shared for both
+     * paths.
      */
-    private fun fetchLatestRelease(): ReleaseMetadata {
-        return try {
-            fetchReleaseMetadata(LATEST_RELEASE_URL)
+    private fun fetchLatestRelease(channel: UpdateChannel): ReleaseMetadata? = when (channel) {
+        // `/releases/latest` is already "the newest non-draft, non-prerelease
+        // release", which is exactly the stable channel. One request.
+        UpdateChannel.STABLE -> try {
+            fetchReleaseMetadata(LATEST_RELEASE_URL, channel)
         } catch (failure: UpdateException) {
             if (failure.reason != UpdateError.NETWORK) throw failure
             appLog.warn(TAG, "release metadata direct fetch failed, retrying via mirror")
-            fetchReleaseMetadata(UpdateSources.mirrorUrl(UpdateSources.METADATA_MIRROR_PREFIX, LATEST_RELEASE_URL))
+            fetchReleaseMetadata(
+                UpdateSources.mirrorUrl(UpdateSources.METADATA_MIRROR_PREFIX, LATEST_RELEASE_URL),
+                channel,
+            )
+        }
+
+        // The prerelease channel needs the list: a `pre*` build is by definition
+        // not the "latest release". The window is the newest 50 *published*
+        // releases, far more than the handful of open pull requests plus the
+        // stable tags that could still be the newest by version.
+        UpdateChannel.PRERELEASE -> try {
+            fetchBestReleaseFromList(RELEASES_LIST_URL, channel)
+        } catch (failure: UpdateException) {
+            if (failure.reason != UpdateError.NETWORK) throw failure
+            appLog.warn(TAG, "release list direct fetch failed, retrying via mirror")
+            fetchBestReleaseFromList(
+                UpdateSources.mirrorUrl(UpdateSources.METADATA_MIRROR_PREFIX, RELEASES_LIST_URL),
+                channel,
+            )
         }
     }
 
-    private fun fetchReleaseMetadata(metadataUrl: String): ReleaseMetadata {
+    /**
+     * Null means "the list holds nothing this install could move to". That is an
+     * ordinary state, not a failure: it is what a repository with no releases
+     * looks like, and it must read as 「已是最新版本」 rather than as an error.
+     */
+    private fun fetchBestReleaseFromList(listUrl: String, channel: UpdateChannel): ReleaseMetadata? {
+        val best = selectBestRelease(fetchBody(listUrl), channel)
+        if (best == null) {
+            appLog.info(TAG, "release list is empty for channel $channel")
+        } else {
+            appLog.debug(TAG, "release list picked ${best.version} (${best.channel})")
+        }
+        return best
+    }
+
+    private fun fetchReleaseMetadata(metadataUrl: String, channel: UpdateChannel): ReleaseMetadata =
+        parseReleaseMetadata(fetchBody(metadataUrl), channel)
+
+    private fun fetchBody(metadataUrl: String): String {
         appLog.debug(TAG, "fetching release metadata")
         val connection = try {
             (URL(metadataUrl).openConnection() as HttpURLConnection).apply {
@@ -283,8 +330,7 @@ class UpdateService(
                 appLog.warn(TAG, "release metadata returned HTTP ${connection.responseCode}")
                 throw UpdateException(UpdateError.NETWORK)
             }
-            val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            return parseReleaseMetadata(body)
+            return connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
         } catch (failure: UpdateException) {
             throw failure
         } catch (failure: IOException) {
@@ -578,6 +624,13 @@ class UpdateService(
     private companion object {
         const val TAG = "AppUpdate"
         const val LATEST_RELEASE_URL = "https://api.github.com/repos/JunRutey/Meteor/releases/latest"
+        /**
+         * The prerelease channel reads the list rather than `/latest` (ADR-079).
+         * `per_page=50` is the API maximum and covers every open pull request
+         * plus the stable tags that could still be the newest by version.
+         */
+        const val RELEASES_LIST_URL =
+            "https://api.github.com/repos/JunRutey/Meteor/releases?per_page=50"
         const val USER_AGENT = "Meteor-Android"
         const val GITHUB_API_VERSION = "2022-11-28"
         const val NETWORK_TIMEOUT_MS = 15_000

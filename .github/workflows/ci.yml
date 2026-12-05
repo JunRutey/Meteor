@@ -1,22 +1,43 @@
 name: CI
 
+# One build, two channels (ADR-079).
+#
+#   light  — module graph, debug build, unit tests, lint. Every branch push,
+#            every pull request and manual dispatch.
+#   shrink — the R8 + resource-shrunk release build. This one is the review
+#            gate: it runs for a *ready* pull request, for main and on manual
+#            dispatch, but not for a development-branch push or a draft pull
+#            request, so ordinary iteration does not wait for the shrinker.
+#
+# `Prerelease` consumes the artifact this workflow uploads, so a pull-request
+# build is compiled once and then signed/published — never built twice.
+
 on:
   push:
-    branches: [ main ]
+    # Every branch, not just main: a feature branch has to be verified before a
+    # pull request is opened, not only after (AGENTS.md §6).
+    branches: [ '**' ]
     # Docs-only changes never change the APK; skip the expensive jobs.
     paths-ignore:
       - 'docs/**'
       - '**/*.md'
       - 'LICENSE'
   pull_request:
-    paths-ignore:
-      - 'docs/**'
-      - '**/*.md'
-      - 'LICENSE'
+    # Deliberately no paths-ignore here: `Release shrink (R8)` is a required
+    # status check, and a filtered-out pull request would leave that check
+    # "Expected" forever, blocking the very merge it is meant to gate.
+    branches: [ main ]
+    # `ready_for_review` is not in the default set. It matters because turning a
+    # draft into a ready pull request does not change the head SHA, so without
+    # this event nothing would re-run on that commit.
+    types: [ opened, synchronize, reopened, ready_for_review ]
   workflow_dispatch:
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # Bucketed by event on purpose: a push to a branch that also has a pull
+  # request must not cancel the pull-request run, or a required check could be
+  # cancelled away and the pull request would wait for it forever.
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -34,10 +55,22 @@ jobs:
       - name: Verify module dependency graph
         run: bash tools/check-module-graph.sh
 
+  # Lints the workflow files themselves. A typo in an `if:` or a `needs:` used
+  # to surface as a silently skipped job rather than an error; this makes a
+  # broken workflow definition fail on the pull request that broke it.
+  workflow-lint:
+    name: Workflow lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Lint GitHub Actions workflows
+        uses: raven-actions/actionlint@v2
+
   # Feedback job: everything a reviewer waits on. Deliberately excludes the
-  # minified release build — R8 plus resource shrinking costs ~3.5 minutes on its
-  # own and does not depend on the debug variant, so keeping it here made every
-  # PR wait for the shrinker before it could show a green tick.
+  # minified release build — R8 plus resource shrinking costs ~3.5 minutes on
+  # its own and does not depend on the debug variant, so keeping it on this
+  # critical path made every pull request wait for the shrinker.
   verify:
     name: Build / Test / Lint
     runs-on: ubuntu-latest
@@ -60,7 +93,7 @@ jobs:
           gradle-version: '9.6.0'
 
       # One invocation instead of three: the tasks share the same configuration
-      # and daemon round trip. See the `shrink` job for assembleRelease.
+      # and daemon round trip. See `release-shrink` for assembleRelease.
       - name: Build, test and lint
         run: >-
           gradle :app:assembleDebug testDebugUnitTest :app:lintDebug
@@ -88,18 +121,31 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # `:app:assembleRelease` must stay part of CI on purpose:
-  # app/build.gradle.kts enables R8 + resource shrinking for release, and
-  # without this job the shrinker rules were only ever exercised for the first
-  # time on a release tag — a broken rule would have surfaced as a failed publish
-  # rather than a failed PR. It runs in parallel with `verify` so the shrinker is
-  # no longer on the review critical path; the release build is unsigned here
-  # (SIGNING_* is unset), which is fine because R8 runs regardless.
-  shrink:
+  # `:app:assembleRelease` must stay part of CI: app/build.gradle.kts enables R8
+  # + resource shrinking for release, and without this job the shrinker rules
+  # were only ever exercised for the first time on a release tag — a broken rule
+  # would have surfaced as a failed publish rather than a failed pull request.
+  #
+  # It runs in parallel with `verify` (both only need the module graph) to keep
+  # it off the review critical path, as ADR-076 decided. What changed in
+  # ADR-079 is *when* it runs: the gated events below, not every push.
+  release-shrink:
     name: Release shrink (R8)
     runs-on: ubuntu-latest
     needs: module-graph
     timeout-minutes: 45
+    # Every pull request, drafts included, plus main and manual runs.
+    #
+    # A draft is NOT excluded, even though the shrinker is the slowest job here.
+    # GitHub counts a *skipped* job as a passing required check, and a draft's
+    # skipped R8 check sits on the same commit SHA that the pull request will be
+    # merged from. Marking it ready would then satisfy branch protection before
+    # R8 had ever run on that commit — a hole exactly where the gate should be.
+    # Paying ~3.5 minutes per draft is the cheap side of that trade.
+    if: >-
+      github.event_name == 'pull_request' ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      github.event_name == 'workflow_dispatch'
     steps:
       - uses: actions/checkout@v7
 
@@ -114,12 +160,112 @@ jobs:
         with:
           gradle-version: '9.6.0'
 
+      # Fork pull requests get no secrets at all, so this is a plain "is the
+      # material available" probe: false means "shrink only, do not sign".
+      # Resolved once into `env` because a step-level `if:` cannot read
+      # `secrets` directly, and every signing step has to agree on the answer.
+      - name: Detect signing material
+        id: signing
+        run: |
+          if [ -n "${SIGNING_KEYSTORE_BASE64:-}" ]; then
+            echo "has_keystore=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_keystore=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::没有签名材料，本次只验证 R8 收缩，不签名"
+          fi
+        env:
+          SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+
+      # The APK's versionName is the build channel's identity (ADR-079):
+      #   pull request -> <file version>-rc.<PR>.<sha7>   e.g. 1.8.1-rc.82.ec8c49e
+      #   main / manual -> the version committed in app/build.gradle.kts
+      # The versionCode is never derived from the build: it stays the committed
+      # integer, which keeps a prerelease installable-over and upgradable to the
+      # stable build that shares its base version.
+      - name: Compute build version
+        id: version
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PUSH_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          # `COMMITTED_VERSION_NAME` is a one-line val in app/build.gradle.kts on
+          # purpose: reading it with sed beats parsing `presetVersionName ?: "…"`.
+          BASE="$(sed -n 's/^[[:space:]]*val[[:space:]]*COMMITTED_VERSION_NAME[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n1)"
+          CODE="$(sed -n 's/^[[:space:]]*versionCode[[:space:]]*=[[:space:]]*\([0-9][0-9]*\).*/\1/p' app/build.gradle.kts | head -n1)"
+          if [ -z "$BASE" ] || [ -z "$CODE" ]; then
+            echo "::error::无法从 app/build.gradle.kts 读出版本号（COMMITTED_VERSION_NAME=${BASE:-空} versionCode=${CODE:-空}）"
+            exit 1
+          fi
+
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            PR="$PR_NUMBER"
+            # The pull-request *head* commit, not the merge commit: the
+            # prerelease tag has to name the code the pull request actually
+            # carries, and Prerelease re-checks it against the pull request.
+            # Taking the prefix avoids needing that object in this shallow
+            # clone; a 7-character prefix is what the tag wants anyway.
+            SHA7="$(printf '%s' "$HEAD_SHA" | cut -c1-7)"
+            VERSION="${BASE}-rc.${PR}.${SHA7}"
+            CHANNEL="prerelease"
+          else
+            PR="0"
+            HEAD_SHA="$PUSH_SHA"
+            VERSION="$BASE"
+            CHANNEL="stable"
+          fi
+
+          {
+            echo "version_name=$VERSION"
+            echo "version_code=$CODE"
+            echo "channel=$CHANNEL"
+            echo "pr=$PR"
+            echo "head_sha=$HEAD_SHA"
+          } >> "$GITHUB_OUTPUT"
+          echo "构建版本：$VERSION（versionCode=$CODE，渠道=$CHANNEL）"
+
+      # Secret names are shared by every app I ship; the material for this one
+      # lives under meteor/ in the private repo JunRutey/android-signing-keys.
+      - name: Decode keystore
+        if: steps.signing.outputs.has_keystore == 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/keystore"
+          printf '%s' "$SIGNING_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/keystore/meteor-release.p12"
+          echo "SIGNING_KEYSTORE_PATH=$RUNNER_TEMP/keystore/meteor-release.p12" >> "$GITHUB_ENV"
+        env:
+          SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+
       - name: Build minified release variant
-        run: gradle :app:assembleRelease --stacktrace --no-daemon
+        run: >-
+          gradle :app:assembleRelease
+          -Pmeteor.versionName=${{ steps.version.outputs.version_name }}
+          --stacktrace --no-daemon
+        env:
+          # Empty on fork pull requests, which is exactly what makes AGP skip
+          # signing there: app/build.gradle.kts only creates the config when
+          # SIGNING_KEYSTORE_PATH is set, and that is written by the step above.
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+
+      # main is the only branch whose artifact can become a release, so an
+      # unsigned build there is a configuration error, not a tolerable state.
+      - name: Require a signed build on main
+        if: >-
+          github.event_name == 'push' &&
+          github.ref == 'refs/heads/main' &&
+          steps.signing.outputs.has_keystore != 'true'
+        run: |
+          echo "::error::main 上的构建必须签名，但 SIGNING_* secrets 缺失"
+          exit 1
 
       # proguard-rules.pro must keep `-keepclassmembers enum *`: MediaKind,
       # DarkMode and friends are persisted by valueOf(name), so R8 renaming them
-      # silently makes old archives unreadable (archive §8).
+      # silently makes old archives unreadable (archive §8). ADR-079 adds
+      # UpdateChannel to that list.
       - name: Verify enum members survive shrinking
         run: |
           set -euo pipefail
@@ -129,3 +275,61 @@ jobs:
             exit 1
           fi
           echo "$RULES 保留了枚举成员名"
+
+      # `-Pmeteor.versionName` must actually reach defaultConfig: a silently
+      # ignored property would publish a prerelease whose versionName equals the
+      # stable one, and the updater would then treat them as the same release.
+      - name: Verify the injected version reached the APK
+        run: |
+          set -euo pipefail
+          EXPECTED="${{ steps.version.outputs.version_name }}"
+          APK="$(find app/build/outputs/apk/release -name '*.apk' | head -n1)"
+          if [ -z "$APK" ]; then echo "::error::没有产出 release APK"; exit 1; fi
+
+          AAPT2="$(ls "$ANDROID_HOME"/build-tools/*/aapt2 2>/dev/null | sort -V | tail -n1)"
+          ACTUAL="$("$AAPT2" dump badging "$APK" | sed -n "s/^package:.*versionName='\([^']*\)'.*/\1/p" | head -n1)"
+          echo "expected=$EXPECTED"
+          echo "actual  =$ACTUAL"
+          if [ "$ACTUAL" != "$EXPECTED" ]; then
+            echo "::error::APK 的 versionName 与注入值不一致（-Pmeteor.versionName 可能被忽略）"
+            exit 1
+          fi
+
+      - name: Verify the APK is signed
+        if: steps.signing.outputs.has_keystore == 'true'
+        run: |
+          set -euo pipefail
+          APK="$(find app/build/outputs/apk/release -name '*.apk' | head -n1)"
+          APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -n1)"
+          "$APKSIGNER" verify "$APK"
+          echo "release APK 已签名"
+
+      - name: Collect artifact
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          find app/build/outputs/apk/release -name '*.apk' -exec cp {} dist/ \;
+          APK="$(find dist -name '*.apk' | head -n1)"
+          mv "$APK" "dist/meteor-${{ steps.version.outputs.version_name }}.apk"
+          cat > dist/build-info.json <<EOF
+          {
+            "versionName": "${{ steps.version.outputs.version_name }}",
+            "versionCode": ${{ steps.version.outputs.version_code }},
+            "channel": "${{ steps.version.outputs.channel }}",
+            "pr": ${{ steps.version.outputs.pr }},
+            "headSha": "${{ steps.version.outputs.head_sha }}",
+            "sha": "${{ github.sha }}"
+          }
+          EOF
+          ls -l dist
+
+      # The prerelease workflow downloads exactly this artifact; the retained
+      # 14 days match the other artifacts and comfortably cover a pull request's
+      # review time (a merged pull request's run is never republished).
+      - name: Upload release artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: meteor-release-apk
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14

@@ -3,6 +3,7 @@ package com.meteor.memory.backup
 import com.meteor.memory.feature.settings.AppSettings
 import com.meteor.memory.feature.settings.DarkMode
 import com.meteor.memory.feature.settings.FontScale
+import com.meteor.memory.feature.settings.UpdateChannel
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -21,6 +22,7 @@ class SettingsSnapshotCodecTest {
         autoBackupEnabled = false,
         backupRetention = 12,
         autoCheckForUpdates = false,
+        updateChannel = UpdateChannel.PRERELEASE,
         notificationsEnabled = false,
         diaryReminderEnabled = false,
         questionReminderEnabled = false,
@@ -53,6 +55,15 @@ class SettingsSnapshotCodecTest {
     @Test
     fun `missing fields fall back to the app defaults`() {
         assertEquals(AppSettings(), SettingsSnapshotCodec.decode("{}"))
+    }
+
+    @Test
+    fun `a snapshot without a channel restores the stable channel`() {
+        // The channel is additive: a backup written before ADR-079 must not
+        // silently put the importing device on prereleases.
+        val decoded = SettingsSnapshotCodec.decode("""{"version":1,"autoCheckForUpdates":true}""")
+
+        assertEquals(UpdateChannel.STABLE, decoded.updateChannel)
     }
 
     @Test

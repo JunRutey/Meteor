@@ -37,6 +37,20 @@ data class AppSettings(
     /** Check GitHub Releases on each app process launch; off can be selected in Settings. */
     val autoCheckForUpdates: Boolean = true,
     /**
+     * Which release series the updater follows (ADR-079).
+     *
+     * [UpdateChannel.STABLE] is the default so an upgrade behaves exactly as it
+     * always has: only releases published from a `v<major>.<minor>.<patch>` tag.
+     * [UpdateChannel.PRERELEASE] additionally accepts the ready-pull-request
+     * builds that `Prerelease` publishes, picking whichever version number is
+     * highest across both series.
+     *
+     * This is a runtime preference, not a build flavour: the same install can
+     * move between the two channels without being rebuilt, which matters because
+     * any number of prereleases may exist at once.
+     */
+    val updateChannel: UpdateChannel = UpdateChannel.STABLE,
+    /**
      * Master notification switch (ADR-039). It covers both the background update
      * download notification and the once-a-day diary reminder. On by default so
      * an upgrade keeps the update notification behaviour the app always had;
@@ -138,3 +152,19 @@ enum class FontScale { SYSTEM, SMALL, NORMAL, LARGE }
 
 /** File picker used by the media insertion flows (ADR-059). */
 enum class MediaPickerMode { IN_APP, SYSTEM }
+
+/**
+ * Release series the in-app updater follows (ADR-079).
+ *
+ * Persisted by [name], like [MediaPickerMode], which is why
+ * `app/proguard-rules.pro` must keep `-keepclassmembers enum *`: R8 renaming a
+ * constant would make a stored channel read back as `STABLE` on a release build
+ * and quietly downgrade everyone who opted into prereleases.
+ */
+enum class UpdateChannel {
+    /** Only releases published from a stable tag; GitHub's `/releases/latest`. */
+    STABLE,
+
+    /** Stable releases plus the prerelease builds of ready pull requests. */
+    PRERELEASE,
+}

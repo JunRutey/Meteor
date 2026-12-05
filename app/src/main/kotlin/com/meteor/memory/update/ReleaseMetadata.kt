@@ -1,5 +1,7 @@
 package com.meteor.memory.update
 
+import com.meteor.memory.feature.settings.UpdateChannel
+import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import java.math.BigInteger
@@ -19,10 +21,16 @@ internal data class ReleaseMetadata(
     val sizeBytes: Long,
     /**
      * Release notes authored in GitHub (the Chinese `docs/releases/<tag>.md`
-     * body). Shown as plain, scrollable text in the update prompt; the body is
-     * external data and is never rendered as HTML.
+     * body, or the Chinese template `Prerelease` writes). Shown as plain,
+     * scrollable text in the update prompt; the body is external data and is
+     * never rendered as HTML.
      */
     val notes: String,
+    /**
+     * Whether this release came from the prerelease series (ADR-079). Carried so
+     * the dialog can warn that installing it replaces the stable build.
+     */
+    val channel: UpdateChannel = UpdateChannel.STABLE,
 )
 
 internal enum class UpdateError {
@@ -56,6 +64,11 @@ internal sealed interface UpdateState {
         val versionName: String,
         val manual: Boolean = false,
         val notes: String = "",
+        /**
+         * Which series this release came from (ADR-079): the dialog adds a
+         * warning when installing it replaces an existing stable build.
+         */
+        val channel: UpdateChannel = UpdateChannel.STABLE,
     ) : UpdateState
 
     /**
@@ -72,16 +85,33 @@ internal sealed interface UpdateState {
     data class Failed(val reason: UpdateError) : UpdateState
 }
 
-internal fun parseReleaseMetadata(json: String): ReleaseMetadata {
+internal fun parseReleaseMetadata(
+    json: String,
+    channel: UpdateChannel = UpdateChannel.STABLE,
+): ReleaseMetadata {
     try {
         val release = JSONObject(json)
-        if (release.getBoolean("draft") || release.getBoolean("prerelease")) {
+        // A draft is never downloadable, on any channel: the API does not hand
+        // drafts to unauthenticated callers, and this keeps that assumption
+        // explicit rather than implicit.
+        if (release.getBoolean("draft")) {
+            throw UpdateException(UpdateError.INVALID_RELEASE)
+        }
+        // Prerelease *releases* are only acceptable on the prerelease channel;
+        // a `-rc.` version string is handled by the version check below.
+        if (release.getBoolean("prerelease") && channel == UpdateChannel.STABLE) {
             throw UpdateException(UpdateError.INVALID_RELEASE)
         }
 
         val version = ReleaseVersion.parse(release.getString("tag_name"))
             ?: throw UpdateException(UpdateError.INVALID_RELEASE)
-        if (version.isPrerelease) throw UpdateException(UpdateError.INVALID_RELEASE)
+        // The tag shape decides whether this build may be installed on the
+        // current channel, and it is independent of the GitHub `prerelease`
+        // flag: a stable release carrying a prerelease tag would sort below its
+        // own base version and could never be offered to a stable install.
+        if (version.isPrerelease && channel == UpdateChannel.STABLE) {
+            throw UpdateException(UpdateError.INVALID_RELEASE)
+        }
 
         val assets = release.getJSONArray("assets")
         val apkAssets = (0 until assets.length())
@@ -113,10 +143,60 @@ internal fun parseReleaseMetadata(json: String): ReleaseMetadata {
             sha256 = parseSha256Digest(apkAsset.optString("digest")),
             sizeBytes = apkAsset.optLong("size"),
             notes = parseReleaseNotes(release.optString("body")),
+            channel = if (version.isPrerelease || release.getBoolean("prerelease")) {
+                UpdateChannel.PRERELEASE
+            } else {
+                UpdateChannel.STABLE
+            },
         )
     } catch (failure: JSONException) {
         throw UpdateException(UpdateError.INVALID_RELEASE, failure)
     }
+}
+
+/**
+ * True when a version name carries a semver prerelease segment, i.e. it is a
+ * prerelease build (`1.8.1-rc.82.ec8c49e`). Used by the UI to label a version
+ * whose [UpdateState] no longer carries the channel — a download in progress or
+ * a package already on disk.
+ */
+internal fun isPrereleaseVersionName(versionName: String): Boolean =
+    ReleaseVersion.parse(versionName)?.isPrerelease == true
+
+/**
+ * Picks the release a [channel] install may move to from GitHub's `/releases`
+ * list (ADR-079), or null when the list offers nothing newer-looking.
+ *
+ * The endpoint returns newest-*published* first, which is not the same as
+ * newest by version, so the list is ranked by [ReleaseVersion] instead. On the
+ * stable channel only releases with a stable tag compete, which reproduces what
+ * `/releases/latest` would have returned. On the prerelease channel both series
+ * compete and semantic version precedence decides: `1.8.1-rc.82.x` sorts below
+ * `1.8.1`, so opting into prereleases never downgrades an install that already
+ * has the stable build of the same base version, and rolling back to stable is
+ * always one channel switch away.
+ *
+ * A draft is skipped. A malformed entry is skipped rather than failing the whole
+ * check: the list routinely contains releases for builds this version of the app
+ * does not understand, and one bad entry must not hide a good one.
+ */
+internal fun selectBestRelease(json: String, channel: UpdateChannel): ReleaseMetadata? {
+    val releases = try {
+        JSONArray(json)
+    } catch (failure: JSONException) {
+        throw UpdateException(UpdateError.INVALID_RELEASE, failure)
+    }
+
+    var best: ReleaseMetadata? = null
+    for (index in 0 until releases.length()) {
+        val entry = releases.optJSONObject(index) ?: continue
+        if (entry.optBoolean("draft")) continue
+        val candidate = runCatching { parseReleaseMetadata(entry.toString(), channel) }
+            .getOrNull() ?: continue
+        val current = best
+        if (current == null || candidate.version > current.version) best = candidate
+    }
+    return best
 }
 
 /**
