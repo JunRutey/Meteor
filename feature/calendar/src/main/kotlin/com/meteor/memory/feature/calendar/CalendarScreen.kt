@@ -47,16 +47,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.MaskFilter
-import androidx.compose.ui.graphics.BlurStyle
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -107,12 +104,13 @@ private const val MOOD_DISABLED_ALPHA = 0.35f
  *
  * The app's selected state used to lean on the platform elevation shadow, whose
  * corners show as hard edges on a circle and whose colour is black, so it
- * darkened the page instead of carrying the mood hue. This draws a blurred copy
- * of the button's own circle in `secondary` instead.
+ * darkened the page instead of carrying the mood hue. This draws a radial falloff
+ * in `secondary` instead.
  *
- * Duplicated from `:app`'s `Modifier.meteorGlow` rather than imported: a feature
- * module must not depend on the app (R1), and this file has no `Accent` type to
- * pass. Keep the two in step — see docs/DEVELOPMENT.md §15.1.2.
+ * A radial gradient rather than a blurred outline: `MaskFilter` / `BlurStyle` come
+ * from `compose.ui.graphics`, which this module does not declare, and adding the
+ * dependency would be an architecture change rather than a UI one. A gradient
+ * gives the same rounded, hue-tinted falloff with no dependency.
  *
  * Placement matters: it goes before `background`, and the button must not sit in
  * a parent that clips, because the halo is drawn outside the button's bounds on
@@ -130,31 +128,24 @@ private fun Modifier.moodGlow(selected: Boolean, animationsEnabled: Boolean): Mo
     )
     if (glow <= 0.001f) return this
     return this.drawBehind {
-        val reach = 12.dp.toPx()
-        val radius = size.minDimension / 2f
-        drawIntoCanvas { canvas ->
-            // Two blurred layers of the same circle: a tight contact halo plus a
-            // wide faint one. One layer reads as a blur, two as a falloff.
-            canvas.drawCircle(
+        // The halo reaches past the button's own circle, so the gradient's outer
+        // radius is larger than the button; the button's background then paints
+        // over the centre and only the spill stays visible.
+        val reach = size.minDimension * 0.5f + 12.dp.toPx()
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    hue.copy(alpha = glow * 0.55f),
+                    hue.copy(alpha = glow * 0.22f),
+                    hue.copy(alpha = 0f),
+                ),
                 center = Offset(size.width / 2f, size.height / 2f),
-                radius = radius,
-                paint = moodGlowPaint(hue, glow * 0.6f, reach * 0.38f),
-            )
-            canvas.drawCircle(
-                center = Offset(size.width / 2f, size.height / 2f),
-                radius = radius,
-                paint = moodGlowPaint(hue, glow * 0.42f, reach),
-            )
-        }
+                radius = reach,
+            ),
+            radius = reach,
+            center = Offset(size.width / 2f, size.height / 2f),
+        )
     }
-}
-
-/** A fill paint whose edges are blurred by [sigma] pixels. */
-private fun moodGlowPaint(color: Color, alpha: Float, sigma: Float): Paint = Paint().apply {
-    this.color = color.copy(alpha = alpha)
-    // Normal blurs both inside and outside, so the halo spills past the button
-    // instead of ending at its edge.
-    maskFilter = MaskFilter.MakeBlur(BlurStyle.Normal, sigma)
 }
 
 /** 可轮换的色相数：primary（蓝）/ secondary（青绿）/ tertiary（陶土）。 */
