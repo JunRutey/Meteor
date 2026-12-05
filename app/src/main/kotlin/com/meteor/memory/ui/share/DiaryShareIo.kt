@@ -57,6 +57,15 @@ internal object DiaryShareIo {
         }.getOrNull()
     }
 
+    /** 写进用户在 SAF 里选定的单个目标（单张保存）；返回是否写完。 */
+    suspend fun writeDocument(context: Context, uri: Uri, bytes: ByteArray): Boolean =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                context.contentResolver.openOutputStream(uri)
+                    ?.use { out -> out.write(bytes) } != null
+            }.getOrDefault(false)
+        }
+
     /**
      * 把每一页 PNG 写进用户在 SAF 里选定的文件夹（`OpenDocumentTree` 的结果）。
      * 返回成功写入的张数。

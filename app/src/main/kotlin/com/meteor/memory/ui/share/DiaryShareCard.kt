@@ -138,14 +138,14 @@ private fun shareItemFor(
         }
         val caption = reference.caption
         val pictureHeight = when {
-            bitmap != null -> bitmap.height * contentWidthPx / bitmap.width.coerceAtLeast(1)
+            bitmap != null -> (bitmap.height * contentWidthPx / bitmap.width.coerceAtLeast(1)).toFloat()
             knownImage -> measurer.textHeight(imageLabel, typography.bodySmall, contentWidthPx)
-            else -> 0
+            else -> 0f
         }
         val captionHeight = if (caption.isNotBlank()) {
             measurer.textHeight(caption, typography.bodySmall, contentWidthPx)
         } else {
-            0
+            0f
         }
         val captionGap = with(density) { PICTURE_CAPTION_GAP_DP.dp.toPx() }
         val height = pictureHeight +
@@ -189,13 +189,15 @@ private fun TextMeasurer.textHeight(
     text: String,
     style: TextStyle,
     widthPx: Int,
-): Float = measure(AnnotatedString(text), style, Constraints(maxWidth = widthPx)).size.height.toFloat()
+): Float = measure(text, style, constraints = Constraints(maxWidth = widthPx))
+    .size.height.toFloat()
 
 private fun TextMeasurer.textHeight(
     text: AnnotatedString,
     style: TextStyle,
     widthPx: Int,
-): Float = measure(text, style, Constraints(maxWidth = widthPx)).size.height.toFloat()
+): Float = measure(text, style, constraints = Constraints(maxWidth = widthPx))
+    .size.height.toFloat()
 
 /**
  * 分享图的多页宿主：每页一个离屏记录节点，堆在页面里但对外零占位
