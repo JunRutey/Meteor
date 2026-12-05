@@ -6,8 +6,25 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.SpringSpec
+import androidx.compose.animation.core.TweenSpec
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,6 +44,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -191,6 +209,20 @@ fun MediaPickerScreen(
                                 item = item,
                                 selected = selection.any { it.uri == item.uri },
                                 onClick = { toggle(item) },
+                                // The key is `it.uri`, never an index. Placement is
+                                // a move, so it settles on the spring; the fades
+                                // around it stay tweens (docs §15.2).
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = tween(
+                                        durationMillis = ITEM_MS,
+                                        easing = FastOutSlowInEasing,
+                                    ),
+                                    placementSpec = glide(),
+                                    fadeOutSpec = tween(
+                                        durationMillis = EXIT_MS,
+                                        easing = FastOutLinearInEasing,
+                                    ),
+                                ),
                             )
                         }
                         if (audio.isNotEmpty()) {
@@ -215,11 +247,33 @@ fun MediaPickerScreen(
                     }
                 }
 
-                ConfirmBar(
-                    count = selection.size,
-                    onCancel = onBack,
-                    onConfirm = { onConfirm(selection) },
-                )
+                // The bar is never toggled afterwards, so `visible = true` would
+                // never play: the transition state starts hidden and is flipped
+                // once, which gives the bar its spring entrance on first show
+                // (the same trick the question screens use for their appear
+                // container).
+                val barState = remember { MutableTransitionState(false).apply { targetState = true } }
+                AnimatedVisibility(
+                    visibleState = barState,
+                    enter = fadeIn(tween(durationMillis = ENTER_MS, easing = FastOutSlowInEasing)) +
+                        slideInVertically(
+                            initialOffsetY = { it / 2 },
+                            // The bar travels, so its offset is a spring; only
+                            // the opacity around it stays a tween.
+                            animationSpec = soft(),
+                        ),
+                    exit = fadeOut(tween(durationMillis = EXIT_MS, easing = FastOutLinearInEasing)) +
+                        slideOutVertically(
+                            targetOffsetY = { it / 2 },
+                            animationSpec = tween(durationMillis = EXIT_MS, easing = FastOutLinearInEasing),
+                        ),
+                ) {
+                    ConfirmBar(
+                        count = selection.size,
+                        onCancel = onBack,
+                        onConfirm = { onConfirm(selection) },
+                    )
+                }
             }
         }
     }
@@ -278,31 +332,65 @@ private fun MonthHeader(yearMonth: YearMonth) {
         }.getOrDefault(yearMonth.toString())
     }
     Surface(
-        color = MaterialTheme.colorScheme.primaryContainer,
+        // The month is the list's own structure, not a control: it takes the warm
+        // hue's pastel so a header never looks like the chip or the selection it
+        // sits among (docs/DEVELOPMENT.md §15.1.1 — feature modules colour with
+        // `colorScheme` roles, never with `:app`'s accent types).
+        color = MaterialTheme.colorScheme.tertiaryContainer,
         shape = RoundedCornerShape(16.dp),
         modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onPrimaryContainer,
+            color = MaterialTheme.colorScheme.onTertiaryContainer,
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
         )
     }
 }
 
 @Composable
-private fun PickerTile(item: PickedMedia, selected: Boolean, onClick: () -> Unit) {
+private fun PickerTile(
+    item: PickedMedia,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val kindLabel = when (item.kind) {
         MediaKind.IMAGE -> stringResource(R.string.media_picker_kind_image)
         MediaKind.VIDEO -> stringResource(R.string.media_picker_kind_video)
         MediaKind.AUDIO -> stringResource(R.string.media_picker_kind_audio)
     }
+    // The kind decides the hue, exactly as it does in the album grid
+    // (`mediaGlyphRole`): a tile with no thumbnail still says what it is.
+    val role = mediaGlyphRole(
+        when (item.kind) {
+            MediaKind.IMAGE -> MediaGlyphKind.Image
+            MediaKind.VIDEO -> MediaGlyphKind.Video
+            MediaKind.AUDIO -> MediaGlyphKind.Audio
+        },
+    )
+    // Colour is a tween, never a spring — an overshooting colour reads as a
+    // rendering bug (docs §15.2).
+    val ring by animateColorAsState(
+        targetValue = if (selected) role.base else Color.Transparent,
+        animationSpec = state(),
+        label = "tileRing",
+    )
+    val scrim by animateColorAsState(
+        targetValue = if (selected) SELECTED_SCRIM else Color.Transparent,
+        animationSpec = state(),
+        label = "tileScrim",
+    )
     Box(
-        modifier = Modifier
+        modifier = modifier
             .aspectRatio(1f)
             .clip(RoundedCornerShape(12.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant)
+            // The ring is drawn inside the clip so it rounds with the tile: the
+            // selected tile's border is the only thing that changes shape, so it
+            // gets the kind's own hue rather than the confirm button's.
+            .border(BORDER_WIDTH, ring, RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
             .semantics { contentDescription = "${item.displayName} $kindLabel" },
     ) {
@@ -320,27 +408,45 @@ private fun PickerTile(item: PickedMedia, selected: Boolean, onClick: () -> Unit
                 MediaGlyph(
                     MediaGlyphKind.Audio,
                     iconSize = 34.dp,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = role.base,
                 )
             }
         }
 
-        if (selected) {
-            Box(modifier = Modifier.fillMaxSize().background(SELECTED_SCRIM))
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(6.dp)
-                    .size(20.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary),
-                contentAlignment = Alignment.Center,
-            ) {
-                MediaGlyph(
-                    MediaGlyphKind.Check,
-                    iconSize = 12.dp,
-                    tint = MaterialTheme.colorScheme.onPrimary,
-                )
+        Box(modifier = Modifier.fillMaxSize().background(scrim))
+
+        // The count badge only exists while the tile is selected, so it enters on
+        // a spring: a check mark reacting to a tap is the `bouncy()` case.
+        //
+        // The alignment lives on a full-size box *inside* the transition: the
+        // transition's own layout places its children at the top start, so an
+        // `align` from the outer Box scope would be ignored and the badge would
+        // end up in the wrong corner.
+        AnimatedVisibility(
+            visible = selected,
+            enter = fadeIn(tween(durationMillis = ENTER_MS)) +
+                scaleIn(initialScale = 0.92f, animationSpec = bouncy()),
+            exit = fadeOut(tween(durationMillis = EXIT_MS)) +
+                scaleOut(targetScale = 0.96f, animationSpec = tween(durationMillis = EXIT_MS)),
+        ) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopEnd) {
+                Box(
+                    modifier = Modifier
+                        .padding(6.dp)
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        // `container` fill with `base` ink is the pairing
+                        // `mediaGlyphRole` guarantees contrast for; the tile's own
+                        // kind decides which hue it is.
+                        .background(role.container),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    MediaGlyph(
+                        MediaGlyphKind.Check,
+                        iconSize = 12.dp,
+                        tint = role.base,
+                    )
+                }
             }
         }
     }
@@ -360,17 +466,19 @@ private fun AudioPickerRow(
     val sizeLabel = remember(item.sizeBytes) {
         android.text.format.Formatter.formatShortFileSize(context, item.sizeBytes)
     }
+    // Audio is the only kind that reaches this row, so it wears the warm hue —
+    // the same role `mediaGlyphRole(Audio)` gives an audio tile in the album grid.
+    val role = mediaGlyphRole(MediaGlyphKind.Audio)
+    val fill by animateColorAsState(
+        targetValue = if (selected) role.container else MaterialTheme.colorScheme.surfaceVariant,
+        animationSpec = state(),
+        label = "rowFill",
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(
-                if (selected) {
-                    MaterialTheme.colorScheme.primaryContainer
-                } else {
-                    MaterialTheme.colorScheme.surfaceVariant
-                },
-            )
+            .background(fill)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -380,13 +488,13 @@ private fun AudioPickerRow(
             modifier = Modifier
                 .size(40.dp)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                .background(role.container),
             contentAlignment = Alignment.Center,
         ) {
             MediaGlyph(
                 kind = MediaGlyphKind.Audio,
                 iconSize = 20.dp,
-                tint = MaterialTheme.colorScheme.primary,
+                tint = role.base,
             )
         }
         Column(modifier = Modifier.weight(1f)) {
@@ -412,11 +520,19 @@ private fun AudioPickerRow(
                 )
             }
         }
-        if (selected) {
+        // The check only exists while the row is selected, so it enters on a
+        // spring: a check mark reacting to a tap is the `bouncy()` case.
+        AnimatedVisibility(
+            visible = selected,
+            enter = fadeIn(tween(durationMillis = ENTER_MS)) +
+                scaleIn(initialScale = 0.92f, animationSpec = bouncy()),
+            exit = fadeOut(tween(durationMillis = EXIT_MS)) +
+                scaleOut(targetScale = 0.96f, animationSpec = tween(durationMillis = EXIT_MS)),
+        ) {
             MediaGlyph(
                 kind = MediaGlyphKind.Check,
                 iconSize = 20.dp,
-                tint = MaterialTheme.colorScheme.primary,
+                tint = role.base,
             )
         }
     }
@@ -424,15 +540,21 @@ private fun AudioPickerRow(
 
 @Composable
 private fun KindGlyph(kind: MediaGlyphKind, modifier: Modifier = Modifier) {
+    val role = mediaGlyphRole(kind)
     Box(
         modifier = modifier
             .padding(6.dp)
             .size(22.dp)
             .clip(CircleShape)
-            .background(KIND_SCRIM),
+            // The type label is the kind's pastel with the kind's own ink, so it
+            // says *which* kind it is instead of being one more blue dot. The dark
+            // hairline is what keeps a pastel disc separated from a bright
+            // thumbnail underneath it.
+            .background(role.container)
+            .border(1.dp, KIND_SCRIM, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
-        MediaGlyph(kind, iconSize = 13.dp, tint = Color.White)
+        MediaGlyph(kind, iconSize = 13.dp, tint = role.base)
     }
 }
 
@@ -493,11 +615,12 @@ private fun PermissionGate(
 
 @Composable
 private fun ConfirmBar(count: Int, onCancel: () -> Unit, onConfirm: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
     Surface(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-        color = MaterialTheme.colorScheme.surface,
+        color = scheme.surface,
         shape = RoundedCornerShape(24.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(1.dp, scheme.outlineVariant),
         tonalElevation = 2.dp,
     ) {
         Row(
@@ -508,7 +631,7 @@ private fun ConfirmBar(count: Int, onCancel: () -> Unit, onConfirm: () -> Unit) 
             Text(
                 text = stringResource(R.string.media_picker_selected, count),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = scheme.onSurface,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onClick = onCancel) {
@@ -518,6 +641,13 @@ private fun ConfirmBar(count: Int, onCancel: () -> Unit, onConfirm: () -> Unit) 
                     onClick = onConfirm,
                     enabled = count > 0,
                     shape = RoundedCornerShape(18.dp),
+                    // Confirming is the picker's one commitment, so it wears the
+                    // app's own hue; the kind hues stay with the content and the
+                    // selection state, so nothing on the bar competes with it.
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = scheme.primary,
+                        contentColor = scheme.onPrimary,
+                    ),
                 ) {
                     Text(text = stringResource(R.string.media_picker_confirm))
                 }
@@ -542,3 +672,49 @@ private val TILE_GAP = 6.dp
 private val AUDIO_ROW_GAP = 6.dp
 private val SELECTED_SCRIM = Color(0x66000000)
 private val KIND_SCRIM = Color(0x99000000)
+
+/** Selected-tile ring; drawn inside the clip so it rounds with the tile. */
+private val BORDER_WIDTH = 3.dp
+
+/**
+ * Panel enter/exit, matching the app-wide MotionTokens scale.
+ *
+ * Duplicated rather than imported: MotionTokens lives in :app, and feature
+ * modules may not depend on it (R1 keeps dependencies one-directional). These
+ * two values are the same 200/150 pair used everywhere else, so a panel on this
+ * screen moves like a panel on any other.
+ */
+private const val ENTER_MS = 200
+private const val EXIT_MS = 150
+
+/** List item fade-in, matching `MotionTokens.item()` (250 ms). */
+private const val ITEM_MS = 250
+
+/**
+ * Spring and tween specs with the same values as `:app`'s
+ * `ui/theme/MotionTokens.kt`.
+ *
+ * `MotionTokens` lives in `:app` and a feature module must not depend on it
+ * (docs/DEVELOPMENT.md §15.2: 「feature 内需要同样的时长时，用同值常量并在
+ * 注释里说明来源，不要 import」). Retune `:app`'s tokens and these must follow.
+ *
+ * The rule the app follows: opacity and colour get a tween, because an
+ * overshooting alpha or colour looks like a rendering bug; anything that moves
+ * or resizes gets a spring, because the settle is what gives it mass.
+ */
+
+/** `MotionTokens.bouncy()` — a check mark reacting to a tap. */
+private fun <T> bouncy(): SpringSpec<T> =
+    spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow)
+
+/** `MotionTokens.glide()` — a value that travels; critically damped, no wobble. */
+private fun <T> glide(): SpringSpec<T> =
+    spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
+
+/** `MotionTokens.soft()` — a large surface, softer and slower than [glide]. */
+private fun <T> soft(): SpringSpec<T> =
+    spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessLow)
+
+/** `MotionTokens.state()` — colour change of a widget that stays on screen. */
+private fun <T> state(): TweenSpec<T> =
+    tween(durationMillis = ENTER_MS, easing = FastOutSlowInEasing)
