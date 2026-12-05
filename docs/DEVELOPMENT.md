@@ -892,6 +892,9 @@ git push origin v1.6.0
 **PR 必须来自本仓库（fork 永不签名发布）**、PR 必须 open/ready/基于 `main`、
 那次 CI 必须跑的是 PR 当前 head、提交信息没写 `[skip prerelease]`。
 
+> **一次性引导**：`workflow_run` 只对默认分支上已存在的工作流触发。引入 `Prerelease`
+> 的那次 PR 不会产出预发行，合并到 `main` 之后才生效。
+
 **两条硬约束**：
 
 1. **功能分支禁止改 `versionCode` / `versionName`**。改了会让预发行与正式版的
