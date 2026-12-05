@@ -1,0 +1,43 @@
+Meteor diagnostic log
+exported: 2026-12-05T02:15:46.121702Z
+app: 1.8.0 (46)
+build: debug
+package: com.meteor.memory.debug
+device: Xiaomi 2406ERN9CC (breeze), API 36 (16)
+abi: arm64-v8a
+locale: zh-CN
+timezone: Asia/Shanghai
+verbose logging: false
+log files: 1
+---
+## meteor-2026-12-05.log
+2026-12-05T10:15:00.624 [I] [AppStart] process started pid=17750
+2026-12-05T10:15:00.788 [I] [AppStart] Meteor 1.8.0 (46) sdk=36 device=2406ERN9CC
+2026-12-05T10:15:00.802 [W] [AndroidNotification] Reminder scheduling skipped: diaryEnabled=true, notificationsAllowed=false, channelAllowed=true
+2026-12-05T10:15:00.817 [I] [Lifecycle] activity started
+2026-12-05T10:15:02.101 [I] [AppLock] app lock enabled=false
+2026-12-05T10:15:02.343 [I] [Index] index rebuild ok
+2026-12-05T10:15:12.142 [I] [Onboarding] onboarding completed with birth profile
+2026-12-05T10:15:26.325 [I] [DiaryEdit] diary saved: 2026-12-05
+2026-12-05T10:15:26.438 [E] [Crash] uncaught exception on thread main
+java.lang.IllegalArgumentException: Only VectorDrawables and rasterized asset types are supported ex. PNG, JPG, WEBP
+	at androidx.compose.ui.res.PainterResources_androidKt.loadVectorResource(PainterResources.android.kt:95)
+	at androidx.compose.ui.res.PainterResources_androidKt.painterResource(PainterResources.android.kt:67)
+	at com.meteor.memory.ui.share.DiaryShareCardKt.DiaryShareCard(DiaryShareCard.kt:93)
+	at com.meteor.memory.ui.share.DiaryShareCardKt.DiaryShareImageHost$lambda$0(DiaryShareCard.kt:67)
+	at com.meteor.memory.ui.share.DiaryShareCardKt$$ExternalSyntheticLambda0.invoke(D8$$SyntheticClass:0)
+	at androidx.compose.runtime.internal.ComposableLambdaImpl.invoke(ComposableLambda.kt:122)
+	at androidx.compose.runtime.internal.ComposableLambdaImpl.invoke(ComposableLambda.kt:52)
+	at com.meteor.memory.ui.share.ShareImageCaptureKt.ShareImageSurface(ShareImageCapture.kt:205)
+	at com.meteor.memory.ui.share.ShareImageCaptureKt.ShareImageHost(ShareImageCapture.kt:46)
+	at com.meteor.memory.ui.share.DiaryShareCardKt.DiaryShareImageHost(DiaryShareCard.kt:62)
+	at com.meteor.memory.ui.diary.DiaryPreviewScreenKt.DiaryPreviewScreen(DiaryPreviewScreen.kt:169)
+2026-12-05T10:15:28.868 [I] [AppStart] process started pid=18695
+2026-12-05T10:15:28.959 [W] [AndroidNotification] Reminder scheduling skipped: diaryEnabled=true, notificationsAllowed=false, channelAllowed=true
+2026-12-05T10:15:28.969 [I] [AppStart] Meteor 1.8.0 (46) sdk=36 device=2406ERN9CC
+2026-12-05T10:15:28.987 [I] [Lifecycle] activity started
+2026-12-05T10:15:29.462 [I] [AppLock] app lock enabled=false
+2026-12-05T10:15:29.836 [I] [Index] index rebuild ok
+2026-12-05T10:15:37.698 [I] [Lifecycle] activity stopped
+2026-12-05T10:15:46.098 [I] [Lifecycle] activity started
+

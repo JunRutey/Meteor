@@ -63,6 +63,10 @@ fun ShareImageHost(
  * 记录节点：内容按 [widthPx] 定宽、不限高测量，整棵子树录进 [ShareImageCapture]
  * 的图层。超过 [maxHeightPx] 的部分不进图片（GPU 纹理上限与位图内存的共同
  * 兜底），时间水印由 [overlay] 画在记录区域的右下角，被截断时也仍在图上。
+ *
+ * ⚠️ [overlay] 的回调里不得读取 density（`dp.toPx()`、`fontScale` 等）：
+ * `record` 块的 DrawScope 在录制期间 `density` 取值会无限互调导致
+ * StackOverflowError。需要的像素值请在组合期换算好再传进来。
  */
 @Composable
 fun ShareImageSurface(

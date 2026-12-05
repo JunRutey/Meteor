@@ -2,9 +2,12 @@ package com.meteor.memory.ui.share
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,19 +25,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.drawText
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -174,7 +173,16 @@ private fun ShareBodyLine(
 
     when {
         trimmed.isBlank() -> Spacer(modifier = Modifier.height(2.dp))
-        trimmed == "---" -> HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        // 分隔线自己画，不用 HorizontalDivider：记录块里的 DrawScope 一旦读取
+        // density 就会触发 Compose 的无限互调（见 rememberDiaryWatermark 注释），
+        // 而 Box + background 的绘制全程只用像素。
+        trimmed == "---" -> Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 4.dp)
+                .height(1.dp)
+                .background(MaterialTheme.colorScheme.outlineVariant),
+        )
         else -> Text(
             text = MarkdownStyles.annotate(content, imageLabel),
             style = style,
@@ -276,41 +284,75 @@ private const val ADAPTIVE_SAFE_DIAMETER = 72f
  *
  * 画在记录层而不是卡面里，所以即使正文超出记录高度被截断，水印仍然完整
  * 落在图片右下角；正常长度时它压在文末的留白上，不遮正文。
+ *
+ * ⚠️ 绘制回调里**绝不允许读取 density**（`dp.toPx()`、`TextUnit` 换算、
+ * `fontScale` 都算）：`GraphicsLayer.record` 块的 DrawScope 在录制期间其
+ * `density` 会在 `CanvasDrawScope` 与 `LayoutNodeDrawScope` 之间无限互调，
+ * 真机直接 StackOverflowError（2026-12-05 冒烟日志）。所以 dp→px、文字度量
+ * 全部在组合期完成，回调里只调用以像素计价的 native canvas 绘制。
  */
 @Composable
 private fun rememberDiaryWatermark(text: String): (DrawScope.(IntSize) -> Unit)? {
     if (text.isBlank()) return null
-    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
     val style = MaterialTheme.typography.labelSmall
     val chipColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f)
     val textColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.9f)
-    val layout = remember(text, style) {
-        measurer.measure(text = AnnotatedString(text), style = style)
-    }
-    return remember(layout, chipColor, textColor) {
-        val overlay: DrawScope.(IntSize) -> Unit = { size ->
-            val padX = 20.dp.toPx()
-            val padY = 16.dp.toPx()
-            val chipHPadding = 12.dp.toPx()
-            val chipVPadding = 6.dp.toPx()
-            val textWidth = layout.size.width.toFloat()
-            val textHeight = layout.size.height.toFloat()
-            val chipWidth = textWidth + chipHPadding * 2
-            val chipHeight = textHeight + chipVPadding * 2
-            val left = size.width - padX - chipWidth
-            val top = size.height - padY - chipHeight
-            drawRoundRect(
-                color = chipColor,
-                topLeft = Offset(left, top),
-                size = Size(chipWidth, chipHeight),
-                cornerRadius = CornerRadius(chipHeight / 2f),
-            )
-            drawText(
-                textLayoutResult = layout,
-                color = textColor,
-                topLeft = Offset(left + chipHPadding, top + chipVPadding),
-            )
+    val chip = remember(text, density, style, chipColor, textColor) {
+        // labelSmall 的字号是 sp：px = sp × density × fontScale。
+        val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = style.fontSize.value * density.density * density.fontScale
+            color = textColor.toArgb()
         }
-        overlay
+        val chipPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = chipColor.toArgb() }
+        val fontMetrics = textPaint.fontMetrics
+        val chipHPadding = CHIP_H_PADDING_DP * density.density
+        val chipVPadding = CHIP_V_PADDING_DP * density.density
+        val textWidth = textPaint.measureText(text)
+        WatermarkChip(
+            text = text,
+            textPaint = textPaint,
+            chipPaint = chipPaint,
+            // 文字顶贴在小签内边距处，基线再往下走一个上伸距。
+            baseline = chipVPadding - fontMetrics.ascent,
+            chipWidth = textWidth + chipHPadding * 2,
+            chipHeight = fontMetrics.descent - fontMetrics.ascent + chipVPadding * 2,
+            chipHPadding = chipHPadding,
+            padX = CHIP_MARGIN_X_DP * density.density,
+            padY = CHIP_MARGIN_Y_DP * density.density,
+        )
+    }
+    return { size ->
+        val left = size.width - chip.padX - chip.chipWidth
+        val top = size.height - chip.padY - chip.chipHeight
+        drawIntoCanvas { canvas ->
+            val native = canvas.nativeCanvas
+            native.drawRoundRect(
+                RectF(left, top, left + chip.chipWidth, top + chip.chipHeight),
+                chip.chipHeight / 2f,
+                chip.chipHeight / 2f,
+                chip.chipPaint,
+            )
+            native.drawText(chip.text, left + chip.chipHPadding, top + chip.baseline, chip.textPaint)
+        }
     }
 }
+
+/** 水印小签的全部像素参数：组合期算好，绘制期零换算。 */
+private class WatermarkChip(
+    val text: String,
+    val textPaint: Paint,
+    val chipPaint: Paint,
+    val baseline: Float,
+    val chipWidth: Float,
+    val chipHeight: Float,
+    val chipHPadding: Float,
+    val padX: Float,
+    val padY: Float,
+)
+
+/** 小签的边距与内边距（dp），换算成像素的时机见 [rememberDiaryWatermark]。 */
+private const val CHIP_MARGIN_X_DP = 20f
+private const val CHIP_MARGIN_Y_DP = 16f
+private const val CHIP_H_PADDING_DP = 12f
+private const val CHIP_V_PADDING_DP = 6f
