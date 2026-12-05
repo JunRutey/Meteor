@@ -3,11 +3,8 @@
     <string name="gallery_title">相册</string>
     <string name="gallery_back">返回</string>
     <string name="gallery_loading">正在解密媒体…</string>
-    <string name="gallery_empty">还没有媒体。在日记里插入图片、视频或音频后会出现在这里。</string>
-    <string name="gallery_files_empty">还没有导入文件。点右上角「导入文件」把 txt、聊天记录或压缩包加密归档，AI 和搜索都能读到。</string>
     <string name="gallery_dismiss">知道了</string>
     <string name="gallery_missing">这条媒体已不存在或无法解密。</string>
-    <string name="gallery_hint">长按媒体可选择，再点删除</string>
     <string name="gallery_selected">已选 %1$d 项</string>
     <string name="gallery_delete">删除</string>
     <string name="gallery_deleting">删除中…</string>
@@ -23,7 +20,11 @@
     <string name="gallery_share_chooser">分享媒体</string>
     <string name="gallery_share_clip_label">Meteor 媒体</string>
 
-    <!-- 筛选 chips -->
+    <!-- 顶栏计数与长按提示合并为一行，省掉原来的两行小字 -->
+    <string name="gallery_count_hint">共 %1$d 项 · 长按可选择</string>
+    <string name="gallery_day_count">%1$d 项</string>
+
+    <!-- 筛选 chips：只列出实际有内容的分类 -->
     <string name="gallery_filter_all">全部</string>
     <string name="gallery_filter_images">图片</string>
     <string name="gallery_filter_videos">视频</string>
@@ -36,24 +37,33 @@
     <string name="gallery_sort_import">按存入日期排序</string>
 
     <!-- 媒体角标 -->
-    <string name="gallery_kind_video">视频</string>
     <string name="gallery_kind_audio">音频</string>
     <string name="gallery_kind_file">文件</string>
 
-    <!-- 导入文件（ADR-065：原「记录」页并入相册） -->
-    <string name="gallery_file_no_text">这个文件没有可阅读的正文：它可能是图片、PDF 或压缩包，Meteor 只保存了文件本身。</string>
-    <string name="gallery_import_file">导入文件</string>
-    <string name="gallery_importing_file">导入中…</string>
+    <!-- 导入（ADR-078）：原「添加媒体」与「导入文件」两个入口合并为一个「导入」 -->
+    <string name="gallery_import">导入</string>
+    <string name="gallery_import_title">导入到相册</string>
+    <string name="gallery_import_media">照片 · 视频 · 音频</string>
+    <string name="gallery_import_media_hint">从设备里挑，导入后加密保存</string>
+    <string name="gallery_import_files">文件</string>
+    <string name="gallery_import_files_hint">文档、聊天记录或压缩包，正文可被搜索和 AI 读到</string>
     <string name="gallery_import_progress">正在导入 %1$d/%2$d</string>
-    <string name="gallery_import_summary">成功导入 %1$d 个，失败 %2$d 个</string>
-    <string name="gallery_import_failed">文件导入失败，请检查文件后重试</string>
+    <string name="gallery_import_summary">已导入 %1$d 个，失败 %2$d 个</string>
+    <string name="gallery_import_summary_ok">已导入 %1$d 个</string>
+    <string name="gallery_import_failed">导入失败，请检查文件后重试</string>
     <string name="gallery_import_skipped">%1$d 个文件超过 256 MB，已跳过</string>
     <string name="gallery_index_failed">文件已保存，但文本索引更新失败</string>
 
-    <!-- 添加媒体：首页「存张记忆」并入相册后，从设备导入图片 / 视频 / 音频走这里（ADR-068） -->
-    <string name="gallery_add_media">添加媒体</string>
-    <string name="gallery_adding_media">导入中…</string>
-    <string name="gallery_add_media_summary">已导入 %1$d 个，失败 %2$d 个</string>
-    <string name="gallery_add_media_failed">没有可导入的媒体，或导入失败。</string>
-    <string name="gallery_add_media_progress">正在导入 %1$d/%2$d</string>
+    <!-- 空态 -->
+    <string name="gallery_empty_title">相册还是空的</string>
+    <string name="gallery_empty_body">在日记里插入图片、视频或音频，或者点右上角「导入」把设备里的文件加密归档。</string>
+    <string name="gallery_empty_filtered">这个分类下还没有内容。</string>
+    <string name="gallery_empty_cta">导入</string>
+
+    <!-- 文件正文 -->
+    <string name="gallery_file_no_text">这个文件没有可阅读的正文：它可能是图片、PDF 或压缩包，Meteor 只保存了文件本身。</string>
+
+    <!-- 日期筛选与截断提示 -->
+    <string name="gallery_date_filter">只看 %1$s</string>
+    <string name="gallery_truncated">只显示最近 %1$d 项，更早的内容可以到搜索里找。</string>
 </resources>

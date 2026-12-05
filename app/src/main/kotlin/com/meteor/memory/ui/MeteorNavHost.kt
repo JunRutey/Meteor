@@ -56,7 +56,6 @@ import com.meteor.memory.feature.ai.AiSkillChip
 import com.meteor.memory.feature.ai.PersonaScreen
 import com.meteor.memory.feature.ai.aiProviderLabel
 import com.meteor.memory.feature.calendar.CalendarScreen
-import com.meteor.memory.feature.gallery.FileImportSummary
 import com.meteor.memory.feature.gallery.GalleryScreen
 import com.meteor.memory.feature.gallery.MediaViewerScreen
 import com.meteor.memory.feature.gallery.R as GalleryR
@@ -721,6 +720,7 @@ fun MeteorNavHost(
 
         // 相册总入口（ADR-065）：图片 / 视频 / 音频 / 导入文件同一个网格。
         // 原「记录」段已删除，它的导入、列出、导出、删除、阅读能力都在这里。
+        // ADR-078 把两个导入入口合成一个，并把两条导入状态通道合成一条。
         composable(
             route = ROUTE_ALBUM,
             arguments = listOf(
@@ -733,16 +733,15 @@ fun MeteorNavHost(
         ) {
             val galleryViewModel: GalleryViewModel = hiltViewModel()
             val days by galleryViewModel.days.collectAsStateWithLifecycle()
+            val counts by galleryViewModel.counts.collectAsStateWithLifecycle()
             val loading by galleryViewModel.loading.collectAsStateWithLifecycle()
-            val filterLabel by galleryViewModel.filterLabel.collectAsStateWithLifecycle()
+            val dateLabel by galleryViewModel.dateLabel.collectAsStateWithLifecycle()
             val filter by galleryViewModel.filter.collectAsStateWithLifecycle()
             val sortMode by galleryViewModel.sortMode.collectAsStateWithLifecycle()
-            val importingFile by galleryViewModel.importingFile.collectAsStateWithLifecycle()
+            val importing by galleryViewModel.importing.collectAsStateWithLifecycle()
             val importProgress by galleryViewModel.importProgress.collectAsStateWithLifecycle()
             val importSummary by galleryViewModel.importSummary.collectAsStateWithLifecycle()
-            val addingMedia by galleryViewModel.addingMedia.collectAsStateWithLifecycle()
-            val addMediaProgress by galleryViewModel.addMediaProgress.collectAsStateWithLifecycle()
-            val addMediaSummary by galleryViewModel.addMediaSummary.collectAsStateWithLifecycle()
+            val truncated by galleryViewModel.truncated.collectAsStateWithLifecycle()
 
             val pickFiles = rememberAttachmentPicker(galleryViewModel::importFiles)
             // 添加媒体（ADR-068）：设备选择器 → MediaImporter 逐张加密入库。
@@ -757,28 +756,21 @@ fun MeteorNavHost(
                 onSortModeChange = galleryViewModel::setSortMode,
                 filter = filter,
                 onFilterChange = galleryViewModel::setFilter,
+                counts = counts,
                 animationsEnabled = animationsEnabled,
                 onOpen = { ref -> navController.navigate("media/${Uri.encode(ref)}") },
                 onDelete = galleryViewModel::delete,
                 onBack = { navController.popBackStack() },
-                title = filterLabel,
-                onImportFile = pickFiles,
-                importingFile = importingFile,
+                dateLabel = dateLabel,
+                onClearDate = galleryViewModel::clearDateFilter,
+                truncated = truncated,
+                truncatedLimit = GalleryViewModel.MAX_ITEMS,
+                onImportMedia = pickMedia,
+                onImportFiles = pickFiles,
+                importing = importing,
                 importProgress = importProgress,
-                importSummary = importSummary?.let { summary ->
-                    FileImportSummary(
-                        imported = summary.imported,
-                        failed = summary.failed,
-                        skipped = summary.skipped,
-                        indexFailed = summary.indexFailed,
-                    )
-                },
+                importSummary = importSummary,
                 onDismissImportSummary = galleryViewModel::clearImportSummary,
-                onAddMedia = pickMedia,
-                addingMedia = addingMedia,
-                addMediaProgress = addMediaProgress,
-                addMediaSummary = addMediaSummary,
-                onDismissAddMediaSummary = galleryViewModel::clearAddMediaSummary,
             )
         }
 

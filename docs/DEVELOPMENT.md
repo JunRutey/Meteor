@@ -157,6 +157,9 @@ core-log            → （叶子）
 - `feature-media` 事实上是共享 UI 工具包（`MediaThumb`、`VideoPlayerCard`、
   `AudioPlayerCard`、`MediaGlyph` 被 `feature-gallery`/`feature-editor`/`feature-people`
   共同依赖），但仍叫 `feature-*`。它的 Composable 签名改动会同时影响三个模块。
+  ADR-078 之后 `MediaGlyph`/`MediaGlyphKind` 与 `formatMediaDuration` 是**唯一**的手绘
+  图标与时长格式化来源：`feature-gallery` 原有的 `GalleryIcons.kt` 已删除，
+  不要再在别的模块里复制一套同形图标。
 - `feature-people` 直接 import `feature-editor` 的 `MarkdownPreview`/`MediaBlockState`，
   这是渲染实现细节而非窄接口。
 - `feature-question` 同样为了「回答像记日记一样有编辑 / 预览」而 import `feature-editor`
@@ -619,6 +622,13 @@ AI 图片路径与编辑器插图共用同一组上限，所以同一张照片�
 - 附件与图片的载荷用**同一套**分块帧与密钥（ADR-067），所以大文件导入的代价一致；
   派生小文件（边车、缩略图、抽取文本）仍是整文件 Keystore 加密。
 
+### §10.5 相册网格上限
+
+`GalleryViewModel.MAX_ITEMS = 120`：网格只渲染最近 120 项，超出部分**不会**静默
+消失——网格末尾会追加一行「只显示最近 %1$d 项」，提示到搜索里找更早的内容
+（ADR-078）。计数胶囊（`GalleryCounts`）统计的是**全量**条目，不受这个上限影响：
+胶囊回答「相册里有什么」，网格回答「最近有什么」。改这个上限时两处要一起看。
+
 ---
 
 ## §11 可替换实现
@@ -1026,8 +1036,8 @@ feature 的 Composable 一律通过参数接收状态、通过回调向上报告
 | `feature-settings` | `SettingsRepository`、`AppSettings`、`DarkMode`/`FontScale`/`MediaPickerMode`、`SettingsScreen` | `DataStore<Preferences>`；调用三个 `migrate*` 与 `seedPeopleTags` |
 | `feature-calendar` | `CalendarScreen`、`CalendarHeader`、`Mood.emoji()` | 全部状态（month/today/moods/…）与所有意图的持久化 |
 | `feature-editor` | `EditorModule`、`MarkdownEditorModule`、`MarkdownField`、`MarkdownPreview`、`MarkdownEditing`、`MarkdownStyles`、`MarkdownReferences`/`LineReference`、`MediaBlockState` | 插入/删除/图片解析回调；`LocalMediaHost` |
-| `feature-media` | `MediaHost`、`ProvideMediaHost`、`MediaThumb`、`VideoPlayerCard`、`AudioPlayerCard`、`MediaPickerScreen`、`MediaStreamDataSource` | 一个 `MediaHost` 实例并包住整棵树 |
-| `feature-gallery` | `GalleryScreen`、`MediaViewerScreen`、`GalleryKind`/`GallerySortMode`/`GalleryFilter`/`GalleryItem` | 已排好序的 `GalleryDay` 列表；删除只发意图；`onAddMedia` 由宿主打开媒体选择器 |
+| `feature-media` | `MediaHost`、`ProvideMediaHost`、`MediaThumb`、`VideoPlayerCard`、`AudioPlayerCard`、`MediaPickerScreen`、`MediaStreamDataSource`、`MediaGlyph`/`MediaGlyphKind`、`formatMediaDuration` | 一个 `MediaHost` 实例并包住整棵树 |
+| `feature-gallery` | `GalleryScreen`、`MediaViewerScreen`、`GalleryKind`/`GallerySortMode`/`GalleryFilter`/`GalleryItem`、`GalleryCounts`、`GalleryImportSource`/`GalleryImportSummary` | 已排好序的 `GalleryDay` 列表**与全量 `GalleryCounts`**；删除只发意图；`onImportMedia` / `onImportFiles` 由宿主打开两个设备选择器，`importing` / `importProgress` / `importSummary` 是**同一条**状态通道 |
 | `feature-people` | `PeopleListScreen`、`PersonDetailScreen`、`PersonEditScreen`、`PeopleTagLibrary` | `availableTags`、标签持久化、媒体路由 |
 | `feature-question` | `QuestionListScreen`、`QuestionComposeScreen`、`QuestionDetailScreen`、`QuestionRow`/`QuestionDetailUi`/`ReminderRow`/`AnswerRow`/`ReminderPick`、`QuestionFormat`、`QuestionSchedule` | 已格式化的展示模型（时间标签由宿主算好）、`.delete` 只发意图、保存/删除须在写盘后才回调；提问草稿由 `:app` 的 `QuestionComposeViewModel` 持有 |
 | `feature-ai` | `AiModule`、`MeteorAiModule`、`AiScreen`、`AiSettingsScreen`、`AiProtocol`、`ArchiveTools` | `AiConfig`、对话记录、朗读、工具批准决策 |
@@ -1056,8 +1066,11 @@ feature 的 Composable 一律通过参数接收状态、通过回调向上报告
 | app | 15 | 日期、农历、编码器、搜索行 |
 | **core-time** | **0** | 缺口（§20.2） |
 | **feature-calendar** | **0** | 缺口 |
-| **feature-gallery** | **0** | 缺口 |
 | **feature-question** | **0** | 缺口（界面全在手写 Compose，纯函数已提到 `QuestionFormat`/`QuestionSchedule`） |
+| feature-gallery | 1 | 筛选胶囊的可见性规则（`GalleryCounts`，ADR-078） |
+
+`AlbumMapping` 的单测已补在 `app` 层（`ui/gallery/AlbumMappingTest`）：ADR-052 §6
+要求过，ADR-078 又让「计数 → 胶囊」成为承载行为的规则。
 
 ---
 

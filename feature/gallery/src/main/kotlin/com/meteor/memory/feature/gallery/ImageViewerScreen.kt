@@ -40,6 +40,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.meteor.memory.feature.media.AudioPlayerCard
+import com.meteor.memory.feature.media.MediaGlyph
+import com.meteor.memory.feature.media.MediaGlyphKind
 import com.meteor.memory.feature.media.VideoPlayerCard
 
 /** What the viewer should say when one of its actions failed. */
@@ -65,7 +67,7 @@ private fun ViewerHeader(caption: String, onBack: () -> Unit) {
                 .semantics { contentDescription = backLabel },
             contentAlignment = Alignment.Center,
         ) {
-            GalleryIcon(GalleryIconKind.Back, iconSize = 22.dp)
+            MediaGlyph(MediaGlyphKind.Back, iconSize = 22.dp)
         }
         Text(
             text = caption,
@@ -155,7 +157,7 @@ private fun ViewerActionBar(
                     shape = RoundedCornerShape(20.dp),
                     contentPadding = PaddingValues(vertical = 10.dp),
                 ) {
-                    GalleryIcon(GalleryIconKind.Share, iconSize = 18.dp)
+                    MediaGlyph(MediaGlyphKind.Share, iconSize = 18.dp)
                     Spacer(Modifier.width(8.dp))
                     Text(stringResource(shareLabel))
                 }
@@ -170,7 +172,7 @@ private fun ViewerActionBar(
                         contentColor = MaterialTheme.colorScheme.onErrorContainer,
                     ),
                 ) {
-                    GalleryIcon(GalleryIconKind.Delete, iconSize = 18.dp)
+                    MediaGlyph(MediaGlyphKind.Delete, iconSize = 18.dp)
                     Spacer(Modifier.width(8.dp))
                     Text(
                         text = stringResource(

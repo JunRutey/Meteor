@@ -29,4 +29,9 @@ dependencies {
     implementation(libs.compose.ui)
     implementation(libs.compose.material3)
     implementation(libs.compose.animation)
+
+    // GalleryCounts.available decides which filter chips exist (ADR-078); the
+    // rule is pure Kotlin so it is pinned by a JVM test (archive §19.5 listed
+    // this module as a coverage gap).
+    testImplementation(libs.junit)
 }

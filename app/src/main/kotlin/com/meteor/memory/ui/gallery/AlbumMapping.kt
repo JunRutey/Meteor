@@ -3,6 +3,7 @@ package com.meteor.memory.ui.gallery
 import com.meteor.memory.core.storage.AlbumEntry
 import com.meteor.memory.core.storage.AlbumKind
 import com.meteor.memory.core.storage.AlbumSortMode
+import com.meteor.memory.feature.gallery.GalleryCounts
 import com.meteor.memory.feature.gallery.GalleryDay
 import com.meteor.memory.feature.gallery.GalleryFilter
 import com.meteor.memory.feature.gallery.GalleryItem
@@ -49,6 +50,30 @@ object AlbumMapping {
         hasThumbnail = entry.hasThumbnail,
         sizeBytes = entry.sizeBytes,
     )
+
+    /**
+     * How many entries the archive holds per kind (ADR-078).
+     *
+     * The album's chip row is built from this: a kind with nothing in it is not
+     * offered, which is what stops 「文件」 from leading into an empty grid. Counts
+     * are always taken from the full, unfiltered set — narrowing them by the active
+     * filter would make every other chip read zero and collapse the row.
+     */
+    fun counts(entries: List<AlbumEntry>): GalleryCounts {
+        var images = 0
+        var videos = 0
+        var audio = 0
+        var files = 0
+        entries.forEach { entry ->
+            when (entry.kind) {
+                AlbumKind.IMAGE -> images++
+                AlbumKind.VIDEO -> videos++
+                AlbumKind.AUDIO -> audio++
+                AlbumKind.FILE -> files++
+            }
+        }
+        return GalleryCounts(images = images, videos = videos, audio = audio, files = files)
+    }
 
     /**
      * Groups [entries] (already sorted by the repository) into
