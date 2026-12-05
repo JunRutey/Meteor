@@ -125,7 +125,7 @@ jobs:
       - name: Build signed release
         run: >-
           gradle :app:assembleRelease
-          -Pmeteor.versionName=$VERSION_NAME
+          "-Pmeteor.versionName=$VERSION_NAME"
           --stacktrace --no-daemon
         env:
           SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
@@ -143,7 +143,8 @@ jobs:
           APK="$(find app/build/outputs/apk/release -name '*.apk' | head -n1)"
           if [ -z "$APK" ]; then echo "::error::no release APK produced"; exit 1; fi
 
-          APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -n1)"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -maxdepth 2 -name apksigner -type f 2>/dev/null | sort -V | tail -n1)"
+          if [ -z "$APKSIGNER" ]; then echo "::error::找不到 apksigner"; exit 1; fi
           "$APKSIGNER" verify --print-certs "$APK" | tee signer.txt
 
           # apksigner prints bare hex, and prefixes the line with "V2 Signer:"
@@ -165,7 +166,8 @@ jobs:
         run: |
           set -euo pipefail
           APK="$(find app/build/outputs/apk/release -name '*.apk' | head -n1)"
-          AAPT2="$(ls "$ANDROID_HOME"/build-tools/*/aapt2 2>/dev/null | sort -V | tail -n1)"
+          AAPT2="$(find "$ANDROID_HOME/build-tools" -maxdepth 2 -name aapt2 -type f 2>/dev/null | sort -V | tail -n1)"
+          if [ -z "$AAPT2" ]; then echo "::error::找不到 aapt2"; exit 1; fi
           ACTUAL="$("$AAPT2" dump badging "$APK" | sed -n "s/^package:.*versionName='\([^']*\)'.*/\1/p" | head -n1)"
           echo "expected=$VERSION_NAME"
           echo "actual  =$ACTUAL"

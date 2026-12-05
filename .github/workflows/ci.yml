@@ -286,7 +286,10 @@ jobs:
           APK="$(find app/build/outputs/apk/release -name '*.apk' | head -n1)"
           if [ -z "$APK" ]; then echo "::error::没有产出 release APK"; exit 1; fi
 
-          AAPT2="$(ls "$ANDROID_HOME"/build-tools/*/aapt2 2>/dev/null | sort -V | tail -n1)"
+          # `find` rather than `ls`: the SDK path may contain spaces, and the
+          # platform-tools directory can hold names `ls` would word-split.
+          AAPT2="$(find "$ANDROID_HOME/build-tools" -maxdepth 2 -name aapt2 -type f 2>/dev/null | sort -V | tail -n1)"
+          if [ -z "$AAPT2" ]; then echo "::error::找不到 aapt2"; exit 1; fi
           ACTUAL="$("$AAPT2" dump badging "$APK" | sed -n "s/^package:.*versionName='\([^']*\)'.*/\1/p" | head -n1)"
           echo "expected=$EXPECTED"
           echo "actual  =$ACTUAL"
@@ -300,7 +303,8 @@ jobs:
         run: |
           set -euo pipefail
           APK="$(find app/build/outputs/apk/release -name '*.apk' | head -n1)"
-          APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -n1)"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -maxdepth 2 -name apksigner -type f 2>/dev/null | sort -V | tail -n1)"
+          if [ -z "$APKSIGNER" ]; then echo "::error::找不到 apksigner"; exit 1; fi
           "$APKSIGNER" verify "$APK"
           echo "release APK 已签名"
 
