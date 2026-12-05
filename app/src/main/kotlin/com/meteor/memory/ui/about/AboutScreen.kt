@@ -56,7 +56,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.meteor.memory.R
 import com.meteor.memory.ui.components.MeteorCard
-import com.meteor.memory.ui.components.MeteorIconTile
 import com.meteor.memory.ui.components.MeteorRadii
 import com.meteor.memory.ui.components.MeteorSpacing
 import com.meteor.memory.ui.theme.Accent
@@ -87,29 +86,20 @@ fun AboutScreen(
     ) {
         item {
             MeteorCard(accent = accents.sky, contentPadding = MeteorSpacing.lg) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    MeteorIconTile(accent = accents.sky, size = 44.dp) {
-                        Text(
-                            text = "✦",
-                            color = accents.sky.onContainer,
-                            style = MaterialTheme.typography.titleLarge,
-                        )
-                    }
-                    Column(
-                        modifier = Modifier.padding(start = MeteorSpacing.md),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.app_name),
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Text(
-                            text = stringResource(R.string.about_version, versionName),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                // The app name stands on its own: an icon tile in front of it
+                // repeated the launcher icon the page has already been reached
+                // through, and pushed the version line off the visual centre.
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = stringResource(R.string.app_name),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = stringResource(R.string.about_version, versionName),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
         }

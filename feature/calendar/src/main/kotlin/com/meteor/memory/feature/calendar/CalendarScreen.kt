@@ -47,11 +47,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlurStyle
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.MaskFilter
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -69,6 +73,7 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.TextStyle
 import java.util.Locale
+import kotlin.random.Random
 
 /**
  * 弹簧与 tween 规格，与 `:app` 的 `ui/theme/MotionTokens.kt` **同值**（开发手册 §15.2）。
@@ -96,12 +101,101 @@ private object CalendarMotion {
 /** Dim unselected moods once the day already holds [Mood.MAX_PER_DAY]. */
 private const val MOOD_DISABLED_ALPHA = 0.35f
 
+/**
+ * A soft, round, accent-tinted halo behind a selected mood button.
+ *
+ * The app's selected state used to lean on the platform elevation shadow, whose
+ * corners show as hard edges on a circle and whose colour is black, so it
+ * darkened the page instead of carrying the mood hue. This draws a blurred copy
+ * of the button's own circle in `secondary` instead.
+ *
+ * Duplicated from `:app`'s `Modifier.meteorGlow` rather than imported: a feature
+ * module must not depend on the app (R1), and this file has no `Accent` type to
+ * pass. Keep the two in step — see docs/DEVELOPMENT.md §15.1.2.
+ *
+ * Placement matters: it goes before `background`, and the button must not sit in
+ * a parent that clips, because the halo is drawn outside the button's bounds on
+ * purpose.
+ */
+@Composable
+private fun Modifier.moodGlow(selected: Boolean, animationsEnabled: Boolean): Modifier {
+    val hue = MaterialTheme.colorScheme.secondary
+    // A tween, not a spring: opacity cannot overshoot without reading as a
+    // rendering glitch.
+    val glow by animateFloatAsState(
+        targetValue = if (selected) 0.5f else 0f,
+        animationSpec = if (animationsEnabled) CalendarMotion.state() else snap(),
+        label = "moodGlow",
+    )
+    if (glow <= 0.001f) return this
+    return this.drawBehind {
+        val reach = 12.dp.toPx()
+        drawIntoCanvas { canvas ->
+            // Two blurred layers of the same circle: a tight contact halo plus a
+            // wide faint one. One layer reads as a blur, two as a falloff.
+            canvas.drawCircle(
+                center = center,
+                radius = size.minDimension / 2f,
+                paint = moodGlowPaint(hue, glow * 0.6f, reach * 0.38f),
+            )
+            canvas.drawCircle(
+                center = center,
+                radius = size.minDimension / 2f,
+                paint = moodGlowPaint(hue, glow * 0.42f, reach),
+            )
+        }
+    }
+}
+
+/** A fill paint whose edges are blurred by [sigma] pixels. */
+private fun moodGlowPaint(color: Color, alpha: Float, sigma: Float): Paint = Paint().apply {
+    this.color = color.copy(alpha = alpha)
+    // Normal blurs both inside and outside, so the halo spills past the button
+    // instead of ending at its edge.
+    maskFilter = MaskFilter.MakeBlur(BlurStyle.Normal, sigma)
+}
+
+/** 可轮换的色相数：primary（蓝）/ secondary（青绿）/ tertiary（陶土）。 */
+private const val HUE_COUNT = 3
+
 /** 日格高度（设计稿 `docs/design/home.html`）。选中指示块与格子共用这一个值。 */
 private val DAY_CELL_HEIGHT = 52.dp
 
 /** 周六 / 周日。网格按周一起始排布（见 [MonthGrid]），所以这里只看星期几。 */
 private fun LocalDate.isWeekend(): Boolean =
     dayOfWeek == DayOfWeek.SATURDAY || dayOfWeek == DayOfWeek.SUNDAY
+
+/**
+ * 按日期在三个色相里挑一个，返回下标而不是颜色。
+ *
+ * 种子就是日期本身，所以同一天永远是同一个色相：重组不会闪，离开组合再回来也不会变色，
+ * 换一天才换色。返回下标是为了让深色模式切换时颜色仍跟着 `colorScheme` 重新解析。
+ */
+private fun LocalDate.hueIndex(): Int = Random(toEpochDay()).nextInt(HUE_COUNT)
+
+/** 色相下标 → container 填充色（柔和浅色），用于选中指示块。 */
+@Composable
+private fun hueContainer(index: Int): Color = when (index) {
+    0 -> MaterialTheme.colorScheme.primaryContainer
+    1 -> MaterialTheme.colorScheme.secondaryContainer
+    else -> MaterialTheme.colorScheme.tertiaryContainer
+}
+
+/** 色相下标 → base 色，用于描边与纯文字。 */
+@Composable
+private fun hueBase(index: Int): Color = when (index) {
+    0 -> MaterialTheme.colorScheme.primary
+    1 -> MaterialTheme.colorScheme.secondary
+    else -> MaterialTheme.colorScheme.tertiary
+}
+
+/** 色相下标 → onContainer 墨色，画在对应 container 上才保证对比度。 */
+@Composable
+private fun hueOnContainer(index: Int): Color = when (index) {
+    0 -> MaterialTheme.colorScheme.onPrimaryContainer
+    1 -> MaterialTheme.colorScheme.onSecondaryContainer
+    else -> MaterialTheme.colorScheme.onTertiaryContainer
+}
 
 /** Emoji shown on a day cell and in the picker. Presentation only. */
 fun Mood.emoji(): String = when (this) {
@@ -486,6 +580,14 @@ private fun MonthGrid(
             animationSpec = if (animationsEnabled) CalendarMotion.glide() else snap(),
             label = "selectionY",
         )
+        // 指示块的颜色跟着「所选日期」在三个色相里轮换（种子 = 日期，同一天稳定）。
+        // 填充色走 tween：换日时位移是弹簧，颜色是淡入淡出，两者不抢。
+        val selectedHue = remember(selectedDate) { selectedDate?.hueIndex() ?: 0 }
+        val indicatorFill by animateColorAsState(
+            targetValue = hueContainer(selectedHue),
+            animationSpec = if (animationsEnabled) CalendarMotion.state() else snap(),
+            label = "selectionFill",
+        )
 
         if (indicatorAlpha > 0f) {
             Box(
@@ -493,10 +595,7 @@ private fun MonthGrid(
                     .offset(x = indicatorX, y = indicatorY)
                     .size(width = cellWidth, height = DAY_CELL_HEIGHT)
                     .alpha(indicatorAlpha)
-                    .background(
-                        MaterialTheme.colorScheme.primaryContainer,
-                        RoundedCornerShape(14.dp),
-                    ),
+                    .background(indicatorFill, RoundedCornerShape(14.dp)),
             )
         }
 
@@ -569,24 +668,26 @@ private fun DayCell(
     val weekend = date.isWeekend()
 
     // 语义分配（§15.1.1：feature 只能读 colorScheme 的角色，三色相已经够区分）：
-    //   选中日   → 指示块 primaryContainer 填充 + primary 描边 + onPrimaryContainer 文字
+    //   选中日   → 指示块用「该日色相」的 container 填充 + 同色相描边 + onContainer 文字
     //   今天     → tertiaryContainer 淡填充 + tertiary 描边（与「选中」区分开）
     //   有日记   → secondary 圆点（青绿），与日卡上的双勾同色
     //   周末     → tertiary 文字（陶土），不加底色，避免整列变成色块
+    // 选中日的色相由日期决定，与指示块（[MonthGrid] 里同一套 [hueIndex]）保持一致。
+    val selectedHue = remember(date) { date.hueIndex() }
     val todayFill by animateColorAsState(
         targetValue = if (isToday && !isSelected) surface.tertiaryContainer else Color.Transparent,
         animationSpec = if (animationsEnabled) CalendarMotion.state() else snap(),
         label = "todayFill",
     )
     val numberColor = when {
-        isSelected -> surface.onPrimaryContainer
+        isSelected -> hueOnContainer(selectedHue)
         isFuture -> surface.onSurfaceVariant
         weekend -> surface.tertiary
         else -> surface.onSurface
     }
     val borderColor by animateColorAsState(
         targetValue = when {
-            isSelected -> surface.primary
+            isSelected -> hueBase(selectedHue)
             isToday -> surface.tertiary
             else -> Color.Transparent
         },
@@ -727,6 +828,13 @@ private fun DayCard(
             if (moods.isNotEmpty() && !date.isAfter(today)) {
                 val separator = stringResource(R.string.calendar_mood_separator)
                 val labels = moods.map { it.label() }
+                // 三个心情的标签拼在一起会把这一行挤到换行：满选时缩一号字。
+                // 字号用 tween 过渡（尺寸过冲会像渲染错误，所以不用弹簧）。
+                val labelSize by animateFloatAsState(
+                    targetValue = if (moods.size >= Mood.MAX_PER_DAY) 14f else 15f,
+                    animationSpec = if (animationsEnabled) CalendarMotion.state() else snap(),
+                    label = "moodLabelSize",
+                )
                 Text(
                     text = if (date == today) {
                         stringResource(R.string.calendar_mood_today, labels.joinToString(separator))
@@ -734,19 +842,23 @@ private fun DayCard(
                         labels.joinToString(separator)
                     },
                     modifier = Modifier.padding(start = 8.dp),
-                    fontSize = 15.sp,
+                    fontSize = labelSize.sp,
                     color = MaterialTheme.colorScheme.secondary,
                     textAlign = TextAlign.End,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
 
         if (date.isAfter(today)) {
             val encouragements = stringArrayResource(R.array.calendar_future_encouragements)
+            // 每次显示随机取一个色相；种子 = 日期，所以同一天不闪、换天才变。
+            val hue = remember(date) { date.hueIndex() }
             Text(
                 text = remember(date) { encouragements.random() },
                 modifier = Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 4.dp),
-                color = MaterialTheme.colorScheme.primary,
+                color = hueBase(hue),
                 fontSize = 14.sp,
                 textAlign = TextAlign.Center,
             )
@@ -784,6 +896,7 @@ private fun DayCard(
                             .size(40.dp)
                             .alpha(if (enabled) 1f else MOOD_DISABLED_ALPHA)
                             .scale(pressScale)
+                            .moodGlow(selected = selected, animationsEnabled = animationsEnabled)
                             .background(color = fill, shape = CircleShape)
                             .then(
                                 if (selected) {
@@ -926,37 +1039,47 @@ private fun QuickActionTile(
     val shape = RoundedCornerShape(18.dp)
     Row(
         modifier = modifier
-            .height(72.dp)
+            .height(76.dp)
             .clip(shape)
             .background(MaterialTheme.colorScheme.surface, shape)
             .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), shape)
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Box(
             modifier = Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(13.dp))
+                .size(36.dp)
+                .clip(RoundedCornerShape(12.dp))
                 .background(containerColor),
             contentAlignment = Alignment.Center,
         ) {
-            Box(Modifier.size(22.dp)) { icon(iconTint) }
+            Box(Modifier.size(20.dp)) { icon(iconTint) }
         }
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        // 文字列吃掉剩余宽度并允许收缩（weight + 默认 fillMaxWidth），这样长 hint
+        // 不会把图标挤变形，也不会被 Row 的测量顺序推出可视区。
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
             Text(
                 text = label,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = hint,
-                fontSize = 11.sp,
+                fontSize = 10.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                // hint 是「图片 · 视频 · 文件」这种带间隔号的长串：行高收紧一点，
+                // 单行也更省高度，文字仍完整显示，不靠截断。
+                lineHeight = 13.sp,
             )
         }
     }

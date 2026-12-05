@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.meteor.memory.R
 import com.meteor.memory.feature.calendar.CalendarHeader
+import com.meteor.memory.ui.components.meteorGlow
 import com.meteor.memory.ui.theme.Accent
 import com.meteor.memory.ui.theme.LocalAccents
 import com.meteor.memory.ui.theme.LocalAnimationsEnabled
@@ -339,6 +340,16 @@ private fun HomeTabItem(
             Modifier
                 .padding(bottom = 4.dp)
                 .size(width = 56.dp, height = 28.dp)
+                // A round, accent-tinted halo instead of the platform shadow:
+                // the pill's corners stay soft and the glow carries the tab's
+                // hue rather than darkening the bar.
+                .meteorGlow(
+                    accent = accent,
+                    selected = selected,
+                    shape = RoundedCornerShape(14.dp),
+                    radius = 10.dp,
+                    strength = 0.45f,
+                )
                 .background(
                     color = pillColor,
                     shape = RoundedCornerShape(14.dp),

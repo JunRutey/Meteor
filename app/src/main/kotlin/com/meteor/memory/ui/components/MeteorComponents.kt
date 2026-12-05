@@ -37,10 +37,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.MaskFilter
+import androidx.compose.ui.graphics.BlurStyle
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -446,4 +453,97 @@ private fun animateColorAsStateCompat(
         animationSpec = if (animationsEnabled) MotionTokens.state() else snap(),
         label = label,
     )
+}
+
+/**
+ * A soft, rounded, accent-tinted glow behind a selected control.
+ *
+ * The app's selected state used to lean on the platform elevation shadow,
+ * which is a dark rectangle cast by the view's outline: on a pill-shaped tab or
+ * a circular mood button its corners show as hard edges, and it is black, so
+ * it darkens the page instead of carrying the accent's hue. This replaces it
+ * with a blurred copy of the control's own outline in [accent].
+ *
+ * **Why not `Modifier.shadow`.** Two reasons. `shadow` only honours
+ * `ambientColor` / `spotColor` from API 28, and this app's `minSdk` is 26, so
+ * on older devices a tinted shadow silently degrades to black — exactly the
+ * thing being fixed. And `shadow` is tied to elevation, which means a glow can
+ * only be as strong as the dp value allows, while [strength] here is an
+ * alpha the caller can tune per control.
+ *
+ * **Why a mask-filter blur rather than stacked translucent rects.** Two
+ * blurred draws of the same outline give a falloff (a tight contact halo plus a
+ * wide ambient one) that a stack of expanding rectangles approximates only with
+ * visible banding. The blur is cheap at these sizes — the shape is a small pill
+ * or circle and the mask filter runs once per layer; when [selected] is false
+ * the modifier returns the receiver unchanged and draws nothing at all. On API
+ * 31+ the blur is GPU-accelerated, and below that Skia does it on the CPU, which
+ * is why the two layers are capped at two and the radius stays modest.
+ *
+ * **Placement.** Put this *before* `clip` / `background` on the control, and do
+ * not put the control inside a parent that clips: the glow is drawn outside the
+ * control's own bounds on purpose, and a clip in the chain would cut it back to
+ * the hard edge this exists to avoid. The control's own background then paints
+ * over the centre, leaving only the halo visible.
+ *
+ * @param accent whose hue the glow takes; only [Accent.base] is used, at low
+ *   alpha, so the glow never becomes an opaque patch under text.
+ * @param selected whether the control is currently selected; the glow fades in
+ *   and out rather than switching.
+ * @param shape the control's own outline — pass the same shape it clips to, so
+ *   the halo follows its corners.
+ * @param radius how far the halo reaches, in dp.
+ * @param strength peak alpha of the halo at full selection.
+ */
+@Composable
+fun Modifier.meteorGlow(
+    accent: Accent,
+    selected: Boolean,
+    shape: Shape = CircleShape,
+    radius: Dp = 12.dp,
+    strength: Float = 0.5f,
+): Modifier {
+    val animationsEnabled = LocalAnimationsEnabled.current
+    // A tween, not a spring: opacity cannot overshoot without reading as a
+    // rendering glitch, which is the same rule MotionTokens documents.
+    val glow by animateFloatAsState(
+        targetValue = if (selected) strength.coerceIn(0f, 1f) else 0f,
+        animationSpec = if (animationsEnabled) MotionTokens.state() else snap(),
+        label = "glow",
+    )
+    if (glow <= 0.001f) return this
+    return this.drawBehind {
+        val outline = shape.createOutline(size, layoutDirection, this)
+        val reach = radius.toPx()
+        drawIntoCanvas { canvas ->
+            // Inner layer: tight and brighter, reads as the contact halo.
+            canvas.drawOutline(
+                outline = outline,
+                paint = glowPaint(accent.base, glow * 0.6f, reach * 0.38f),
+            )
+            // Outer layer: wide and fainter, reads as light spilling onto the
+            // surface. Two layers are what turn a blur into a falloff.
+            canvas.drawOutline(
+                outline = outline,
+                paint = glowPaint(accent.base, glow * 0.42f, reach),
+            )
+        }
+    }
+}
+
+/** A fill paint whose edges are blurred by [sigma] pixels. */
+private fun glowPaint(color: Color, alpha: Float, sigma: Float): Paint = Paint().apply {
+    this.color = color.copy(alpha = alpha)
+    // BlurStyle.Normal blurs both inside and outside the outline, so the halo
+    // spills past the control's bounds instead of ending at its edge.
+    maskFilter = MaskFilter.MakeBlur(BlurStyle.Normal, sigma)
+}
+
+/** Paints an [Outline] with [paint], whichever kind of outline the shape made. */
+private fun Canvas.drawOutline(outline: Outline, paint: Paint) {
+    when (outline) {
+        is Outline.Rounded -> drawRoundRect(outline.roundRect, paint)
+        is Outline.Generic -> drawPath(outline.path, paint)
+        is Outline.Rectangle -> drawRect(outline.rect, paint)
+    }
 }

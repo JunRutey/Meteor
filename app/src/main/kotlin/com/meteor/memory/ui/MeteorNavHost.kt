@@ -17,6 +17,8 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -117,6 +119,8 @@ import com.meteor.memory.ui.search.SearchViewModel
 import com.meteor.memory.ui.settings.AiTestState
 import com.meteor.memory.ui.settings.SettingsViewModel
 import com.meteor.memory.ui.theme.MotionTokens
+import com.meteor.memory.ui.decor.BackdropVariant
+import com.meteor.memory.ui.decor.MeteorBackdrop
 import com.meteor.memory.ui.theme.rememberPaletteOptions
 import com.meteor.memory.update.UpdateError
 import com.meteor.memory.update.UpdateState
@@ -430,7 +434,17 @@ fun MeteorNavHost(
                     )
                 },
                 diaryContent = {
-                    CalendarScreen(
+                    // The diary tab carries the meteor shower. `MeteorBackdrop`
+                    // lives in `:app`, and `CalendarScreen` is a feature-module
+                    // composable that must not depend on it (R1), so the shower is
+                    // drawn here, behind the screen, instead of inside it.
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        MeteorBackdrop(
+                            variant = BackdropVariant.Meteor,
+                            intensity = 0.8f,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        CalendarScreen(
                         appName = stringResource(R.string.app_name),
                         month = month,
                         today = LocalDate.now(),
@@ -465,6 +479,7 @@ fun MeteorNavHost(
                         onOpenPeople = { navController.navigate(ROUTE_PEOPLE) },
                         showHeader = false,
                     )
+                    }
                 },
             )
         }

@@ -10,12 +10,16 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -72,6 +76,14 @@ fun MeteorBackdrop(
     seed: Int = 7,
 ) {
     val accents = LocalAccents.current
+    // The shower keeps its own clock — it has to spawn at random intervals
+    // rather than loop — so it skips the shared phase entirely, which also
+    // means it never composes an infinite transition it would not use.
+    if (variant == BackdropVariant.Meteor) {
+        val shower = rememberMeteorShower(seed)
+        Canvas(modifier) { drawMeteorShower(accents.all, shower, intensity) }
+        return
+    }
     val phase by rememberDecorPhase(variant.cycleMillis)
     Canvas(modifier) {
         when (variant) {
@@ -80,6 +92,8 @@ fun MeteorBackdrop(
             BackdropVariant.Geometry -> drawGeometry(accents.all, phase, intensity, seed)
             BackdropVariant.Orbit -> drawOrbit(accents.all, phase, intensity)
             BackdropVariant.Bloom -> drawBloom(accents.all, phase, intensity)
+            // Drawn above, on its own clock; listed so the `when` stays total.
+            BackdropVariant.Meteor -> Unit
         }
     }
 }
@@ -100,6 +114,16 @@ enum class BackdropVariant(val cycleMillis: Int) {
 
     /** A centred soft burst with slowly turning rays. */
     Bloom(28_000),
+
+    /**
+     * Sparse shooting stars: one soft head, one fading tail, one random accent
+     * each, appearing at random intervals and random places.
+     *
+     * Unlike the other variants this does not loop a fixed cycle: it runs on
+     * [MeteorShowerState]'s own clock and spawns a new star every 2–6 s, so
+     * [cycleMillis] is only a nominal spacing kept for the enum's shape.
+     */
+    Meteor(20_000),
     ;
 
     companion object {
@@ -188,21 +212,17 @@ sealed interface FunctionCurve {
 private enum class GeoShape { Disc, Ring, Triangle, RoundedSquare, Diamond, Hexagon, Arc, Plus }
 
 /**
- * The phase that drives every backdrop animation.
+ * Whether decoration is allowed to move right now: the user's own switch and
+ * the lifecycle both have to agree.
  *
- * Returns a frozen 0f when the user has turned animations off, or when the
- * lifecycle is not at least STARTED — which is what stops a backdrop from
- * animating behind a locked screen or in the background. The infinite
- * transition itself is only *composed* while running, so a stopped backdrop
- * has no animation clock at all.
+ * A plain boolean rather than the lifecycle's state flow: a backdrop only
+ * needs to know "should I be running", and collecting the flow would
+ * recompose the whole screen on every lifecycle transition.
  */
 @Composable
-private fun rememberDecorPhase(cycleMillis: Int): State<Float> {
+private fun rememberDecorRunning(): Boolean {
     val animationsEnabled = LocalAnimationsEnabled.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    // A plain boolean rather than the lifecycle's state flow: the phase only
-    // needs to know "should I be running", and collecting the flow would
-    // recompose the whole screen on every lifecycle transition.
     var started by remember { mutableStateOf(false) }
     DisposableEffect(lifecycleOwner) {
         val lifecycle = lifecycleOwner.lifecycle
@@ -220,11 +240,24 @@ private fun rememberDecorPhase(cycleMillis: Int): State<Float> {
             started = false
         }
     }
+    return animationsEnabled && started
+}
 
+/**
+ * The phase that drives every backdrop animation.
+ *
+ * Returns a frozen 0f when the user has turned animations off, or when the
+ * lifecycle is not at least STARTED — which is what stops a backdrop from
+ * animating behind a locked screen or in the background. The infinite
+ * transition itself is only *composed* while running, so a stopped backdrop
+ * has no animation clock at all.
+ */
+@Composable
+private fun rememberDecorPhase(cycleMillis: Int): State<Float> {
     // Returning early *before* the transition is composed is what removes the
     // animation clock entirely while the backdrop is stopped.
     val frozen = remember { mutableFloatStateOf(0f) }
-    if (!animationsEnabled || !started) return frozen
+    if (!rememberDecorRunning()) return frozen
 
     val transition = rememberInfiniteTransition(label = "decor")
     return transition.animateFloat(
@@ -579,3 +612,213 @@ private fun DrawScope.drawPolygon(
     stroke?.let { drawPath(path, it, style = strokeStyle) }
 }
 
+// --- meteor shower ----------------------------------------------------------
+
+/** Most stars on screen at once. More than this stops reading as a shower. */
+private const val MaxMeteors = 3
+
+/** Gap between two stars, in milliseconds — the brief asked for 2–6 s. */
+private const val MinGapMillis = 2_000L
+private const val MaxGapMillis = 6_000L
+
+/** A frame delta longer than this is a pause, not motion, so it is ignored. */
+private const val MaxFrameDeltaMillis = 64L
+
+/**
+ * One shooting star, in canvas-independent units: positions are fractions of
+ * the canvas, lengths are fractions of its longer side. That keeps a star the
+ * same shape on a phone and on a tablet without measuring anything here.
+ */
+@Immutable
+private class Meteor(
+    /** Index into `accents.all`, so the hue comes from the theme palette. */
+    val accentIndex: Int,
+    /** Where it enters, as a fraction of the canvas. */
+    val startX: Float,
+    val startY: Float,
+    /** Radians away from straight down; the sign is the lean. */
+    val lean: Float,
+    /** How far it travels, as a fraction of the longer side. */
+    val travel: Float,
+    /** Tail length, as a fraction of the longer side. */
+    val tail: Float,
+    /** Head radius, as a fraction of the longer side. */
+    val headRadius: Float,
+    val startedAt: Long,
+    val durationMillis: Long,
+)
+
+/**
+ * The shower's own clock and its cast.
+ *
+ * [BackdropVariant.Meteor] cannot be a looping phase like the other variants:
+ * a star that repeats every cycle looks like a pattern, not like weather. So
+ * this holder advances on the frame clock and owns the spawn schedule.
+ *
+ * Time is accumulated from frame deltas rather than read from the wall clock,
+ * so a stop (animations off, app backgrounded) does not leave the schedule
+ * catching up on a burst of stars it missed.
+ */
+@Stable
+private class MeteorShowerState(seed: Int) {
+
+    private val random = Random(seed)
+
+    /** Milliseconds of motion since the shower last started. */
+    var elapsedMillis by mutableLongStateOf(0L)
+        private set
+
+    /** The stars currently in flight; empty while the shower is stopped. */
+    var meteors by mutableStateOf<List<Meteor>>(emptyList())
+        private set
+
+    private var lastFrame = NoFrameYet
+    private var untilNextSpawn = random.nextLong(MinGapMillis / 2, MinGapMillis)
+
+    /** Drops every star and rewinds the schedule, for a stop or a restart. */
+    fun clear() {
+        elapsedMillis = 0L
+        meteors = emptyList()
+        lastFrame = NoFrameYet
+        untilNextSpawn = random.nextLong(MinGapMillis / 2, MinGapMillis)
+    }
+
+    /** Advances to the frame stamped [frameMillis] and spawns when due. */
+    fun advance(frameMillis: Long) {
+        if (lastFrame == NoFrameYet) {
+            lastFrame = frameMillis
+            return
+        }
+        val delta = (frameMillis - lastFrame).coerceIn(0L, MaxFrameDeltaMillis)
+        lastFrame = frameMillis
+        val now = elapsedMillis + delta
+        elapsedMillis = now
+        untilNextSpawn -= delta
+
+        // Drop what has landed before deciding whether there is room for one
+        // more, so the cap counts stars that are actually on screen.
+        val alive = meteors.filterTo(mutableListOf()) { now - it.startedAt < it.durationMillis }
+        if (untilNextSpawn <= 0L) {
+            if (alive.size < MaxMeteors) alive += spawn(now)
+            untilNextSpawn = random.nextLong(MinGapMillis, MaxGapMillis)
+        }
+        // Reassigning every frame is what invalidates the canvas; the list is
+        // at most three elements, so there is nothing to reuse here.
+        meteors = alive
+    }
+
+    private fun spawn(now: Long): Meteor {
+        val magnitude = 0.14f + random.nextFloat() * 0.28f
+        return Meteor(
+            accentIndex = random.nextInt(AccentRoleCount),
+            startX = 0.08f + random.nextFloat() * 0.84f,
+            // Just above the top edge, so a star enters rather than pops in.
+            startY = -0.08f + random.nextFloat() * 0.14f,
+            lean = if (random.nextBoolean()) magnitude else -magnitude,
+            travel = 0.5f + random.nextFloat() * 0.4f,
+            tail = 0.13f + random.nextFloat() * 0.12f,
+            headRadius = 0.011f + random.nextFloat() * 0.009f,
+            startedAt = now,
+            durationMillis = 1_500L + random.nextLong(1_300L),
+        )
+    }
+
+    private companion object {
+        const val NoFrameYet = -1L
+
+        /** Six roles in [com.meteor.memory.ui.theme.MeteorAccents.all]. */
+        const val AccentRoleCount = 6
+    }
+}
+
+/**
+ * The shower state, driven by the frame clock while — and only while —
+ * decoration is allowed to move.
+ *
+ * [rememberDecorRunning] is what gates it: with animations off, or with the
+ * lifecycle below STARTED, the effect returns immediately, so no frame
+ * callback is ever scheduled and an off-screen shower costs nothing. The stars
+ * are cleared on the way out, because a star frozen half way down a page
+ * reads as a smudge rather than as a still frame.
+ */
+@Composable
+private fun rememberMeteorShower(seed: Int): MeteorShowerState {
+    val state = remember(seed) { MeteorShowerState(seed) }
+    val running = rememberDecorRunning()
+    LaunchedEffect(state, running) {
+        state.clear()
+        if (!running) return@LaunchedEffect
+        while (true) {
+            withFrameMillis { frameMillis -> state.advance(frameMillis) }
+        }
+    }
+    return state
+}
+
+/**
+ * Draws the stars in flight: a soft radial head, brightest at the front, and a
+ * tail that fades to nothing behind it.
+ *
+ * Like every other painter here it only tints — the brightest stop is well
+ * under opaque, so text drawn over a passing star keeps the surface's contrast.
+ */
+private fun DrawScope.drawMeteorShower(
+    accents: List<Accent>,
+    shower: MeteorShowerState,
+    intensity: Float,
+) {
+    val unit = maxOf(size.width, size.height)
+    shower.meteors.forEach { meteor ->
+        val progress = ((shower.elapsedMillis - meteor.startedAt).toFloat() /
+            meteor.durationMillis.toFloat()).coerceIn(0f, 1f)
+        // Fade in over the first eighth so a star never pops, and out over the
+        // last third so it thins away instead of stopping.
+        val fade = (progress / 0.12f).coerceAtMost(1f) * ((1f - progress) / 0.34f).coerceIn(0f, 1f)
+        if (fade <= 0f) return@forEach
+
+        val accent = accents[meteor.accentIndex % accents.size]
+        val leanX = sin(meteor.lean)
+        val leanY = cos(meteor.lean)
+        val travelled = meteor.travel * unit * progress
+        val head = Offset(
+            x = meteor.startX * size.width + leanX * travelled,
+            y = meteor.startY * size.height + leanY * travelled,
+        )
+        val tailEnd = Offset(
+            x = head.x - leanX * meteor.tail * unit,
+            y = head.y - leanY * meteor.tail * unit,
+        )
+
+        drawLine(
+            brush = Brush.linearGradient(
+                colors = listOf(
+                    accent.base.copy(alpha = 0f),
+                    accent.base.copy(alpha = 0.32f * fade * intensity),
+                ),
+                start = tailEnd,
+                end = head,
+            ),
+            start = tailEnd,
+            end = head,
+            // Narrower than the head, so the tail reads as a trail rather than
+            // as a second body.
+            strokeWidth = meteor.headRadius * unit * 0.62f,
+            cap = StrokeCap.Round,
+        )
+
+        val glow = meteor.headRadius * unit * 2.6f
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    accent.base.copy(alpha = 0.58f * fade * intensity),
+                    accent.container.copy(alpha = 0.2f * fade * intensity),
+                    accent.base.copy(alpha = 0f),
+                ),
+                center = head,
+                radius = glow,
+            ),
+            radius = glow,
+            center = head,
+        )
+    }
+}
