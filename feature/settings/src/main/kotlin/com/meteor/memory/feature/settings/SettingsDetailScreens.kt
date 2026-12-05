@@ -289,7 +289,7 @@ private fun PaletteChoiceRow(
                 )
                 Text(
                     text = stringResource(
-                        if (settings.dynamicColor) {
+                        if (dynamicColor) {
                             R.string.settings_palette_desc_dynamic
                         } else {
                             R.string.settings_palette_desc
@@ -365,11 +365,14 @@ private fun PaletteChoiceRow(
 @Composable
 private fun PaletteSwatches(option: PaletteOption, swatchSize: Dp) {
     val scheme = MaterialTheme.colorScheme
-    Box(Modifier.size(width = swatchSize * 2 + 4.dp, height = swatchSize)) {
+    // Each dot sits two thirds of a swatch further right, so the three overlap
+    // and the row is two swatches wide rather than three.
+    val step = swatchSize * 0.68f
+    Box(Modifier.size(width = swatchSize + step * 2, height = swatchSize)) {
         listOf(option.tertiary, option.secondary, option.primary).forEachIndexed { index, color ->
             Box(
                 Modifier
-                    .padding(start = (index * (swatchSize * 0.68f)).coerceAtMost(swatchSize))
+                    .padding(start = step * index)
                     .size(swatchSize)
                     .clip(CircleShape)
                     .background(color)
