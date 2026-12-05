@@ -1,5 +1,15 @@
 package com.meteor.memory.feature.calendar
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.SpringSpec
+import androidx.compose.animation.core.TweenSpec
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -7,12 +17,15 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -25,11 +38,13 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -55,8 +70,38 @@ import java.time.YearMonth
 import java.time.format.TextStyle
 import java.util.Locale
 
+/**
+ * 弹簧与 tween 规格，与 `:app` 的 `ui/theme/MotionTokens.kt` **同值**（开发手册 §15.2）。
+ *
+ * `MotionTokens` 在 `:app`，`:feature-calendar` 不能反向依赖它（§3.1），所以这里复制
+ * 常量并在注释里说明来源；改 `:app` 的 token 时记得同步这里。
+ *
+ * 纪律同 §15.2：颜色与透明度用 tween（一旦过冲，看起来就是渲染错误）；会位移或会缩放的
+ * 值用弹簧。弹簧只有这三档，不要在调用点自建。
+ */
+private object CalendarMotion {
+
+    /** MotionTokens.state()：留在屏上的控件改颜色，200 ms、无过冲。 */
+    fun <T> state(): TweenSpec<T> = tween(durationMillis = 200, easing = FastOutSlowInEasing)
+
+    /** MotionTokens.bouncy()：小而脆，胶囊 / 图标被点了一下。 */
+    fun <T> bouncy(): SpringSpec<T> =
+        spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow)
+
+    /** MotionTokens.glide()：会走位的值（选中指示块）。临界阻尼，不晃。 */
+    fun <T> glide(): SpringSpec<T> =
+        spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
+}
+
 /** Dim unselected moods once the day already holds [Mood.MAX_PER_DAY]. */
 private const val MOOD_DISABLED_ALPHA = 0.35f
+
+/** 日格高度（设计稿 `docs/design/home.html`）。选中指示块与格子共用这一个值。 */
+private val DAY_CELL_HEIGHT = 52.dp
+
+/** 周六 / 周日。网格按周一起始排布（见 [MonthGrid]），所以这里只看星期几。 */
+private fun LocalDate.isWeekend(): Boolean =
+    dayOfWeek == DayOfWeek.SATURDAY || dayOfWeek == DayOfWeek.SUNDAY
 
 /** Emoji shown on a day cell and in the picker. Presentation only. */
 fun Mood.emoji(): String = when (this) {
@@ -108,6 +153,11 @@ fun CalendarScreen(
     onOpenPeople: () -> Unit,
     onToday: () -> Unit = { onSelectDate(today) },
     showHeader: Boolean = true,
+    /**
+     * 全局动效开关（开发手册 §15.3）：宿主把 `AppSettings.animationsEnabled` 透传进来。
+     * 关掉时所有状态切换直接落到终值（`snap`），不播放过渡。带默认值，不改调用方。
+     */
+    animationsEnabled: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier = modifier.fillMaxSize()) {
@@ -139,6 +189,8 @@ fun CalendarScreen(
                 today = today,
                 moods = moods,
                 selectedDate = selectedDate,
+                diaryDates = diaryDates,
+                animationsEnabled = animationsEnabled,
                 onSelectDate = onSelectDate,
             )
 
@@ -155,6 +207,7 @@ fun CalendarScreen(
                     today = today,
                     moods = moods[date].orEmpty(),
                     hasDiary = date in diaryDates,
+                    animationsEnabled = animationsEnabled,
                     onToggleMood = { mood -> onToggleMood(date, mood) },
                     onRightClick = {
                         if (date in diaryDates) onOpenDiary(date) else onEditDiary(date)
@@ -180,7 +233,7 @@ fun CalendarScreen(
                     .align(Alignment.BottomEnd)
                     .padding(end = 16.dp, bottom = 8.dp)
                     .size(48.dp)
-                    .background(MaterialTheme.colorScheme.primaryContainer, CircleShape)
+                    .background(MaterialTheme.colorScheme.secondaryContainer, CircleShape)
                     .clickable(onClick = open)
                     .semantics {
                         contentDescription = aiLabel
@@ -323,7 +376,10 @@ private fun MonthBar(
                 modifier = Modifier
                     .height(36.dp)
                     .padding(end = 4.dp)
-                    .background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(18.dp))
+                    .background(
+                        MaterialTheme.colorScheme.primaryContainer,
+                        RoundedCornerShape(18.dp),
+                    )
                     .clickable(onClick = onToday)
                     .padding(horizontal = 14.dp),
                 contentAlignment = Alignment.Center,
@@ -332,7 +388,8 @@ private fun MonthBar(
                     text = stringResource(R.string.calendar_today),
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.secondary,
+                    // 文字画在 container 上，必须用 onContainer 墨色（对比度由配色求解器保证）。
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
                 )
             }
 
@@ -364,6 +421,7 @@ private fun MonthBar(
 @Composable
 private fun WeekdayHeader() {
     val locale = Locale.getDefault()
+    val weekendTint = MaterialTheme.colorScheme.tertiary
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -371,11 +429,13 @@ private fun WeekdayHeader() {
             .padding(horizontal = 12.dp),
     ) {
         DayOfWeek.entries.forEach { day ->
+            // 周末列与日格用同一色相（tertiary），表头只是把「休息日」这件事提前说一遍。
+            val isWeekend = day == DayOfWeek.SATURDAY || day == DayOfWeek.SUNDAY
             Text(
                 text = day.getDisplayName(TextStyle.NARROW, locale),
                 modifier = Modifier.weight(1f),
                 fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (isWeekend) weekendTint else MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
         }
@@ -388,32 +448,109 @@ private fun MonthGrid(
     today: LocalDate,
     moods: Map<LocalDate, List<Mood>>,
     selectedDate: LocalDate?,
+    diaryDates: Set<LocalDate>,
+    animationsEnabled: Boolean,
     onSelectDate: (LocalDate) -> Unit,
 ) {
     val leading = month.atDay(1).dayOfWeek.value - 1
     val cells: List<LocalDate?> = remember(month) {
         List(leading) { null } + (1..month.lengthOfMonth()).map { month.atDay(it) }
     }
+    val selectedIndex = selectedDate
+        ?.takeIf { YearMonth.from(it) == month }
+        ?.let { leading + it.dayOfMonth - 1 }
 
-    Column(modifier = Modifier.padding(horizontal = 12.dp)) {
-        cells.chunked(7).forEach { week ->
-            Row(modifier = Modifier.fillMaxWidth()) {
-                week.forEach { date ->
-                    Box(modifier = Modifier.weight(1f).height(52.dp)) {
-                        if (date != null) {
-                            DayCell(
-                                date = date,
-                                moods = moods[date].orEmpty(),
-                                isFuture = date.isAfter(today),
-                                isSelected = date == selectedDate,
-                                onClick = { onSelectDate(date) },
-                            )
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+        // 格子宽度由 7 等分决定；选中指示块要跟着它走，所以先在约束里算出来。
+        val cellWidth = maxWidth / 7
+
+        // 装饰层（§15.1.3）：不是控件、不承载信息、不加语义节点，颜色只取
+        // container / base 加低透明度，且永不画不透明色。静态，不做无限动画。
+        CalendarDecor()
+
+        // 选中指示块：一整块跟着选中日滑过去，而不是让两个格子各自闪一下。
+        // 位移用弹簧（glide，临界阻尼不晃），显隐用 tween（透明度过冲会像渲染错误）。
+        val index = selectedIndex ?: 0
+        val indicatorAlpha by animateFloatAsState(
+            targetValue = if (selectedIndex != null) 1f else 0f,
+            animationSpec = if (animationsEnabled) CalendarMotion.state() else snap(),
+            label = "selectionAlpha",
+        )
+        val indicatorX by animateDpAsState(
+            targetValue = cellWidth * (index % 7),
+            animationSpec = if (animationsEnabled) CalendarMotion.glide() else snap(),
+            label = "selectionX",
+        )
+        val indicatorY by animateDpAsState(
+            targetValue = DAY_CELL_HEIGHT * (index / 7),
+            animationSpec = if (animationsEnabled) CalendarMotion.glide() else snap(),
+            label = "selectionY",
+        )
+
+        if (indicatorAlpha > 0f) {
+            Box(
+                modifier = Modifier
+                    .offset(x = indicatorX, y = indicatorY)
+                    .size(width = cellWidth, height = DAY_CELL_HEIGHT)
+                    .alpha(indicatorAlpha)
+                    .background(
+                        MaterialTheme.colorScheme.primaryContainer,
+                        RoundedCornerShape(14.dp),
+                    ),
+            )
+        }
+
+        Column {
+            cells.chunked(7).forEach { week ->
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    week.forEach { date ->
+                        Box(modifier = Modifier.weight(1f).height(DAY_CELL_HEIGHT)) {
+                            if (date != null) {
+                                DayCell(
+                                    date = date,
+                                    moods = moods[date].orEmpty(),
+                                    isFuture = date.isAfter(today),
+                                    isToday = date == today,
+                                    isSelected = date == selectedDate,
+                                    hasDiary = date in diaryDates,
+                                    animationsEnabled = animationsEnabled,
+                                    onClick = { onSelectDate(date) },
+                                )
+                            }
                         }
                     }
+                    repeat(7 - week.size) { Box(Modifier.weight(1f).height(DAY_CELL_HEIGHT)) }
                 }
-                repeat(7 - week.size) { Box(Modifier.weight(1f).height(52.dp)) }
             }
         }
+    }
+}
+
+/**
+ * 几何装饰（§15.1.3）：只做局部，只画低透明度的 container / base，不承载任何信息，
+ * 因此不加语义节点、不参与点击。静态绘制——没有无限动画，也就不存在离屏耗电。
+ *
+ * 用 `matchParentSize` 而不是 `fillMaxSize`：日历区在可滚动列里，高度约束是无限，
+ * 背景层必须跟着父盒子解析出的实际尺寸走。
+ */
+@Composable
+private fun BoxScope.CalendarDecor() {
+    val fill = MaterialTheme.colorScheme.tertiaryContainer
+    val stroke = MaterialTheme.colorScheme.secondary
+    Canvas(modifier = Modifier.matchParentSize()) {
+        val unit = size.width / 100f
+        // 右上角的大弧：圆心在画布外，只有一小段弧落在网格右上角。
+        drawCircle(
+            color = fill.copy(alpha = 0.18f),
+            radius = 30f * unit,
+            center = Offset(size.width * 1.04f, -size.height * 0.02f),
+        )
+        // 左下角的小圆点，与右上弧呼应。
+        drawCircle(
+            color = stroke.copy(alpha = 0.07f),
+            radius = 8f * unit,
+            center = Offset(size.width * 0.03f, size.height * 0.97f),
+        )
     }
 }
 
@@ -422,20 +559,46 @@ private fun DayCell(
     date: LocalDate,
     moods: List<Mood>,
     isFuture: Boolean,
+    isToday: Boolean,
     isSelected: Boolean,
+    hasDiary: Boolean,
+    animationsEnabled: Boolean,
     onClick: () -> Unit,
 ) {
     val surface = MaterialTheme.colorScheme
-    val background = if (isSelected) surface.primary else Color.Transparent
+    val weekend = date.isWeekend()
+
+    // 语义分配（§15.1.1：feature 只能读 colorScheme 的角色，三色相已经够区分）：
+    //   选中日   → 指示块 primaryContainer 填充 + primary 描边 + onPrimaryContainer 文字
+    //   今天     → tertiaryContainer 淡填充 + tertiary 描边（与「选中」区分开）
+    //   有日记   → secondary 圆点（青绿），与日卡上的双勾同色
+    //   周末     → tertiary 文字（陶土），不加底色，避免整列变成色块
+    val todayFill by animateColorAsState(
+        targetValue = if (isToday && !isSelected) surface.tertiaryContainer else Color.Transparent,
+        animationSpec = if (animationsEnabled) CalendarMotion.state() else snap(),
+        label = "todayFill",
+    )
     val numberColor = when {
-        isSelected -> surface.onPrimary
+        isSelected -> surface.onPrimaryContainer
         isFuture -> surface.onSurfaceVariant
+        weekend -> surface.tertiary
         else -> surface.onSurface
     }
+    val borderColor by animateColorAsState(
+        targetValue = when {
+            isSelected -> surface.primary
+            isToday -> surface.tertiary
+            else -> Color.Transparent
+        },
+        animationSpec = if (animationsEnabled) CalendarMotion.state() else snap(),
+        label = "dayBorder",
+    )
+
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(background, RoundedCornerShape(14.dp))
+            .background(todayFill, RoundedCornerShape(14.dp))
+            .border(2.dp, borderColor, RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
             .semantics {
                 role = Role.Button
@@ -447,9 +610,19 @@ private fun DayCell(
         Text(
             text = date.dayOfMonth.toString(),
             fontSize = 15.sp,
-            fontWeight = FontWeight.Medium,
+            // 今天加粗：除了描边再给一个不依赖颜色的线索。
+            fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium,
             color = numberColor,
         )
+        if (hasDiary && !isFuture) {
+            // 有日记：青绿小圆点。颜色与图标同用 secondary，但形状不同，不只靠颜色区分。
+            Box(
+                modifier = Modifier
+                    .padding(top = 2.dp)
+                    .size(4.dp)
+                    .background(surface.secondary, CircleShape),
+            )
+        }
         if (moods.isNotEmpty()) {
             Row(horizontalArrangement = Arrangement.spacedBy(1.dp)) {
                 moods.forEach { mood ->
@@ -492,14 +665,14 @@ private fun MonthSummary(
             .fillMaxWidth()
             .padding(start = 16.dp, end = 16.dp, top = 8.dp)
             .height(36.dp)
-            .background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.tertiaryContainer, RoundedCornerShape(12.dp))
             .padding(horizontal = 14.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
         Text(
             text = stringResource(R.string.calendar_month_summary, recordedDays, streak),
             fontSize = 13.sp,
-            color = MaterialTheme.colorScheme.secondary,
+            color = MaterialTheme.colorScheme.onTertiaryContainer,
         )
     }
 }
@@ -510,6 +683,7 @@ private fun DayCard(
     today: LocalDate,
     moods: List<Mood>,
     hasDiary: Boolean,
+    animationsEnabled: Boolean,
     onToggleMood: (Mood) -> Unit,
     onRightClick: () -> Unit,
     onLeftClick: () -> Unit,
@@ -589,23 +763,33 @@ private fun DayCard(
                     // caption below explains the cap so the dimmed state reads
                     // as "full", not "broken".
                     val enabled = selected || !atLimit
+                    // 心情选择：选中用 secondaryContainer 填充 + secondary 描边（青绿）。
+                    // 颜色切换走 tween，缩放走弹簧——小元素对点击的反应用 bouncy。
+                    val fill by animateColorAsState(
+                        targetValue = if (selected) {
+                            MaterialTheme.colorScheme.secondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        },
+                        animationSpec = if (animationsEnabled) CalendarMotion.state() else snap(),
+                        label = "moodFill",
+                    )
+                    val pressScale by animateFloatAsState(
+                        targetValue = if (selected) 1.08f else 1f,
+                        animationSpec = if (animationsEnabled) CalendarMotion.bouncy() else snap(),
+                        label = "moodScale",
+                    )
                     Box(
                         modifier = Modifier
                             .size(40.dp)
                             .alpha(if (enabled) 1f else MOOD_DISABLED_ALPHA)
-                            .background(
-                                color = if (selected) {
-                                    MaterialTheme.colorScheme.primaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceContainerHigh
-                                },
-                                shape = CircleShape,
-                            )
+                            .scale(pressScale)
+                            .background(color = fill, shape = CircleShape)
                             .then(
                                 if (selected) {
                                     Modifier.border(
                                         2.dp,
-                                        MaterialTheme.colorScheme.primary,
+                                        MaterialTheme.colorScheme.secondary,
                                         CircleShape,
                                     )
                                 } else {
@@ -660,8 +844,8 @@ private fun DayCard(
                     modifier = Modifier.weight(1f).height(48.dp),
                     shape = RoundedCornerShape(24.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.secondary,
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                     ),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
                 ) {
@@ -701,24 +885,31 @@ private fun QuickActions(
     onOpenAlbum: () -> Unit,
     onOpenPeople: () -> Unit,
 ) {
+    val scheme = MaterialTheme.colorScheme
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(start = 16.dp, end = 16.dp, top = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        // 两个入口各占一个色相：相册用 primary（蓝），人物用 tertiary（陶土）。
+        // 底色用对应的 container，图标用 base——container 填充 + base 画图标。
         QuickActionTile(
             label = stringResource(R.string.calendar_open_gallery),
             hint = stringResource(R.string.calendar_quick_album_hint),
             onClick = onOpenAlbum,
+            containerColor = scheme.primaryContainer,
+            iconTint = scheme.primary,
             modifier = Modifier.weight(1f),
-        ) { AlbumGlyph() }
+        ) { tint -> AlbumGlyph(tint = tint) }
         QuickActionTile(
             label = stringResource(R.string.calendar_open_people),
             hint = stringResource(R.string.calendar_quick_people_hint),
             onClick = onOpenPeople,
+            containerColor = scheme.tertiaryContainer,
+            iconTint = scheme.tertiary,
             modifier = Modifier.weight(1f),
-        ) { PeopleGlyph() }
+        ) { tint -> PeopleGlyph(tint = tint) }
     }
 }
 
@@ -727,8 +918,10 @@ private fun QuickActionTile(
     label: String,
     hint: String,
     onClick: () -> Unit,
+    containerColor: Color,
+    iconTint: Color,
     modifier: Modifier = Modifier,
-    icon: @Composable () -> Unit,
+    icon: @Composable (Color) -> Unit,
 ) {
     val shape = RoundedCornerShape(18.dp)
     Row(
@@ -746,10 +939,10 @@ private fun QuickActionTile(
             modifier = Modifier
                 .size(40.dp)
                 .clip(RoundedCornerShape(13.dp))
-                .background(MaterialTheme.colorScheme.primaryContainer),
+                .background(containerColor),
             contentAlignment = Alignment.Center,
         ) {
-            Box(Modifier.size(22.dp)) { icon() }
+            Box(Modifier.size(22.dp)) { icon(iconTint) }
         }
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
@@ -871,8 +1064,7 @@ private fun ChevronIcon(previous: Boolean) {
  * covers "photos / video / audio + records" without a second entry.
  */
 @Composable
-private fun AlbumGlyph() {
-    val tint = MaterialTheme.colorScheme.primary
+private fun AlbumGlyph(tint: Color) {
     Canvas(Modifier.size(22.dp)) {
         val stroke = 1.8.dp.toPx()
         val unit = size.width / 24f
@@ -914,8 +1106,7 @@ private fun AlbumGlyph() {
 }
 
 @Composable
-private fun PeopleGlyph() {
-    val tint = MaterialTheme.colorScheme.primary
+private fun PeopleGlyph(tint: Color) {
     Canvas(Modifier.size(22.dp)) {
         val stroke = 1.8.dp.toPx()
         val unit = size.width / 24f
@@ -989,7 +1180,8 @@ private fun AiSparkIcon(label: String) {
 @Composable
 private fun DoubleCheckMark(modifier: Modifier = Modifier) {
     val label = stringResource(R.string.calendar_has_diary)
-    val tint = MaterialTheme.colorScheme.primary
+    // 「这天有日记」与日格上的小圆点同色（secondary，青绿），语义一致。
+    val tint = MaterialTheme.colorScheme.secondary
     Canvas(
         modifier = modifier
             .size(width = 20.dp, height = 12.dp)

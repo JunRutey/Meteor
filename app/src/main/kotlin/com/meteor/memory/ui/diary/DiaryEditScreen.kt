@@ -1,14 +1,16 @@
 package com.meteor.memory.ui.diary
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,6 +25,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -33,6 +36,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -43,6 +47,11 @@ import com.meteor.memory.feature.editor.MarkdownField
 import com.meteor.memory.feature.editor.MediaBlockState
 import com.meteor.memory.feature.media.MediaPickerScreen
 import com.meteor.memory.feature.media.PickedMedia
+import com.meteor.memory.ui.components.MeteorChip
+import com.meteor.memory.ui.theme.Accent
+import com.meteor.memory.ui.theme.LocalAccents
+import com.meteor.memory.ui.theme.LocalAnimationsEnabled
+import com.meteor.memory.ui.theme.MotionTokens
 import com.meteor.memory.feature.editor.R as EditorR
 
 /**
@@ -106,6 +115,7 @@ fun DiaryEditScreen(
     var confirmingExit by rememberSaveable { mutableStateOf(false) }
     var confirmingDelete by rememberSaveable { mutableStateOf(false) }
     val mediaPicker = rememberDiaryMediaPicker()
+    val accents = LocalAccents.current
 
     // System back must not silently drop unsaved text: it goes through exactly
     // the same dialog as the header arrow (T10). Not dirty -> let the system pop
@@ -154,12 +164,14 @@ fun DiaryEditScreen(
                         DeleteDiaryChip(
                             enabled = !state.isSaving && !state.deleting && !state.isInserting,
                             onClick = { confirmingDelete = true },
+                            accent = accents.coral,
                         )
                     }
                     PreviewChip(
                         previewing = previewing,
                         enabled = !state.isSaving && !state.deleting,
                         onToggle = { previewing = !previewing },
+                        accent = accents.sky,
                     )
                 },
             )
@@ -217,7 +229,7 @@ fun DiaryEditScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    LockGlyph()
+                    LockGlyph(tint = accents.sage.base)
                     Text(
                         text = stringResource(R.string.diary_only_local),
                         fontSize = 13.sp,
@@ -232,7 +244,7 @@ fun DiaryEditScreen(
                     },
                     fontSize = 13.sp,
                     color = if (state.saved) {
-                        MaterialTheme.colorScheme.primary
+                        accents.sage.base
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },
@@ -319,28 +331,22 @@ private fun PreviewChip(
     previewing: Boolean,
     enabled: Boolean,
     onToggle: () -> Unit,
+    accent: Accent,
 ) {
-    Box(
-        modifier = Modifier
-            .height(36.dp)
-            .background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(18.dp))
-            .clickable(enabled = enabled, onClick = onToggle)
-            .padding(horizontal = 14.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = stringResource(
-                if (previewing) EditorR.string.editor_edit else EditorR.string.editor_preview,
-            ),
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.secondary,
-        )
-    }
+    // MeteorChip already cross-fades between its selected and unselected
+    // colours, so the toggle reads as a state change instead of a jump.
+    MeteorChip(
+        label = stringResource(
+            if (previewing) EditorR.string.editor_edit else EditorR.string.editor_preview,
+        ),
+        accent = accent,
+        selected = previewing,
+        modifier = Modifier.clickable(enabled = enabled, onClick = onToggle),
+    )
 }
 
 /**
- * 「删除日记」胶囊：与 [PreviewChip] 同一形状，但用错误色表示不可恢复。
+ * 「删除日记」胶囊：与 [PreviewChip] 同一形状，但用调色板里偏暖的色相表示不可恢复。
  *
  * The label is the destructive action itself; the confirmation dialog carries the
  * consequences, so the header stays compact next to 预览.
@@ -349,22 +355,31 @@ private fun PreviewChip(
 private fun DeleteDiaryChip(
     enabled: Boolean,
     onClick: () -> Unit,
+    accent: Accent,
 ) {
-    Box(
+    val animationsEnabled = LocalAnimationsEnabled.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.94f else 1f,
+        animationSpec = if (animationsEnabled) MotionTokens.bouncy() else snap(),
+        label = "diary-delete-chip-scale",
+    )
+    MeteorChip(
+        label = stringResource(R.string.diary_delete),
+        accent = accent,
         modifier = Modifier
-            .height(36.dp)
-            .background(MaterialTheme.colorScheme.errorContainer, RoundedCornerShape(18.dp))
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 12.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = stringResource(R.string.diary_delete),
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.error,
-        )
-    }
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clickable(
+                enabled = enabled,
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick,
+            ),
+    )
 }
 
 /**
@@ -440,8 +455,7 @@ private fun DeleteDiaryDialog(
 }
 
 @Composable
-private fun LockGlyph() {
-    val tint = MaterialTheme.colorScheme.onSurfaceVariant
+private fun LockGlyph(tint: androidx.compose.ui.graphics.Color) {
     Canvas(Modifier.size(16.dp)) {
         val stroke = 1.6.dp.toPx()
         val unit = size.width / 24f
