@@ -2,10 +2,12 @@ package com.meteor.memory.ui.share
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
@@ -128,6 +130,38 @@ class ShareImageCapture internal constructor(
 fun rememberShareImageCapture(): ShareImageCapture {
     val layer = rememberGraphicsLayer()
     return remember(layer) { ShareImageCapture(layer) }
+}
+
+/**
+ * 多页分享图的捕获句柄收集器：每页的 [ShareImageHost] 把自己的
+ * [ShareImageCapture] 挂进来，「分享」时按页序逐页导出。
+ *
+ * [capturePngs] 每捕获一页就地编码 PNG 并释放位图——整本日记可能是几十兆
+ * 像素，全部压成位图同时拿在手里会 OOM；PNG 字节则小两三个数量级。
+ */
+@Stable
+class DiaryShareCaptures {
+
+    private val attached = mutableStateMapOf<Int, ShareImageCapture>()
+
+    internal fun attach(index: Int, capture: ShareImageCapture) {
+        attached[index] = capture
+    }
+
+    internal fun detach(index: Int) {
+        attached.remove(index)
+    }
+
+    /** 按页序导出全部页的 PNG；尚未完成首帧记录的页跳过。 */
+    suspend fun capturePngs(): List<ByteArray> {
+        val out = ArrayList<ByteArray>(attached.size)
+        for (capture in attached.toSortedMap().values) {
+            val bitmap = capture.toImageBitmap() ?: continue
+            out += DiaryShareIo.pngBytes(bitmap)
+            bitmap.asAndroidBitmap().recycle()
+        }
+        return out
+    }
 }
 
 /**

@@ -7,66 +7,68 @@ import org.junit.Test
 
 class DiaryShareBodyTest {
 
-    private val notice = "……截断……"
-
     @Test
-    fun `short body passes through untouched`() {
-        val body = "第一行\n第二行"
-        val result = DiaryShareBody.bounded(body, notice)
-        assertEquals(body, result.body)
-        assertFalse(result.truncated)
+    fun `empty input yields no pages`() {
+        val pages = DiaryShareBody.paginate(emptyList(), budgetPx = 100)
+        assertEquals(emptyList<IntRange>(), pages.slices)
+        assertFalse(pages.truncated)
     }
 
     @Test
-    fun `char overflow truncates and appends notice`() {
-        val body = (1..20).joinToString("\n") { "第 $it 行" }
-        val result = DiaryShareBody.bounded(body, notice, maxChars = 30, maxMedia = 4)
-        assertTrue(result.truncated)
-        assertTrue(result.body.endsWith(notice))
-        assertTrue(result.body.lines().size < body.lines().size + 1)
+    fun `items within budget share one page`() {
+        val pages = DiaryShareBody.paginate(listOf(10, 20, 30), budgetPx = 100)
+        assertEquals(listOf(0..2), pages.slices)
+        assertFalse(pages.truncated)
     }
 
     @Test
-    fun `oversized first line is kept and truncation lands on the next line`() {
-        val result = DiaryShareBody.bounded("一行非常长的日记\n第二行", notice, maxChars = 3)
-        assertTrue(result.truncated)
-        assertTrue(result.body.startsWith("一行非常长的日记"))
-        assertTrue(result.body.endsWith(notice))
+    fun `overflow starts a new page without splitting a line`() {
+        val pages = DiaryShareBody.paginate(listOf(60, 60, 10), budgetPx = 100)
+        assertEquals(listOf(0..1, 2..2), pages.slices)
+        assertFalse(pages.truncated)
     }
 
     @Test
-    fun `a single oversized line alone is never truncated`() {
-        val result = DiaryShareBody.bounded("一行非常长的日记", notice, maxChars = 3)
-        assertFalse(result.truncated)
-        assertEquals("一行非常长的日记", result.body)
+    fun `exact fit keeps lines together`() {
+        val pages = DiaryShareBody.paginate(listOf(50, 50, 50), budgetPx = 100)
+        assertEquals(listOf(0..1, 2..2), pages.slices)
     }
 
     @Test
-    fun `media references beyond the cap are dropped with a notice`() {
-        val body = buildString {
-            appendLine("正文")
-            appendLine("![图一](meteor://image/aaa)")
-            appendLine("![图二](meteor://image/bbb)")
-        }
-        val result = DiaryShareBody.bounded(body, notice, maxChars = 10_000, maxMedia = 1)
-        assertTrue(result.truncated)
-        assertTrue(result.body.contains("aaa"))
-        assertFalse(result.body.contains("bbb"))
-        assertTrue(result.body.endsWith(notice))
+    fun `oversized line occupies its own page`() {
+        val pages = DiaryShareBody.paginate(listOf(10, 500, 10), budgetPx = 100)
+        assertEquals(listOf(0..0, 1..1, 2..2), pages.slices)
+        assertFalse(pages.truncated)
     }
 
     @Test
-    fun `notice replaces trailing blank lines at the cut`() {
-        val body = "第一行\n\n\n第二行"
-        val result = DiaryShareBody.bounded(body, notice, maxChars = 8)
-        assertTrue(result.truncated)
-        assertEquals("第一行\n$notice", result.body)
+    fun `page cap truncates the tail`() {
+        val pages = DiaryShareBody.paginate(
+            heights = List(10) { 60 },
+            budgetPx = 100,
+            maxPages = 3,
+        )
+        assertEquals(3, pages.slices.size)
+        assertTrue(pages.truncated)
+        assertEquals(0..0, pages.slices.first())
     }
 
     @Test
-    fun `empty body stays empty`() {
-        val result = DiaryShareBody.bounded("", notice)
-        assertEquals("", result.body)
-        assertFalse(result.truncated)
+    fun `page count at the cap exactly is not truncated`() {
+        val pages = DiaryShareBody.paginate(
+            heights = List(6) { 50 },
+            budgetPx = 100,
+            maxPages = 3,
+        )
+        assertEquals(3, pages.slices.size)
+        assertFalse(pages.truncated)
+        assertEquals(4..5, pages.slices.last())
+    }
+
+    @Test
+    fun `single oversized line still keeps one line`() {
+        val pages = DiaryShareBody.paginate(listOf(500), budgetPx = 100, maxPages = 1)
+        assertEquals(listOf(0..0), pages.slices)
+        assertFalse(pages.truncated)
     }
 }

@@ -19,26 +19,31 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.meteor.memory.R
 import com.meteor.memory.feature.editor.MarkdownPreview
 import com.meteor.memory.feature.editor.MediaBlockState
 import com.meteor.memory.ui.share.DiaryShareBody
+import com.meteor.memory.ui.share.DiaryShareCaptures
 import com.meteor.memory.ui.share.DiaryShareDialog
-import com.meteor.memory.ui.share.DiaryShareImageHost
+import com.meteor.memory.ui.share.DiarySharePagesHost
+import com.meteor.memory.ui.share.MAX_PAGE_HEIGHT_PX
 import com.meteor.memory.ui.share.ShareImageFile
-import com.meteor.memory.ui.share.rememberShareImageCapture
+import com.meteor.memory.ui.share.ShareItem
+import com.meteor.memory.ui.share.rememberShareItems
+import com.meteor.memory.ui.share.shareChromeHeightPx
 import kotlinx.coroutines.launch
 
 /**
  * 只读预览：正文用与编辑器同一套 Markdown 渲染，右上角「修改日记」跳编辑，
- * 「分享」把整篇日记生成成一张分享图（左上角应用图标 + 名称、右下角时间水印），
- * 支持保存到本地或唤起系统分享框。记录不存在时不显示这两个入口。
+ * 「分享」把整篇日记生成成分享图（左上角应用图标 + 名称、右下角时间水印）。
+ * 长日记按每张图的高度预算切成**多张**，完整分享全部内容；支持保存到本地
+ * 或唤起系统分享框。
  *
  * ADR-055：`meteor://media/` 引用在这里和编辑模式画的是同一张卡（图片 / 视频
  * 播放器 / 音频播放器），所以「编辑」与「预览」不会对同一份正文给出两种样子。
@@ -55,8 +60,8 @@ fun DiaryPreviewScreen(
     onSystemScreenOpened: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
-    val capture = rememberShareImageCapture()
-    var shareBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
+    val captures = remember { DiaryShareCaptures() }
+    var sharePages by remember { mutableStateOf<List<ByteArray>?>(null) }
     var sharePending by remember { mutableStateOf(false) }
     var shareFailed by remember { mutableStateOf(false) }
 
@@ -66,9 +71,34 @@ fun DiaryPreviewScreen(
     val shareWidthPx = with(density) {
         (configuration.screenWidthDp.dp - 32.dp).toPx().toInt().coerceIn(360, 1440)
     }
+
+    // 测量与渲染共用同一份条目（见 rememberShareItems）；再按「每张图的正文
+    // 预算」装箱成页——行是原子单位，绝不把一行切在两张图之间。
+    val items = rememberShareItems(
+        body = state.body,
+        images = state.images,
+        mediaBlocks = state.mediaBlocks,
+        contentWidthPx = shareWidthPx - with(density) { 56.dp.toPx() }.toInt(),
+    )
+    val budgetPx = remember(density) {
+        (MAX_PAGE_HEIGHT_PX - shareChromeHeightPx(density)).toInt()
+    }
     val truncatedNotice = stringResource(R.string.diary_share_truncated)
-    val shareBody = remember(state.body, truncatedNotice) {
-        DiaryShareBody.bounded(state.body, truncatedNotice)
+    val typography = MaterialTheme.typography
+    val noticeItem = remember(truncatedNotice, density, typography) {
+        ShareItem.Text(
+            text = AnnotatedString(truncatedNotice),
+            style = typography.bodyMedium,
+            heightPx = with(density) { 30.dp.toPx() }.toInt(),
+        )
+    }
+    val pages = remember(items, budgetPx, noticeItem) {
+        val slices = DiaryShareBody.paginate(items.map { it.heightPx }, budgetPx)
+        val result = slices.slices.map { items.slice(it) }.toMutableList()
+        if (slices.truncated && result.isNotEmpty()) {
+            result[result.lastIndex] = result.last() + noticeItem
+        }
+        result.toList()
     }
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -102,16 +132,16 @@ fun DiaryPreviewScreen(
                     if (state.exists) {
                         TextButton(
                             onClick = {
-                                if (!sharePending && shareBitmap == null) {
+                                if (!sharePending && sharePages == null) {
                                     sharePending = true
                                     shareFailed = false
                                     scope.launch {
                                         val captured = runCatching {
-                                            capture.toImageBitmap()
+                                            captures.capturePngs()
                                         }.getOrNull()
                                         sharePending = false
-                                        if (captured != null) {
-                                            shareBitmap = captured
+                                        if (!captured.isNullOrEmpty()) {
+                                            sharePages = captured
                                         } else {
                                             shareFailed = true
                                         }
@@ -165,27 +195,28 @@ fun DiaryPreviewScreen(
             }
         }
 
-        // 离屏的分享图卡面：只记录不绘制，页面上永远看不见（见 ShareImageHost）。
-        DiaryShareImageHost(
-            capture = capture,
+        // 离屏的分享图卡面（每页一个记录节点）：只记录不绘制，页面上永远看
+        // 不见（见 ShareImageHost）。
+        DiarySharePagesHost(
+            captures = captures,
             widthPx = shareWidthPx,
             dateLabel = diaryDayLabel(state.date),
-            body = shareBody.body,
-            images = state.images,
-            mediaBlocks = state.mediaBlocks,
+            pages = pages,
             watermark = state.watermarkLabel.orEmpty(),
         )
     }
 
-    shareBitmap?.let { bitmap ->
+    sharePages?.let { captured ->
+        val cacheStamp = remember(captured) { System.currentTimeMillis() }
         DiaryShareDialog(
-            bitmap = bitmap,
-            suggestedName = ShareImageFile.suggestedName(state.date),
-            cacheFileName = ShareImageFile.cacheFileName(
-                date = state.date,
-                timestampMs = System.currentTimeMillis(),
-            ),
-            onDismiss = { shareBitmap = null },
+            pages = captured,
+            suggestedNames = captured.indices.map { index ->
+                ShareImageFile.suggestedName(state.date, captured.size, index)
+            },
+            cacheNames = captured.indices.map { index ->
+                ShareImageFile.cacheFileName(state.date, cacheStamp, captured.size, index)
+            },
+            onDismiss = { sharePages = null },
             onShareLaunched = onSystemScreenOpened,
         )
     }
