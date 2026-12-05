@@ -21,6 +21,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.meteor.memory.feature.media.MediaGlyph
+import com.meteor.memory.feature.media.MediaGlyphKind
 
 /**
  * Grid tile for an imported file (ADR-065).
@@ -38,7 +40,7 @@ internal fun FileCard(item: GalleryItem) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        GalleryIcon(GalleryIconKind.File, iconSize = 28.dp)
+        MediaGlyph(MediaGlyphKind.File, iconSize = 28.dp)
         Text(
             text = item.fileName ?: stringResource(R.string.gallery_kind_file),
             style = MaterialTheme.typography.labelSmall,

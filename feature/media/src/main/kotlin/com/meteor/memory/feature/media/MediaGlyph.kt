@@ -19,10 +19,12 @@ import androidx.compose.ui.unit.dp
 /**
  * Hand-drawn line icons for the media surfaces.
  *
- * `:feature-gallery` already avoids a Material icon dependency this way and the
- * stroke language matches the calendar, people and diary screens.
+ * One set for every media surface (picker, album grid, viewer): `:feature-gallery`
+ * draws its grid and viewer with these too (ADR-078), so a video tile and a video
+ * picker tile can never drift apart. The stroke language matches the calendar,
+ * people and diary screens, and no module needs a Material icon dependency.
  */
-internal enum class MediaGlyphKind {
+enum class MediaGlyphKind {
     Back,
     Play,
     Pause,
@@ -32,12 +34,16 @@ internal enum class MediaGlyphKind {
     Audio,
     Image,
     File,
+    Plus,
+    Share,
+    Delete,
+    Sort,
     Fullscreen,
     FullscreenExit,
 }
 
 @Composable
-internal fun MediaGlyph(
+fun MediaGlyph(
     kind: MediaGlyphKind,
     modifier: Modifier = Modifier,
     tint: Color = LocalContentColor.current,
@@ -174,6 +180,47 @@ private fun DrawScope.drawMediaGlyph(kind: MediaGlyphKind, color: Color) {
                 move(9.5f, 16f)
                 line(15f, 16f)
             }
+        }
+
+        // The album's single import affordance (ADR-078): a plus, not a
+        // "camera" or "folder" — it opens one sheet offering both sources.
+        MediaGlyphKind.Plus -> {
+            line(12f, 5f, 12f, 19f)
+            line(5f, 12f, 19f, 12f)
+        }
+
+        MediaGlyphKind.Share -> {
+            line(7.5f, 12f, 16.5f, 6.5f)
+            line(7.5f, 12f, 16.5f, 17.5f)
+            drawCircle(color, radius = 2.1f * unit, center = p(17.5f, 5.5f))
+            drawCircle(color, radius = 2.1f * unit, center = p(6.5f, 12f))
+            drawCircle(color, radius = 2.1f * unit, center = p(17.5f, 18.5f))
+        }
+
+        MediaGlyphKind.Delete -> path {
+            move(4.5f, 7f)
+            line(19.5f, 7f)
+            move(9f, 7f)
+            line(9f, 4.8f)
+            line(15f, 4.8f)
+            line(15f, 7f)
+            move(6.8f, 7f)
+            line(7.6f, 19.2f)
+            line(16.4f, 19.2f)
+            line(17.2f, 7f)
+            move(10.2f, 10.4f)
+            line(10.5f, 15.8f)
+            move(13.8f, 10.4f)
+            line(13.5f, 15.8f)
+        }
+
+        MediaGlyphKind.Sort -> path {
+            move(5f, 8f)
+            line(19f, 8f)
+            move(5f, 12f)
+            line(15f, 12f)
+            move(5f, 16f)
+            line(11f, 16f)
         }
 
         // Landscape fullscreen is "grow into the four corners".

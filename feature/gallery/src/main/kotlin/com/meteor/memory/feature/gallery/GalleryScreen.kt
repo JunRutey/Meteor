@@ -15,6 +15,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,16 +30,20 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,10 +61,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.meteor.memory.feature.media.MediaGlyph
+import com.meteor.memory.feature.media.MediaGlyphKind
 import com.meteor.memory.feature.media.MediaThumb
+import com.meteor.memory.feature.media.formatMediaDuration
 
 /**
- * UI-side album kind; `:app` maps `core-storage.MediaKind` onto the first three.
+ * UI-side album kind; `:app` maps `core-storage.AlbumKind` onto this.
  *
  * [FILE] is an imported document (ADR-065): the former 记录 page merged into the
  * album, so one grid holds pictures, videos, audio and files. A file is not
@@ -72,6 +80,16 @@ enum class GallerySortMode { SOURCE_DATE, IMPORT_DATE }
 
 /** Filter chips shown above the grid. */
 enum class GalleryFilter { ALL, IMAGES, VIDEOS, AUDIO, FILES }
+
+/**
+ * Which picker an import came from (ADR-078).
+ *
+ * The album has exactly one import entry, but it leads to two different device
+ * pickers with different pipelines; the source is only needed so progress and
+ * summary wording can mention what was imported. It is *not* two independent
+ * state channels — the album shows one banner at a time.
+ */
+enum class GalleryImportSource { MEDIA, FILES }
 
 /** One album entry: enough to render the grid and open the viewer. */
 data class GalleryItem(
@@ -91,22 +109,63 @@ data class GalleryDay(
 )
 
 /**
- * Outcome of the last document import, as the grid reports it.
+ * How many entries the archive holds per kind, across every date and filter.
  *
- * Defined here rather than imported from `:app`'s attachment layer because
- * `:feature-gallery` must not know the storage or import types (ADR-052 §5 C);
- * the host maps its own summary onto this.
+ * The filter row only offers a chip for a kind that actually exists (ADR-078):
+ * offering 「文件」 to someone who never imported a document leads straight into
+ * an empty grid, which used to be exactly the complaint that produced ADR-065.
  */
-data class FileImportSummary(
+data class GalleryCounts(
+    val images: Int = 0,
+    val videos: Int = 0,
+    val audio: Int = 0,
+    val files: Int = 0,
+) {
+    val total: Int get() = images + videos + audio + files
+
+    fun of(filter: GalleryFilter): Int = when (filter) {
+        GalleryFilter.ALL -> total
+        GalleryFilter.IMAGES -> images
+        GalleryFilter.VIDEOS -> videos
+        GalleryFilter.AUDIO -> audio
+        GalleryFilter.FILES -> files
+    }
+
+    /** The chips to render, in display order, skipping empty kinds. */
+    val available: List<GalleryFilter>
+        get() = listOfNotNull(
+            GalleryFilter.ALL,
+            GalleryFilter.IMAGES.takeIf { images > 0 },
+            GalleryFilter.VIDEOS.takeIf { videos > 0 },
+            GalleryFilter.AUDIO.takeIf { audio > 0 },
+            GalleryFilter.FILES.takeIf { files > 0 },
+        )
+}
+
+/**
+ * Outcome of the last import, as one album banner reports it.
+ *
+ * Merged from the two summaries the album used to carry (ADR-078): `skipped` and
+ * `indexFailed` only ever applied to document imports and stay at their defaults
+ * for media, so one type covers both without either one overwriting the other's
+ * message. Defined here rather than imported from `:app` because
+ * `:feature-gallery` must not know the storage or import types (ADR-052 §5 C).
+ */
+data class GalleryImportSummary(
+    val source: GalleryImportSource,
     val imported: Int,
     val failed: Int,
-    val skipped: Int,
-    val indexFailed: Boolean,
+    val skipped: Int = 0,
+    val indexFailed: Boolean = false,
 )
 
 /**
- * Standalone album laid out like the system album: pictures, videos and audio
- * grouped by day, the date printed once per group, three per row.
+ * The album: pictures, videos, audio and imported files grouped by day, the date
+ * printed once per group, three per row.
+ *
+ * One import entry (ADR-078) instead of a separate 「添加媒体」 and 「导入文件」:
+ * the header's ＋ opens a sheet that asks *where from*, which is the choice the
+ * user actually has. One banner reports progress and the outcome of either.
  *
  * Long-press starts a selection; while anything is selected a bar at the bottom
  * offers 删除. Deleting removes the encrypted file, so a diary that referenced it
@@ -120,111 +179,133 @@ fun GalleryScreen(
     onSortModeChange: (GallerySortMode) -> Unit,
     filter: GalleryFilter,
     onFilterChange: (GalleryFilter) -> Unit,
+    counts: GalleryCounts,
     onOpen: (String) -> Unit,
     onDelete: (List<String>) -> Unit,
     onBack: () -> Unit,
     title: String? = null,
+    /** Localized day the grid is narrowed to, or null for the whole album. */
+    dateLabel: String? = null,
+    onClearDate: () -> Unit = {},
+    /** True when the grid stopped at the item cap and older entries exist. */
+    truncated: Boolean = false,
+    truncatedLimit: Int = 0,
     animationsEnabled: Boolean = true,
-    /** Asks the host to open the document picker; null hides the import action. */
-    onImportFile: (() -> Unit)? = null,
-    importingFile: Boolean = false,
-    importProgress: Pair<Int, Int>? = null,
-    importSummary: FileImportSummary? = null,
-    onDismissImportSummary: () -> Unit = {},
     /**
-     * 打开设备媒体选择器（图片 / 视频 / 音频），导入走统一的 MediaStore 底层（ADR-068）。
-     * null 隐藏入口：还没有这一能力，或者宿主不希望相册能导入。
+     * Opens the device media picker (图片 / 视频 / 音频); the import runs through
+     * the shared MediaStore pipeline (ADR-068). Null hides the sheet row.
      */
-    onAddMedia: (() -> Unit)? = null,
-    addingMedia: Boolean = false,
-    addMediaProgress: Pair<Int, Int>? = null,
-    /** 上一次媒体导入的结果：成功 / 失败条数。null 表示没有可显示的结果。 */
-    addMediaSummary: Pair<Int, Int>? = null,
-    onDismissAddMediaSummary: () -> Unit = {},
+    onImportMedia: (() -> Unit)? = null,
+    /** Opens the document picker (ADR-065). Null hides the sheet row. */
+    onImportFiles: (() -> Unit)? = null,
+    /** Non-null while an import is running; disables the import entry. */
+    importing: GalleryImportSource? = null,
+    importProgress: Pair<Int, Int>? = null,
+    importSummary: GalleryImportSummary? = null,
+    onDismissImportSummary: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var selection by remember { mutableStateOf<Set<String>>(emptySet()) }
     var confirming by remember { mutableStateOf(false) }
+    var importSheetOpen by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier.fillMaxSize().padding(top = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         GalleryHeader(
             title = title ?: stringResource(R.string.gallery_title),
-            showHint = selection.isEmpty() && days.isNotEmpty(),
+            subtitle = subtitleText(
+                loading = loading,
+                total = counts.total,
+                selectionCount = selection.size,
+            ),
             sortMode = sortMode,
             onSortModeChange = onSortModeChange,
             onBack = onBack,
-            onImportFile = onImportFile,
-            importingFile = importingFile,
-            onAddMedia = onAddMedia,
-            addingMedia = addingMedia,
+            onImport = if (onImportMedia != null || onImportFiles != null) {
+                { importSheetOpen = true }
+            } else {
+                null
+            },
+            importing = importing,
         )
 
-        FilterChips(filter = filter, onFilterChange = onFilterChange)
+        // The filter row is not worth a line of its own when there is nothing to
+        // filter: an empty album only needs the empty state.
+        if (counts.total > 0) {
+            FilterRow(
+                counts = counts,
+                filter = filter,
+                onFilterChange = onFilterChange,
+                dateLabel = dateLabel,
+                onClearDate = onClearDate,
+            )
+        }
 
         ImportStatus(
-            importing = importingFile,
+            importing = importing,
             progress = importProgress,
             summary = importSummary,
             onDismiss = onDismissImportSummary,
         )
 
-        val mediaBanner = mediaStatusBanner(addingMedia, addMediaProgress, addMediaSummary)
-        if (mediaBanner != null) {
-            StatusCard(
-                text = mediaBanner.text,
-                error = mediaBanner.error,
-                onDismiss = if (addingMedia) null else onDismissAddMediaSummary,
-            )
-        }
-
         when {
             loading -> PlaceholderCard(text = stringResource(R.string.gallery_loading))
 
-            days.isEmpty() -> PlaceholderCard(
-                text = stringResource(
-                    if (filter == GalleryFilter.FILES) {
-                        R.string.gallery_files_empty
-                    } else {
-                        R.string.gallery_empty
-                    },
-                ),
+            // Nothing at all in the archive: the one case that deserves a call to
+            // action, and the only one where the filter row is not drawn.
+            counts.total == 0 -> EmptyState(
+                title = stringResource(R.string.gallery_empty_title),
+                body = stringResource(R.string.gallery_empty_body),
+                ctaLabel = stringResource(R.string.gallery_empty_cta)
+                    .takeIf { onImportMedia != null || onImportFiles != null },
+                onCta = { importSheetOpen = true },
+                modifier = Modifier.weight(1f),
             )
 
-            else -> LazyVerticalGrid(
-                columns = GridCells.Fixed(COLUMNS),
-                modifier = Modifier.weight(1f).padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(TILE_GAP),
-                horizontalArrangement = Arrangement.spacedBy(TILE_GAP),
-            ) {
-                days.forEach { day ->
-                    item(
-                        // The label alone identifies a day group; including the
-                        // index would change the key of every following header
-                        // whenever one day is added or removed.
-                        key = "day-${day.label}",
-                        span = { GridItemSpan(maxLineSpan) },
-                    ) {
-                        DayHeader(day.label)
+            // Something exists, but not under the active kind or date narrowing.
+            days.isEmpty() -> PlaceholderCard(text = stringResource(R.string.gallery_empty_filtered))
+
+            else -> {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(COLUMNS),
+                    modifier = Modifier.weight(1f).padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(TILE_GAP),
+                    horizontalArrangement = Arrangement.spacedBy(TILE_GAP),
+                ) {
+                    days.forEach { day ->
+                        item(
+                            // The label alone identifies a day group; including the
+                            // index would change the key of every following header
+                            // whenever one day is added or removed.
+                            key = "day-${day.label}",
+                            span = { GridItemSpan(maxLineSpan) },
+                        ) {
+                            DayHeader(label = day.label, count = day.items.size)
+                        }
+                        items(day.items, key = { it.ref }) { item ->
+                            GalleryTile(
+                                item = item,
+                                selected = item.ref in selection,
+                                selecting = selection.isNotEmpty(),
+                                onTap = {
+                                    if (selection.isNotEmpty()) {
+                                        selection = selection.toggle(item.ref)
+                                    } else {
+                                        onOpen(item.ref)
+                                    }
+                                },
+                                onLongPress = { selection = selection.toggle(item.ref) },
+                                animationsEnabled = animationsEnabled,
+                                modifier = Modifier.animateItem(),
+                            )
+                        }
                     }
-                    items(day.items, key = { it.ref }) { item ->
-                        GalleryTile(
-                            item = item,
-                            selected = item.ref in selection,
-                            selecting = selection.isNotEmpty(),
-                            onTap = {
-                                if (selection.isNotEmpty()) {
-                                    selection = selection.toggle(item.ref)
-                                } else {
-                                    onOpen(item.ref)
-                                }
-                            },
-                            onLongPress = { selection = selection.toggle(item.ref) },
-                            animationsEnabled = animationsEnabled,
-                            modifier = Modifier.animateItem(),
-                        )
+                    if (truncated && truncatedLimit > 0) {
+                        item(key = "truncated", span = { GridItemSpan(maxLineSpan) }) {
+                            HintRow(text = stringResource(R.string.gallery_truncated, truncatedLimit))
+                        }
                     }
                 }
             }
@@ -259,6 +340,24 @@ fun GalleryScreen(
         }
     }
 
+    if (importSheetOpen) {
+        ImportSourceSheet(
+            onDismiss = { importSheetOpen = false },
+            onPickMedia = onImportMedia?.let { open ->
+                {
+                    importSheetOpen = false
+                    open()
+                }
+            },
+            onPickFiles = onImportFiles?.let { open ->
+                {
+                    importSheetOpen = false
+                    open()
+                }
+            },
+        )
+    }
+
     if (confirming) {
         AlertDialog(
             onDismissRequest = { confirming = false },
@@ -285,17 +384,21 @@ fun GalleryScreen(
     }
 }
 
+/**
+ * Header: back, title, and one supporting line that carries the count.
+ *
+ * The line replaces the two separate hints the album used to stack (a permanent
+ * 「长按媒体可选择」 and the per-mode count): one line, only what is true right now.
+ */
 @Composable
 private fun GalleryHeader(
     title: String,
-    showHint: Boolean,
+    subtitle: String?,
     sortMode: GallerySortMode,
     onSortModeChange: (GallerySortMode) -> Unit,
     onBack: () -> Unit,
-    onImportFile: (() -> Unit)?,
-    importingFile: Boolean,
-    onAddMedia: (() -> Unit)?,
-    addingMedia: Boolean,
+    onImport: (() -> Unit)?,
+    importing: GalleryImportSource?,
 ) {
     val backLabel = stringResource(R.string.gallery_back)
     var sortMenuExpanded by remember { mutableStateOf(false) }
@@ -303,7 +406,7 @@ private fun GalleryHeader(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
-            .padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+            .padding(start = 4.dp, end = 6.dp, top = 2.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -313,7 +416,7 @@ private fun GalleryHeader(
                 .semantics { contentDescription = backLabel },
             contentAlignment = Alignment.Center,
         ) {
-            GalleryIcon(GalleryIconKind.Back, iconSize = 22.dp)
+            MediaGlyph(MediaGlyphKind.Back, iconSize = 22.dp)
         }
         Column(
             modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
@@ -324,60 +427,51 @@ private fun GalleryHeader(
                 fontSize = 20.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
-            if (showHint) {
+            if (subtitle != null) {
                 Text(
-                    text = stringResource(R.string.gallery_hint),
+                    text = subtitle,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
-        if (onAddMedia != null || onImportFile != null) {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (onAddMedia != null) {
-                    val addLabel = stringResource(
-                        if (addingMedia) R.string.gallery_adding_media else R.string.gallery_add_media,
+        if (onImport != null) {
+            // One text entry for both sources; the choice moved into the sheet, so
+            // the header no longer competes with itself for horizontal space.
+            Box(
+                modifier = Modifier
+                    .heightIn(min = 40.dp)
+                    .clickable(enabled = importing == null, onClick = onImport)
+                    .padding(horizontal = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    MediaGlyph(
+                        kind = MediaGlyphKind.Plus,
+                        iconSize = 16.dp,
+                        tint = if (importing == null) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
                     )
-                    Box(
-                        modifier = Modifier
-                            .heightIn(min = 40.dp)
-                            .clickable(enabled = !addingMedia, onClick = onAddMedia)
-                            .padding(horizontal = 8.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = addLabel,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (addingMedia) {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            } else {
-                                MaterialTheme.colorScheme.primary
-                            },
-                        )
-                    }
-                }
-                if (onImportFile != null) {
-                    val importLabel = stringResource(
-                        if (importingFile) R.string.gallery_importing_file else R.string.gallery_import_file,
+                    Text(
+                        text = stringResource(R.string.gallery_import),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (importing == null) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
                     )
-                    Box(
-                        modifier = Modifier
-                            .heightIn(min = 40.dp)
-                            .clickable(enabled = !importingFile, onClick = onImportFile)
-                            .padding(horizontal = 8.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = importLabel,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (importingFile) {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            } else {
-                                MaterialTheme.colorScheme.primary
-                            },
-                        )
-                    }
                 }
             }
         }
@@ -385,26 +479,44 @@ private fun GalleryHeader(
             val sortLabel = stringResource(R.string.gallery_sort_title)
             Box(
                 modifier = Modifier
-                    .size(48.dp)
+                    .size(44.dp)
                     .clickable { sortMenuExpanded = true }
                     .semantics { contentDescription = sortLabel },
                 contentAlignment = Alignment.Center,
             ) {
-                GalleryIcon(GalleryIconKind.Sort, iconSize = 22.dp)
+                MediaGlyph(MediaGlyphKind.Sort, iconSize = 21.dp)
             }
             DropdownMenu(
                 expanded = sortMenuExpanded,
                 onDismissRequest = { sortMenuExpanded = false },
             ) {
                 DropdownMenuItem(
-                    text = { Text(stringResource(R.string.gallery_sort_source)) },
+                    text = {
+                        Text(
+                            text = stringResource(R.string.gallery_sort_source),
+                            fontWeight = if (sortMode == GallerySortMode.SOURCE_DATE) {
+                                FontWeight.SemiBold
+                            } else {
+                                null
+                            },
+                        )
+                    },
                     onClick = {
                         sortMenuExpanded = false
                         onSortModeChange(GallerySortMode.SOURCE_DATE)
                     },
                 )
                 DropdownMenuItem(
-                    text = { Text(stringResource(R.string.gallery_sort_import)) },
+                    text = {
+                        Text(
+                            text = stringResource(R.string.gallery_sort_import),
+                            fontWeight = if (sortMode == GallerySortMode.IMPORT_DATE) {
+                                FontWeight.SemiBold
+                            } else {
+                                null
+                            },
+                        )
+                    },
                     onClick = {
                         sortMenuExpanded = false
                         onSortModeChange(GallerySortMode.IMPORT_DATE)
@@ -415,39 +527,142 @@ private fun GalleryHeader(
     }
 }
 
+/**
+ * The one place an import starts (ADR-078).
+ *
+ * Two rows instead of two header buttons: the user's real decision is 「照片还是
+ * 文件」, not 「我要点哪个按钮」. Media leads because it is by far the common case.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun FilterChips(filter: GalleryFilter, onFilterChange: (GalleryFilter) -> Unit) {
+private fun ImportSourceSheet(
+    onDismiss: () -> Unit,
+    onPickMedia: (() -> Unit)?,
+    onPickFiles: (() -> Unit)?,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(bottom = 20.dp)) {
+            Text(
+                text = stringResource(R.string.gallery_import_title),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 10.dp),
+            )
+            if (onPickMedia != null) {
+                ImportSourceRow(
+                    glyph = MediaGlyphKind.Image,
+                    label = stringResource(R.string.gallery_import_media),
+                    hint = stringResource(R.string.gallery_import_media_hint),
+                    onClick = onPickMedia,
+                )
+            }
+            if (onPickFiles != null) {
+                ImportSourceRow(
+                    glyph = MediaGlyphKind.File,
+                    label = stringResource(R.string.gallery_import_files),
+                    hint = stringResource(R.string.gallery_import_files_hint),
+                    onClick = onPickFiles,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ImportSourceRow(
+    glyph: MediaGlyphKind,
+    label: String,
+    hint: String,
+    onClick: () -> Unit,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(MaterialTheme.colorScheme.primaryContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            MediaGlyph(
+                kind = glyph,
+                iconSize = 20.dp,
+                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+        }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = hint,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/**
+ * Horizontal, scrollable chip row plus the active date narrowing.
+ *
+ * Chips come from [GalleryCounts.available], so a kind with nothing in it is not
+ * offered; the count is appended to the selected chip only, to keep the row quiet.
+ */
+@Composable
+private fun FilterRow(
+    counts: GalleryCounts,
+    filter: GalleryFilter,
+    onFilterChange: (GalleryFilter) -> Unit,
+    dateLabel: String?,
+    onClearDate: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            // Scrollable rather than clipped: five kinds plus an active date chip
+            // no longer fits on a narrow screen, and the old fixed row simply cut
+            // the last chip off with no way to reach it.
+            .horizontalScroll(rememberScrollState())
             .padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        FilterChip(
-            label = stringResource(R.string.gallery_filter_all),
-            selected = filter == GalleryFilter.ALL,
-            onClick = { onFilterChange(GalleryFilter.ALL) },
-        )
-        FilterChip(
-            label = stringResource(R.string.gallery_filter_images),
-            selected = filter == GalleryFilter.IMAGES,
-            onClick = { onFilterChange(GalleryFilter.IMAGES) },
-        )
-        FilterChip(
-            label = stringResource(R.string.gallery_filter_videos),
-            selected = filter == GalleryFilter.VIDEOS,
-            onClick = { onFilterChange(GalleryFilter.VIDEOS) },
-        )
-        FilterChip(
-            label = stringResource(R.string.gallery_filter_audio),
-            selected = filter == GalleryFilter.AUDIO,
-            onClick = { onFilterChange(GalleryFilter.AUDIO) },
-        )
-        FilterChip(
-            label = stringResource(R.string.gallery_filter_files),
-            selected = filter == GalleryFilter.FILES,
-            onClick = { onFilterChange(GalleryFilter.FILES) },
-        )
+        counts.available.forEach { option ->
+            FilterChip(
+                label = stringResource(labelRes(option)),
+                selected = filter == option,
+                onClick = { onFilterChange(option) },
+            )
+        }
+        if (dateLabel != null) {
+            // The date narrowing is a filter too, so it lives beside the kind
+            // chips and carries its own clear action instead of being a title.
+            FilterChip(
+                label = stringResource(R.string.gallery_date_filter, dateLabel),
+                selected = true,
+                onClick = onClearDate,
+            )
+        }
     }
 }
 
@@ -482,70 +697,27 @@ private fun FilterChip(
             } else {
                 MaterialTheme.colorScheme.secondary
             },
+            maxLines = 1,
         )
     }
 }
 
 /**
- * A ready-to-render banner: already-localized text plus whether it reports a
- * failure. Lets the file import and the media import share [StatusCard]
- * without either one owning the other's state shape.
- */
-private data class StatusBanner(val text: String, val error: Boolean)
-
-/**
- * Progress or outcome of a MediaStore import (ADR-068), or null when there is
- * nothing to show.
+ * Progress and outcome of an import (either source).
  *
- * Kept separate from [ImportStatus] because a media import and a document
- * import can be in flight or unacknowledged at the same time; each keeps its
- * own banner instead of overwriting the other's message.
- */
-@Composable
-private fun mediaStatusBanner(
-    adding: Boolean,
-    progress: Pair<Int, Int>?,
-    summary: Pair<Int, Int>?,
-): StatusBanner? {
-    if (adding) {
-        val (done, total) = progress ?: (0 to 0)
-        return StatusBanner(
-            text = stringResource(R.string.gallery_add_media_progress, done, total),
-            error = false,
-        )
-    }
-    if (summary == null) return null
-    val (imported, failed) = summary
-    if (imported > 0) {
-        return StatusBanner(
-            text = stringResource(R.string.gallery_add_media_summary, imported, failed),
-            error = false,
-        )
-    }
-    if (failed > 0) {
-        return StatusBanner(
-            text = stringResource(R.string.gallery_add_media_failed),
-            error = true,
-        )
-    }
-    return null
-}
-
-/**
- * Progress and outcome of a document import.
- *
- * The album is a grid, so the banner sits above it and disappears once the
- * result is acknowledged — the former 记录 page could afford a permanent status
- * line, the album cannot.
+ * One banner, one source of truth: the album is a grid, so the banner sits above
+ * it and disappears once the result is acknowledged. A running import always wins
+ * over a stale summary — the two can never be shown at the same time because the
+ * album only ever runs one import (ADR-078).
  */
 @Composable
 private fun ImportStatus(
-    importing: Boolean,
+    importing: GalleryImportSource?,
     progress: Pair<Int, Int>?,
-    summary: FileImportSummary?,
+    summary: GalleryImportSummary?,
     onDismiss: () -> Unit,
 ) {
-    if (importing) {
+    if (importing != null) {
         val (done, total) = progress ?: (0 to 0)
         StatusCard(
             text = stringResource(R.string.gallery_import_progress, done, total),
@@ -557,17 +729,17 @@ private fun ImportStatus(
     if (summary == null) return
 
     val messages = buildList {
-        if (summary.imported > 0) {
-            add(stringResource(R.string.gallery_import_summary, summary.imported, summary.failed))
-        } else if (summary.failed > 0) {
-            add(stringResource(R.string.gallery_import_failed))
+        when {
+            summary.imported > 0 && summary.failed > 0 ->
+                add(stringResource(R.string.gallery_import_summary, summary.imported, summary.failed))
+
+            summary.imported > 0 ->
+                add(stringResource(R.string.gallery_import_summary_ok, summary.imported))
+
+            else -> add(stringResource(R.string.gallery_import_failed))
         }
         if (summary.skipped > 0) add(stringResource(R.string.gallery_import_skipped, summary.skipped))
         if (summary.indexFailed) add(stringResource(R.string.gallery_index_failed))
-    }
-    if (messages.isEmpty()) {
-        onDismiss()
-        return
     }
     StatusCard(
         text = messages.joinToString("\n"),
@@ -612,7 +784,8 @@ private fun StatusCard(text: String, error: Boolean, onDismiss: (() -> Unit)?) {
 }
 
 @Composable
-private fun PlaceholderCard(text: String) {    Surface(
+private fun PlaceholderCard(text: String) {
+    Surface(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surface,
@@ -627,19 +800,92 @@ private fun PlaceholderCard(text: String) {    Surface(
     }
 }
 
+/**
+ * The empty album, with the import entry repeated where the eye already is.
+ *
+ * A plain sentence was the old empty state; it named the import button but sat
+ * below a header whose two buttons were the actual problem (ADR-078).
+ */
 @Composable
-private fun DayHeader(label: String) {
-    Surface(
-        color = MaterialTheme.colorScheme.primaryContainer,
-        shape = RoundedCornerShape(16.dp),
+private fun EmptyState(
+    title: String,
+    body: String,
+    ctaLabel: String?,
+    onCta: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier.fillMaxWidth().padding(horizontal = 24.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 22.dp, vertical = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = body,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (ctaLabel != null) {
+                    Button(
+                        onClick = onCta,
+                        shape = RoundedCornerShape(20.dp),
+                        modifier = Modifier.padding(top = 6.dp),
+                    ) {
+                        Text(text = ctaLabel)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * A day separator: the date on the left, how many items it holds on the right.
+ *
+ * A filled capsule was the old shape, and it read as a chip identical to the
+ * filter row directly above it — two different things wearing the same clothes.
+ */
+@Composable
+private fun DayHeader(label: String, count: Int) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onPrimaryContainer,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = stringResource(R.string.gallery_day_count, count),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
+}
+
+@Composable
+private fun HintRow(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp),
+    )
 }
 
 @Composable
@@ -679,7 +925,7 @@ private fun GalleryTile(
                     contentDescription = null,
                 )
                 KindBadge(
-                    kind = GalleryIconKind.Video,
+                    kind = MediaGlyphKind.Video,
                     modifier = Modifier.align(Alignment.TopStart),
                 )
                 item.durationMs?.let { duration ->
@@ -720,8 +966,8 @@ private fun GalleryTile(
                     .background(MaterialTheme.colorScheme.primary),
                 contentAlignment = Alignment.Center,
             ) {
-                GalleryIcon(
-                    kind = GalleryIconKind.Check,
+                MediaGlyph(
+                    kind = MediaGlyphKind.Check,
                     iconSize = 12.dp,
                     tint = MaterialTheme.colorScheme.onPrimary,
                 )
@@ -731,7 +977,7 @@ private fun GalleryTile(
 }
 
 @Composable
-private fun KindBadge(kind: GalleryIconKind, modifier: Modifier = Modifier) {
+private fun KindBadge(kind: MediaGlyphKind, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .padding(6.dp)
@@ -740,7 +986,7 @@ private fun KindBadge(kind: GalleryIconKind, modifier: Modifier = Modifier) {
             .background(Color(0x88000000)),
         contentAlignment = Alignment.Center,
     ) {
-        GalleryIcon(kind = kind, iconSize = 14.dp, tint = Color.White)
+        MediaGlyph(kind = kind, iconSize = 14.dp, tint = Color.White)
     }
 }
 
@@ -752,7 +998,7 @@ private fun DurationBadge(durationMs: Long, modifier: Modifier = Modifier) {
         color = Color(0x88000000),
     ) {
         Text(
-            text = formatDuration(durationMs),
+            text = formatMediaDuration(durationMs),
             style = MaterialTheme.typography.labelSmall,
             color = Color.White,
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
@@ -769,7 +1015,7 @@ private fun AudioCard(item: GalleryItem) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        GalleryIcon(GalleryIconKind.Audio, iconSize = 28.dp)
+        MediaGlyph(MediaGlyphKind.Audio, iconSize = 28.dp)
         Text(
             text = item.fileName ?: stringResource(R.string.gallery_kind_audio),
             style = MaterialTheme.typography.labelSmall,
@@ -814,17 +1060,30 @@ private fun SelectionBar(count: Int, onCancel: () -> Unit, onDelete: () -> Unit)
 private fun Set<String>.toggle(ref: String): Set<String> =
     if (ref in this) this - ref else this + ref
 
-/** `m:ss`, or `h:mm:ss` for anything an hour or longer. */
-private fun formatDuration(durationMs: Long): String {
-    val totalSeconds = durationMs / 1000
-    val hours = totalSeconds / 3600
-    val minutes = (totalSeconds % 3600) / 60
-    val seconds = totalSeconds % 60
-    return if (hours > 0) {
-        "%d:%02d:%02d".format(hours, minutes, seconds)
-    } else {
-        "%d:%02d".format(minutes, seconds)
-    }
+private fun labelRes(filter: GalleryFilter): Int = when (filter) {
+    GalleryFilter.ALL -> R.string.gallery_filter_all
+    GalleryFilter.IMAGES -> R.string.gallery_filter_images
+    GalleryFilter.VIDEOS -> R.string.gallery_filter_videos
+    GalleryFilter.AUDIO -> R.string.gallery_filter_audio
+    GalleryFilter.FILES -> R.string.gallery_filter_files
+}
+
+/**
+ * The header's supporting line: the one fact that matters right now.
+ *
+ * Order of precedence: a running selection, then loading / empty (no line at all),
+ * then the total with the long-press hint.
+ */
+@Composable
+private fun subtitleText(
+    loading: Boolean,
+    total: Int,
+    selectionCount: Int,
+): String? = when {
+    selectionCount > 0 -> stringResource(R.string.gallery_selected, selectionCount)
+    loading -> null
+    total <= 0 -> null
+    else -> stringResource(R.string.gallery_count_hint, total)
 }
 
 /**

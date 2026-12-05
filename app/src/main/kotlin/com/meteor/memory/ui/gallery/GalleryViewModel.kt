@@ -9,13 +9,15 @@ import com.meteor.memory.core.log.AppLog
 import com.meteor.memory.core.storage.AlbumRepository
 import com.meteor.memory.core.storage.AlbumSortMode
 import com.meteor.memory.core.storage.MediaStore
+import com.meteor.memory.feature.gallery.GalleryCounts
 import com.meteor.memory.feature.gallery.GalleryDay
 import com.meteor.memory.feature.gallery.GalleryFilter
+import com.meteor.memory.feature.gallery.GalleryImportSource
+import com.meteor.memory.feature.gallery.GalleryImportSummary
 import com.meteor.memory.feature.gallery.GallerySortMode
 import com.meteor.memory.feature.media.MediaImporter
 import com.meteor.memory.feature.settings.SettingsRepository
 import com.meteor.memory.ui.attachments.AttachmentImportCoordinator
-import com.meteor.memory.ui.attachments.AttachmentImportSummary
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -33,6 +35,16 @@ import java.time.format.FormatStyle
 import java.util.Locale
 import javax.inject.Inject
 
+/**
+ * The album's state.
+ *
+ * Media and document imports used to publish **two** parallel banner channels
+ * (ADR-078): `importingFile`/`importProgress`/`importSummary` plus
+ * `addingMedia`/`addMediaProgress`/`addMediaSummary`, six flows for one idea, and
+ * [GalleryScreen] drew two banners that could be on screen at the same time. They
+ * are now one channel with a [GalleryImportSource] tag, because the album runs one
+ * import at a time — a second entry point is refused while one is running.
+ */
 @HiltViewModel
 class GalleryViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
@@ -44,17 +56,26 @@ class GalleryViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
 
-    private val filterDate: LocalDate? =
-        savedStateHandle.get<String>(ARG_DATE)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+    /**
+     * Date narrowing from the calendar entry. Mutable so the album can lift it
+     * itself: the old header title was the only place it appeared, and there was
+     * no way back to the whole album without leaving the screen.
+     */
+    private val filterDate = MutableStateFlow(
+        savedStateHandle.get<String>(ARG_DATE)?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
+    )
 
     private val _days = MutableStateFlow(emptyList<GalleryDay>())
     val days: StateFlow<List<GalleryDay>> = _days.asStateFlow()
 
+    private val _counts = MutableStateFlow(GalleryCounts())
+    val counts: StateFlow<GalleryCounts> = _counts.asStateFlow()
+
     private val _loading = MutableStateFlow(true)
     val loading: StateFlow<Boolean> = _loading.asStateFlow()
 
-    private val _filterLabel = MutableStateFlow<String?>(null)
-    val filterLabel: StateFlow<String?> = _filterLabel.asStateFlow()
+    private val _dateLabel = MutableStateFlow<String?>(null)
+    val dateLabel: StateFlow<String?> = _dateLabel.asStateFlow()
 
     private val _filter = MutableStateFlow(GalleryFilter.ALL)
     val filter: StateFlow<GalleryFilter> = _filter.asStateFlow()
@@ -62,27 +83,19 @@ class GalleryViewModel @Inject constructor(
     private val _sortMode = MutableStateFlow(GallerySortMode.IMPORT_DATE)
     val sortMode: StateFlow<GallerySortMode> = _sortMode.asStateFlow()
 
-    /** True while a batch of imported files is being encrypted into the archive. */
-    private val _importingFile = MutableStateFlow(false)
-    val importingFile: StateFlow<Boolean> = _importingFile.asStateFlow()
+    /** Non-null while a batch is being encrypted into the archive. */
+    private val _importing = MutableStateFlow<GalleryImportSource?>(null)
+    val importing: StateFlow<GalleryImportSource?> = _importing.asStateFlow()
 
     private val _importProgress = MutableStateFlow<Pair<Int, Int>?>(null)
     val importProgress: StateFlow<Pair<Int, Int>?> = _importProgress.asStateFlow()
 
-    private val _importSummary = MutableStateFlow<AttachmentImportSummary?>(null)
-    val importSummary: StateFlow<AttachmentImportSummary?> = _importSummary.asStateFlow()
+    private val _importSummary = MutableStateFlow<GalleryImportSummary?>(null)
+    val importSummary: StateFlow<GalleryImportSummary?> = _importSummary.asStateFlow()
 
-    /** True while the device media picker's selection is being encrypted in. */
-    private val _addingMedia = MutableStateFlow(false)
-    val addingMedia: StateFlow<Boolean> = _addingMedia.asStateFlow()
-
-    /** Done / total of the running media import; null when nothing is running. */
-    private val _addMediaProgress = MutableStateFlow<Pair<Int, Int>?>(null)
-    val addMediaProgress: StateFlow<Pair<Int, Int>?> = _addMediaProgress.asStateFlow()
-
-    /** Imported / failed of the last media import; null until one finished. */
-    private val _addMediaSummary = MutableStateFlow<Pair<Int, Int>?>(null)
-    val addMediaSummary: StateFlow<Pair<Int, Int>?> = _addMediaSummary.asStateFlow()
+    /** True when the grid stopped at [MAX_ITEMS] and older entries exist. */
+    private val _truncated = MutableStateFlow(false)
+    val truncated: StateFlow<Boolean> = _truncated.asStateFlow()
 
     private var refreshInProgress = false
     private var refreshPending = false
@@ -105,6 +118,13 @@ class GalleryViewModel @Inject constructor(
     fun setFilter(filter: GalleryFilter) {
         if (_filter.value == filter) return
         _filter.value = filter
+        refresh()
+    }
+
+    /** Drops the calendar's date narrowing and shows the whole album again. */
+    fun clearDateFilter() {
+        if (filterDate.value == null) return
+        filterDate.value = null
         refresh()
     }
 
@@ -134,42 +154,44 @@ class GalleryViewModel @Inject constructor(
     /**
      * Imports picked documents into the archive (ADR-065).
      *
-     * This is the former 记录 page's import path, now reached from the album.
      * Files land unowned (`personId = null`); the person detail page imports
      * under its own person instead. The text index is refreshed by the
      * coordinator so search sees the new content immediately.
      */
     fun importFiles(uris: List<Uri>) {
-        if (uris.isEmpty() || _importingFile.value) return
+        if (uris.isEmpty() || _importing.value != null) return
         viewModelScope.launch {
-            _importingFile.value = true
+            _importing.value = GalleryImportSource.FILES
             _importProgress.value = 0 to uris.size
             _importSummary.value = null
-            val summary = importCoordinator.importAll(
-                uris = uris,
-                personId = null,
-            ) { done, total ->
-                _importProgress.value = done to total
+            val summary = try {
+                importCoordinator.importAll(
+                    uris = uris,
+                    personId = null,
+                ) { done, total ->
+                    _importProgress.value = done to total
+                }
+            } finally {
+                _importing.value = null
+                _importProgress.value = null
             }
-            _importingFile.value = false
-            _importProgress.value = null
-            _importSummary.value = summary
+            _importSummary.value = GalleryImportSummary(
+                source = GalleryImportSource.FILES,
+                imported = summary.imported,
+                failed = summary.failed,
+                skipped = summary.skipped,
+                indexFailed = summary.indexFailed,
+            )
             refresh()
         }
-    }
-
-    /** Clears the last import result once the banner was shown. */
-    fun clearImportSummary() {
-        _importSummary.value = null
     }
 
     /**
      * Imports device media (images / video / audio) into the archive (ADR-068).
      *
-     * This is the album's own 「添加媒体」 entry: the files come from the system
-     * picker and land unowned (`personId = null`), the same ownership the old
-     * calendar 「存张记忆」 used. [MediaImporter] already skips a file whose hash is
-     * in the archive, so re-picking a photo is not a duplicate.
+     * The files come from the system picker and land unowned (`personId = null`).
+     * [MediaImporter] already skips a file whose hash is in the archive, so
+     * re-picking a photo is not a duplicate.
      *
      * **Serial on purpose**: several large videos imported at once fight for IO
      * and for the media payload key, and the progress banner could not say how
@@ -178,11 +200,11 @@ class GalleryViewModel @Inject constructor(
      * instead of throwing, so one rejection does not abandon the rest of the batch.
      */
     fun importMedia(uris: List<Uri>) {
-        if (uris.isEmpty() || _addingMedia.value) return
+        if (uris.isEmpty() || _importing.value != null) return
         viewModelScope.launch {
-            _addingMedia.value = true
-            _addMediaSummary.value = null
-            _addMediaProgress.value = 0 to uris.size
+            _importing.value = GalleryImportSource.MEDIA
+            _importSummary.value = null
+            _importProgress.value = 0 to uris.size
             var imported = 0
             var failed = 0
             val completed = try {
@@ -193,7 +215,7 @@ class GalleryViewModel @Inject constructor(
                             .onFailure { appLog.warn(TAG, "media import failed: $uri", it) }
                             .getOrNull()
                         if (stored != null) imported++ else failed++
-                        _addMediaProgress.value = (index + 1) to uris.size
+                        _importProgress.value = (index + 1) to uris.size
                     }
                 }
                 true
@@ -205,21 +227,25 @@ class GalleryViewModel @Inject constructor(
                 appLog.warn(TAG, "media import batch failed", error)
                 false
             } finally {
-                _addingMedia.value = false
-                _addMediaProgress.value = null
+                _importing.value = null
+                _importProgress.value = null
             }
 
             if (completed) {
-                _addMediaSummary.value = imported to failed
+                _importSummary.value = GalleryImportSummary(
+                    source = GalleryImportSource.MEDIA,
+                    imported = imported,
+                    failed = failed,
+                )
                 appLog.info(TAG, "media import finished: $imported ok, $failed failed")
             }
             refresh()
         }
     }
 
-    /** Clears the last media-import result once the banner was dismissed. */
-    fun clearAddMediaSummary() {
-        _addMediaSummary.value = null
+    /** Clears the last import result once the banner was dismissed. */
+    fun clearImportSummary() {
+        _importSummary.value = null
     }
 
     fun refresh() {
@@ -235,30 +261,54 @@ class GalleryViewModel @Inject constructor(
                 val dayFormat = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
                     .withLocale(locale)
                     .withZone(ZoneId.systemDefault())
-                _filterLabel.value = filterDate?.let { date ->
-                    dayFormat.format(date.atStartOfDay(ZoneId.systemDefault()).toInstant())
-                }
                 val zone = ZoneId.systemDefault()
+                val requestedDate = filterDate.value
+                _dateLabel.value = requestedDate?.let { date ->
+                    dayFormat.format(date.atStartOfDay(zone).toInstant())
+                }
                 val mode = AlbumMapping.toStorageSort(_sortMode.value)
                 val kinds = AlbumMapping.toKinds(_filter.value)
-                val days = withContext(Dispatchers.IO) {
-                    // Narrow by kind in the repository, then cap: taking the first
-                    // MAX_ITEMS before the kind filter emptied the grid once the
+                val loaded = withContext(Dispatchers.IO) {
+                    // Read every kind once: the chip row needs counts over the whole
+                    // archive, while the grid needs the narrowed list. Two narrow
+                    // reads would scan the stores twice for the same information.
+                    val all = albumRepository.entries()
+                    val counts = AlbumMapping.counts(all)
+                    // Narrow by kind in the repository's model, then cap: taking the
+                    // first MAX_ITEMS before the kind filter emptied the grid once the
                     // archive grew past the cap (the newest 120 items could all be
                     // images, leaving the 「文件」 chip with nothing to show).
-                    val entries = albumRepository.entries(kinds = kinds)
-                    val sorted = albumRepository.sorted(entries, mode)
-                    val filtered = if (filterDate == null) {
+                    val narrowed = if (kinds == null) all else all.filter { it.kind in kinds }
+                    val sorted = albumRepository.sorted(narrowed, mode)
+                    val byDate = if (requestedDate == null) {
                         sorted
                     } else {
                         sorted.filter { entry ->
-                            entry.importedAt.atZone(zone).toLocalDate() == filterDate
+                            entry.importedAt.atZone(zone).toLocalDate() == requestedDate
                         }
-                    }.take(MAX_ITEMS)
-                    AlbumMapping.groupByDay(filtered, { date -> dayFormat.format(date) }, zone)
+                    }
+                    Loaded(
+                        days = AlbumMapping.groupByDay(
+                            byDate.take(MAX_ITEMS),
+                            { date -> dayFormat.format(date) },
+                            zone,
+                        ),
+                        counts = counts,
+                        truncated = byDate.size > MAX_ITEMS,
+                    )
                 }
-                _days.value = days
-                appLog.debug(TAG, "album loaded ${days.sumOf { it.items.size }} media")
+                _days.value = loaded.days
+                _counts.value = loaded.counts
+                _truncated.value = loaded.truncated
+                // A chip disappears when its kind runs out (the last file was
+                // deleted). Leaving the filter on a kind that is no longer offered
+                // would show an empty grid with no selected chip and no way back,
+                // so fall back to 全部 — one refresh, not a loop.
+                if (_filter.value !in loaded.counts.available) {
+                    _filter.value = GalleryFilter.ALL
+                    if (loaded.counts.total > 0) refreshPending = true
+                }
+                appLog.debug(TAG, "album loaded ${loaded.days.sumOf { it.items.size }} media")
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -273,6 +323,12 @@ class GalleryViewModel @Inject constructor(
             }
         }
     }
+
+    private class Loaded(
+        val days: List<GalleryDay>,
+        val counts: GalleryCounts,
+        val truncated: Boolean,
+    )
 
     companion object {
         const val ARG_DATE = "date"
