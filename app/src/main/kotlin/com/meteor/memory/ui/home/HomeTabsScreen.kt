@@ -6,6 +6,7 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -42,9 +43,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -59,6 +62,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.meteor.memory.R
 import com.meteor.memory.feature.calendar.CalendarHeader
+import com.meteor.memory.ui.theme.Accent
+import com.meteor.memory.ui.theme.LocalAccents
+import com.meteor.memory.ui.theme.LocalAnimationsEnabled
 import com.meteor.memory.ui.theme.MotionTokens
 
 @Composable
@@ -240,14 +246,21 @@ private fun HomeHeader(
 
 /**
  * Bottom navigation, 72dp tall: a 56×28 pill carries the icon, the label sits
- * below it. The selected tab tints both with the slate-blue accent and a soft
- * blue pill, matching the design sheet.
+ * below it.
+ *
+ * Each tab owns an accent, so the pill and the glyph inside it change hue
+ * together as the selection moves; the pill itself glides rather than snapping.
  */
 @Composable
 private fun HomeTabBar(
     selectedTab: Int,
     onSelect: (Int) -> Unit,
 ) {
+    val accents = LocalAccents.current
+    val tabs = listOf(
+        TabSpec(stringResource(R.string.home_tab_life), accents.sky, star = true),
+        TabSpec(stringResource(R.string.home_tab_diary), accents.coral, star = false),
+    )
     Column {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Row(
@@ -258,39 +271,37 @@ private fun HomeTabBar(
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            val lifeLabel = stringResource(R.string.home_tab_life)
-            val diaryLabel = stringResource(R.string.home_tab_diary)
-            HomeTabItem(
-                label = lifeLabel,
-                selected = selectedTab == 0,
-                star = true,
-                onClick = { onSelect(0) },
-                modifier = Modifier.weight(1f).fillMaxHeight(),
-            )
-            HomeTabItem(
-                label = diaryLabel,
-                selected = selectedTab == 1,
-                star = false,
-                onClick = { onSelect(1) },
-                modifier = Modifier.weight(1f).fillMaxHeight(),
-            )
+            tabs.forEachIndexed { index, tab ->
+                HomeTabItem(
+                    label = tab.label,
+                    selected = selectedTab == index,
+                    accent = tab.accent,
+                    star = tab.star,
+                    onClick = { onSelect(index) },
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                )
+            }
         }
     }
 }
+
+/** One bottom-navigation tab: its label, its accent and which glyph it draws. */
+private data class TabSpec(val label: String, val accent: Accent, val star: Boolean)
 
 @Composable
 private fun HomeTabItem(
     label: String,
     selected: Boolean,
+    accent: Accent,
     star: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // Animated so the pill and the icon tint glide between tabs instead of
-    // snapping; both read the same spec, so they stay in step.
+    // The pill's colour and the glyph's tint read the same spec, so the glyph
+    // never arrives before the tile it sits on.
     val tint by animateColorAsState(
         targetValue = if (selected) {
-            MaterialTheme.colorScheme.secondary
+            accent.base
         } else {
             MaterialTheme.colorScheme.onSurfaceVariant
         },
@@ -299,12 +310,19 @@ private fun HomeTabItem(
     )
     val pillColor by animateColorAsState(
         targetValue = if (selected) {
-            MaterialTheme.colorScheme.primaryContainer
+            accent.container
         } else {
-            MaterialTheme.colorScheme.surface
+            Color.Transparent
         },
         animationSpec = MotionTokens.state(),
         label = "tab-pill",
+    )
+    // The selected glyph is drawn a little larger: colour alone would leave the
+    // state invisible to anyone who cannot distinguish the two hues.
+    val glyphScale by animateFloatAsState(
+        targetValue = if (selected) 1.14f else 1f,
+        animationSpec = MotionTokens.bouncy(),
+        label = "tab-glyph-scale",
     )
     Column(
         modifier = modifier
@@ -327,7 +345,14 @@ private fun HomeTabItem(
                 ),
             contentAlignment = Alignment.Center,
         ) {
-            Canvas(Modifier.size(22.dp)) {
+            Canvas(
+                Modifier
+                    .size(22.dp)
+                    .graphicsLayer {
+                        scaleX = glyphScale
+                        scaleY = glyphScale
+                    },
+            ) {
                 val path = if (star) {
                     starPath(size.width, size.height)
                 } else {
