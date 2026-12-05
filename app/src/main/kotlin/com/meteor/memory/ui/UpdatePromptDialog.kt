@@ -34,6 +34,7 @@ import com.meteor.memory.ui.about.DocsLine
 internal fun UpdatePromptDialog(
     versionName: String,
     notes: String,
+    isPrerelease: Boolean,
     onDownload: () -> Unit,
     onLater: () -> Unit,
     onSkip: () -> Unit,
@@ -44,6 +45,18 @@ internal fun UpdatePromptDialog(
         text = {
             Column {
                 Text(text = stringResource(R.string.update_prompt_body, versionName))
+                // A prerelease build replaces the installed stable app under the
+                // same package name (ADR-079). Saying so before the download is
+                // the difference between "trying a build" and "silently opting
+                // out of releases".
+                if (isPrerelease) {
+                    Text(
+                        text = stringResource(R.string.update_prompt_prerelease_note),
+                        modifier = Modifier.padding(top = 10.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
                 // Fixed-height scroll area: a long release note must not turn
                 // the confirmation into a full-screen wall of text, and the
                 // dialog must stay short enough to keep all three answers

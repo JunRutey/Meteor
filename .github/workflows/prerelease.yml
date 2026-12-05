@@ -1,0 +1,305 @@
+name: Prerelease
+
+# Publishes the artifact that `Shrink` already built and signed for a *ready*
+# pull request (ADR-079). It never builds anything: the APK comes from the run
+# that produced it, so a pull request is compiled exactly once.
+#
+# The upstream workflow is `Shrink`, not `CI`, because that is where the R8
+# artifact comes from — and because its success already means "R8 ran green on
+# this commit", which is the condition a prerelease should depend on. `CI` alone
+# proves the debug build works, not that the shrunken one does.
+#
+# Why `workflow_run` and not a job inside CI: a pull request's workflow file is
+# taken from the pull request itself, while this workflow always comes from the
+# default branch. Keeping the publishing step here means the code that signs and
+# publishes is not the code under review.
+#
+# Gating, in order:
+#   1. the Shrink run came from a pull request        (main pushes never ship)
+#   2. that Shrink run succeeded                      (only green builds publish)
+#   3. the pull request comes from this repository    (fork code is never signed)
+#   4. the run is for the pull request's current head (no stale artifact)
+#   5. the pull request is open, ready and targets main
+#   6. the commit message does not ask to skip it
+
+on:
+  workflow_run:
+    workflows: [ 'Shrink' ]
+    types: [ completed ]
+
+permissions:
+  contents: write
+  actions: read
+  pull-requests: read
+
+concurrency:
+  # One publication per pull request: two quick pushes must not race on the
+  # same tag.
+  # Keyed by pull request so two quick pushes cannot race on the same tag. The
+  # head sha is the fallback for the runs where GitHub leaves the pull-request
+  # refs empty; it is unique per commit, so it cancels nothing.
+  group: prerelease-${{ github.event.workflow_run.pull_requests[0].number || github.event.workflow_run.head_sha }}
+  cancel-in-progress: true
+
+env:
+  SKIP_MARKER: '[skip prerelease]'
+
+jobs:
+  publish:
+    name: Publish prerelease
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    steps:
+      - uses: actions/checkout@v7
+
+      # `workflow_run` does not give a pull request number; it gives the runs'
+      # pull-request refs, which can also be empty. Both are cross-checked
+      # against the API below before anything is published.
+      - name: Resolve the pull request
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          # One redirect inside a helper: shellcheck flags a script that appends
+          # to the same file from several places, and repeating `>>` per line
+          # makes the skip reasons easy to read but easy to get wrong.
+          out() { printf '%s\n' "$1" >> "$GITHUB_OUTPUT"; }
+
+          PR="$(gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/pulls" \
+            --jq 'map(select(.state == "open")) | .[0].number // empty' 2>/dev/null || true)"
+          if [ -z "$PR" ]; then
+            echo "::notice::该提交没有关联的开放 PR，跳过预发行"
+            out "skip=true"
+            exit 0
+          fi
+
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" > pull.json
+          STATE="$(jq -r '.state' pull.json)"
+          DRAFT="$(jq -r '.draft' pull.json)"
+          BASE="$(jq -r '.base.ref' pull.json)"
+          SHA="$(jq -r '.head.sha' pull.json)"
+
+          if [ "$STATE" != "open" ] || [ "$BASE" != "main" ]; then
+            echo "::notice::PR #$PR 状态为 $STATE、基分支为 $BASE，跳过预发行"
+            out "skip=true"
+            exit 0
+          fi
+          # A draft pull request is not a release candidate (ADR-079).
+          if [ "$DRAFT" = "true" ]; then
+            echo "::notice::PR #$PR 仍是草稿，跳过预发行"
+            out "skip=true"
+            exit 0
+          fi
+          # The artifact has to describe the code the pull request carries now.
+          if [ "$SHA" != "$HEAD_SHA" ]; then
+            echo "::notice::PR #$PR 的最新提交已不是 $HEAD_SHA，跳过预发行"
+            out "skip=true"
+            exit 0
+          fi
+
+          MESSAGE="$(gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA" --jq '.commit.message')"
+          if printf '%s' "$MESSAGE" | grep -Fq "$SKIP_MARKER"; then
+            echo "::notice::提交信息包含 $SKIP_MARKER，跳过预发行"
+            out "skip=true"
+            exit 0
+          fi
+
+          out "skip=false"
+          out "number=$PR"
+          out "head_sha=$HEAD_SHA"
+          echo "关联 PR #$PR（$SHA）"
+
+      - name: Download the Shrink artifact
+        if: steps.pr.outputs.skip == 'false'
+        uses: actions/download-artifact@v8
+        with:
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+          name: meteor-release-apk
+          path: dist
+
+      # The artifact's own metadata is re-derived and compared rather than
+      # trusted: a mismatched version string would publish a file whose version
+      # does not match its tag.
+      - name: Validate the artifact
+        id: info
+        if: steps.pr.outputs.skip == 'false'
+        env:
+          PR: ${{ steps.pr.outputs.number }}
+          HEAD_SHA: ${{ steps.pr.outputs.head_sha }}
+        run: |
+          set -euo pipefail
+          out() { printf '%s\n' "$1" >> "$GITHUB_OUTPUT"; }
+
+          INFO=dist/build-info.json
+          if [ ! -f "$INFO" ]; then echo "::error::构件缺少 build-info.json"; exit 1; fi
+
+          VERSION="$(jq -r '.versionName' "$INFO")"
+          CHANNEL="$(jq -r '.channel' "$INFO")"
+          PR_IN_INFO="$(jq -r '.pr' "$INFO")"
+          SHA_IN_INFO="$(jq -r '.headSha' "$INFO")"
+
+          if [ "$CHANNEL" != "prerelease" ]; then
+            echo "::error::构件渠道为 $CHANNEL，不是预发行"
+            exit 1
+          fi
+          if [ "$PR_IN_INFO" != "$PR" ] || [ "$SHA_IN_INFO" != "$HEAD_SHA" ]; then
+            echo "::error::构件与 PR 不匹配（pr=$PR_IN_INFO sha=$SHA_IN_INFO）"
+            exit 1
+          fi
+
+          # v<major>.<minor>.<patch>-rc.<PR>.<sha7+>, anchored: the tag shape is
+          # what keeps stable tags out of every regex in this repository.
+          EXPECTED="$(printf '^[0-9]+\\.[0-9]+\\.[0-9]+-rc\\.%s\\.[0-9a-f]{7,}$' "$PR")"
+          if ! printf '%s' "$VERSION" | grep -Eq "$EXPECTED"; then
+            echo "::error::构件版本号 ${VERSION} 不符合预发行格式"
+            exit 1
+          fi
+
+          APK="$(find dist -maxdepth 1 -name 'meteor-*.apk' | head -n1)"
+          if [ -z "$APK" ]; then echo "::error::构件中没有 APK"; exit 1; fi
+
+          out "version=$VERSION"
+          out "apk=$APK"
+          out "tag=v$VERSION"
+          echo "预发行版本 $VERSION"
+
+      # A prerelease is a build of this repository's own code, but the signer is
+      # checked anyway: an unsigned or differently signed APK must never reach
+      # the releases page under Meteor's name.
+      - name: Verify the signer
+        if: steps.pr.outputs.skip == 'false'
+        run: |
+          set -euo pipefail
+          EXPECTED="$(tr -d '[:space:]' < tools/expected-signer.sha256 | tr '[:lower:]' '[:upper:]')"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -maxdepth 2 -name apksigner -type f 2>/dev/null | sort -V | tail -n1)"
+          if [ -z "$APKSIGNER" ]; then echo "::error::找不到 apksigner"; exit 1; fi
+          "$APKSIGNER" verify --print-certs "${{ steps.info.outputs.apk }}" | tee signer.txt
+
+          ACTUAL="$(grep -i 'certificate SHA-256 digest:' signer.txt \
+            | head -n1 | sed 's/.*digest: *//' | tr -d ':' | tr '[:lower:]' '[:upper:]')"
+          if [ "$ACTUAL" != "$EXPECTED" ]; then
+            echo "::error::APK 不是用 Meteor 发布密钥签名的"
+            exit 1
+          fi
+          echo "签名证书校验通过"
+
+      # Meteor allows several prereleases at once, one per pull request (unlike
+      # the single rolling preview this design was modelled on). The old build
+      # of *this* pull request is removed so a review history never shows two
+      # candidates for the same pull request.
+      - name: Remove the previous build of this pull request
+        if: steps.pr.outputs.skip == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ steps.pr.outputs.number }}
+          NEW_TAG: ${{ steps.info.outputs.tag }}
+        run: |
+          set -euo pipefail
+          # Anchored on the prerelease shape, so a stable tag can never match.
+          PATTERN="^v[0-9]+\\.[0-9]+\\.[0-9]+-rc\\.${PR}\\.[0-9a-f]{7,}$"
+          OLD_TAGS="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name' \
+            | grep -E "$PATTERN" | grep -v -x "$NEW_TAG" || true)"
+          # `while read` rather than `for x in $list`: a tag is a single token,
+          # but reading line by line keeps a glob in a name from expanding.
+          while IFS= read -r old; do
+            [ -n "$old" ] || continue
+            echo "删除旧预发行 $old"
+            gh release delete "$old" --yes --cleanup-tag || \
+              echo "::warning::删除 $old 失败，继续"
+          done <<< "$OLD_TAGS"
+
+      # Deprecated pull requests otherwise leave their builds on the releases
+      # page forever. Bounded so one run cannot spend its whole timeout here.
+      - name: Prune prereleases of closed pull requests
+        if: steps.pr.outputs.skip == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CURRENT_PR: ${{ steps.pr.outputs.number }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq '.[] | select(.prerelease) | .tag_name' > tags.txt || true
+
+          # Tag to pull-request number, parseable back from the tag shape alone.
+          SED_EXPR='s|^v[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*-rc\.\([0-9][0-9]*\)\.[0-9a-f][0-9a-f]*$|\1|p'
+          sed -n "$SED_EXPR" tags.txt | sort -u > pr-numbers.txt
+
+          removed=0
+          while IFS= read -r pr; do
+            [ -n "$pr" ] || continue
+            if [ "$pr" = "$CURRENT_PR" ]; then continue; fi
+            if [ "$removed" -ge 20 ]; then break; fi
+            state="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$pr" --jq '.state' 2>/dev/null || echo unknown)"
+            # An unreadable pull request is left alone rather than deleted on a
+            # guess: a wrong deletion cannot be undone.
+            if [ "$state" = "open" ] || [ "$state" = "unknown" ]; then continue; fi
+            removed=$((removed + 1))
+            while IFS= read -r old; do
+              [ -n "$old" ] || continue
+              echo "清理已关闭 PR #$pr 的预发行 $old"
+              gh release delete "$old" --yes --cleanup-tag || \
+                echo "::warning::删除 $old 失败，继续"
+            done < <(grep -E -- "-rc\.${pr}\.[0-9a-f]{7,}$" tags.txt || true)
+          done < pr-numbers.txt
+
+      # Written by hand in Chinese, like every other user-facing surface
+      # (AGENTS.md §8). The commit list is the repository's own Chinese commit
+      # subjects, not GitHub's English pull-request list.
+      - name: Build the release body
+        if: steps.pr.outputs.skip == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ steps.pr.outputs.number }}
+          VERSION: ${{ steps.info.outputs.version }}
+        run: |
+          set -euo pipefail
+          cat > body.md <<EOF
+          ## 预发行版本
+
+          > 这是开发预览构建，由 GitHub Actions 自动产出，不属于正式发布，可能存在问题。
+          > 与正式版同包名同签名：安装会覆盖同名的正式版，想回到稳定版直接安装正式版即可。
+
+          - **版本号**：${VERSION}
+          - **来源**：拉取请求 #${PR}
+          - **构建**：R8 收缩后的签名包，校验方式与应用内更新一致
+
+          ### 本次包含的提交
+
+          EOF
+
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/commits?per_page=20" \
+            --jq '.[] | "- " + (.commit.message | split("\n")[0])' >> body.md
+
+          cat >> body.md <<'EOF'
+
+          ### 如何获取
+
+          - 在应用内「设置 → 应用更新 → 更新渠道」选择「开发预览版」即可收到本版本。
+          - 只想试这一个构建，也可以直接下载下面的 APK。
+          EOF
+
+          wc -l body.md
+
+      - name: Publish the prerelease
+        if: steps.pr.outputs.skip == 'false'
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ steps.info.outputs.tag }}
+          # Pin the tag to the code the pull request actually carries; without
+          # this the tag would land on the default branch's head.
+          target_commitish: ${{ steps.pr.outputs.head_sha }}
+          body_path: body.md
+          prerelease: true
+          # A prerelease must never become the repository's "latest release":
+          # the stable channel and every existing install depend on that.
+          make_latest: 'false'
+          generate_release_notes: false
+          files: ${{ steps.info.outputs.apk }}
+          fail_on_unmatched_files: true

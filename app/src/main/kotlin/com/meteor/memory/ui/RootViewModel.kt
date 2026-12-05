@@ -13,6 +13,7 @@ import com.meteor.memory.core.storage.MediaStore
 import com.meteor.memory.feature.media.MediaHost
 import com.meteor.memory.feature.settings.AppSettings
 import com.meteor.memory.feature.settings.SettingsRepository
+import com.meteor.memory.feature.settings.UpdateChannel
 import com.meteor.memory.system.LegacyInstallDetector
 import com.meteor.memory.update.UpdateService
 import com.meteor.memory.update.UpdateState
@@ -187,17 +188,21 @@ class RootViewModel @Inject constructor(
             // Debug builds use a different signing key, so a release APK could
             // never be installed over them; the automatic check is pointless.
             if (BuildConfig.DEBUG) return@launch
-            val autoCheckEnabled = try {
-                settingsRepository.settings.first().autoCheckForUpdates
+            // One read for both answers: two `first()` calls would be two
+            // DataStore round trips before the disk is warm.
+            val preference = try {
+                val current = settingsRepository.settings.first()
+                current.autoCheckForUpdates to current.updateChannel
             } catch (failure: IOException) {
                 appLog.warn(UPDATE_TAG, "could not read update preference", failure)
-                false
+                false to UpdateChannel.STABLE
             }
+            val (autoCheckEnabled, channel) = preference
             if (autoCheckEnabled) {
                 try {
                     settingsRepository.settings.first { it.onboardingCompleted }
                     if (settingsRepository.settings.first().autoCheckForUpdates) {
-                        updateService.checkOnLaunch()
+                        updateService.checkOnLaunch(channel)
                     }
                 } catch (failure: IOException) {
                     appLog.warn(UPDATE_TAG, "could not wait for onboarding before update check", failure)
@@ -212,7 +217,7 @@ class RootViewModel @Inject constructor(
             updateService.state.collect { state ->
                 when (state) {
                     is UpdateState.Available ->
-                        askAboutUpdate(state.versionName, state.manual, state.notes)
+                        askAboutUpdate(state.versionName, state.manual, state.notes, state.channel)
                     is UpdateState.Downloading -> updateDownloadProgress(state)
                     is UpdateState.ReadyToInstall -> finishForegroundDownload(state.versionName)
                     is UpdateState.Failed -> {
@@ -510,7 +515,12 @@ class RootViewModel @Inject constructor(
      * (ADR-072). A manual re-check that finds the same release therefore lands
      * on the settings row instead of interrupting with the dialog again.
      */
-    private suspend fun askAboutUpdate(versionName: String, manual: Boolean, notes: String) {
+    private suspend fun askAboutUpdate(
+        versionName: String,
+        manual: Boolean,
+        notes: String,
+        channel: UpdateChannel,
+    ) {
         // The automatic launch check asks once per process; a manual 「检查更新」
         // must be able to bring the dialog back after 「稍后再说」, otherwise the
         // only visible path would be a parked settings row.
@@ -521,8 +531,8 @@ class RootViewModel @Inject constructor(
             appLog.info(UPDATE_TAG, "version $versionName is skipped, no prompt")
             return
         }
-        appLog.info(UPDATE_TAG, "asking about update $versionName (manual=$manual)")
-        _updatePrompt.value = UpdatePrompt(versionName, notes)
+        appLog.info(UPDATE_TAG, "asking about update $versionName (manual=$manual channel=$channel)")
+        _updatePrompt.value = UpdatePrompt(versionName, notes, channel)
     }
 
     /** 「立即更新」: keeps the dialog open as a foreground progress bar. */
@@ -681,6 +691,11 @@ data class UpdatePrompt(
     val versionName: String,
     /** GitHub release body, shown in a fixed scrollable area of the dialog. */
     val notes: String = "",
+    /**
+     * Series the pending release belongs to (ADR-079). A prerelease build
+     * replaces the installed stable app, so the dialog warns about it.
+     */
+    val channel: UpdateChannel = UpdateChannel.STABLE,
 )
 
 /**

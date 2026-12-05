@@ -10,6 +10,7 @@
     <string name="update_notification_ready_body">打开应用，在「设置 → 应用更新」中安装。</string>
     <string name="update_prompt_title">发现新版本 %1$s</string>
     <string name="update_prompt_body">可以更新到 Meteor %1$s。确认后开始下载，下载完成会校验官方 SHA-256，通过后由系统安装器完成更新。</string>
+    <string name="update_prompt_prerelease_note">这是开发预览构建，可能存在问题。它与正式版同包名同签名，安装会覆盖当前的正式版；想回到稳定版，在「设置 → 应用更新 → 更新渠道」切回正式版即可。</string>
     <string name="update_prompt_notes_title">更新内容</string>
     <string name="update_prompt_notes_empty">本次更新没有提供说明。</string>
     <string name="update_prompt_download">立即更新</string>

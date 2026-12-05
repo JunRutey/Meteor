@@ -19,6 +19,10 @@ on:
       - 'LICENSE'
   pull_request:
     branches: [ main ]
+    # `ready_for_review` so a pull request opened as a draft is analysed the
+    # moment it becomes reviewable; the job-level condition below skips the
+    # draft state itself (ADR-079).
+    types: [ opened, synchronize, reopened, ready_for_review ]
     paths-ignore:
       - 'docs/**'
       - '**/*.md'
@@ -46,6 +50,15 @@ jobs:
         # adds no wall-clock time; both languages stay unconditional so the check
         # names are identical on main and on pull requests.
         language: [ actions, java-kotlin ]
+    # A draft pull request owes no review yet, and this workflow's build cannot
+    # reuse the CI artifact (CodeQL traces its own compiler run), so analysing a
+    # draft would pay a full clean build for nothing (ADR-079).
+    #
+    # Unlike `Release shrink (R8)` in ci.yml, skipping here is safe: this check
+    # is not a required branch-protection status, so a skipped result cannot
+    # stand in for a real pass. `ready_for_review` above re-runs it on the same
+    # commit the moment the draft becomes reviewable.
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
 
     permissions:
       contents: read

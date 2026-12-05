@@ -73,6 +73,7 @@ import com.meteor.memory.feature.settings.AppearanceSettingsScreen
 import com.meteor.memory.feature.settings.MediaPickerMode
 import com.meteor.memory.feature.settings.NotificationSettingsScreen
 import com.meteor.memory.feature.settings.SettingsScreen
+import com.meteor.memory.feature.settings.UpdateChannel
 import com.meteor.memory.feature.settings.R as SettingsR
 import com.meteor.memory.ui.about.AboutScreen
 import com.meteor.memory.ui.about.ALIPAY_DONATE_URL
@@ -119,6 +120,7 @@ import com.meteor.memory.ui.settings.SettingsViewModel
 import com.meteor.memory.ui.theme.MotionTokens
 import com.meteor.memory.update.UpdateError
 import com.meteor.memory.update.UpdateState
+import com.meteor.memory.update.isPrereleaseVersionName
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -251,11 +253,20 @@ private fun updateStatusText(state: UpdateState): String = when (state) {
     UpdateState.Checking -> stringResource(SettingsR.string.settings_update_checking)
     UpdateState.UpToDate -> stringResource(SettingsR.string.settings_update_current)
     is UpdateState.Available ->
-        stringResource(SettingsR.string.settings_update_available_body, state.versionName)
+        stringResource(
+            SettingsR.string.settings_update_available_body,
+            versionLabel(state.versionName, state.channel == UpdateChannel.PRERELEASE),
+        )
     is UpdateState.Downloading ->
-        stringResource(SettingsR.string.settings_update_downloading, state.versionName)
+        stringResource(
+            SettingsR.string.settings_update_downloading,
+            versionLabel(state.versionName, isPrereleaseVersionName(state.versionName)),
+        )
     is UpdateState.ReadyToInstall ->
-        stringResource(SettingsR.string.settings_update_ready, state.versionName)
+        stringResource(
+            SettingsR.string.settings_update_ready,
+            versionLabel(state.versionName, isPrereleaseVersionName(state.versionName)),
+        )
     is UpdateState.InstallPermissionRequired ->
         stringResource(SettingsR.string.settings_update_install_permission)
     is UpdateState.Failed -> when (state.reason) {
@@ -267,6 +278,23 @@ private fun updateStatusText(state: UpdateState): String = when (state) {
         UpdateError.INSTALL -> stringResource(SettingsR.string.settings_update_error_install)
     }
 }
+
+/**
+ * `1.8.1-rc.82.ec8c49e` on its own means little to most people, and on the
+ * prerelease channel every build is one. Naming the series keeps the settings
+ * row honest about why the version it offers is not a release number.
+ */
+@Composable
+private fun versionLabel(versionName: String, prerelease: Boolean): String =
+    if (prerelease) {
+        stringResource(
+            SettingsR.string.settings_update_prerelease_version,
+            versionName,
+            stringResource(SettingsR.string.settings_update_channel_prerelease_suffix),
+        )
+    } else {
+        versionName
+    }
 
 @Composable
 private fun LifeTab(
@@ -1109,6 +1137,7 @@ fun MeteorNavHost(
                 onOpenDonate = { navController.navigate(ROUTE_ABOUT_DONATE) },
                 onOpenBirthDate = { navController.navigate(ROUTE_BIRTH_DATE) },
                 onAutoCheckForUpdatesChanged = viewModel::setAutoCheckForUpdates,
+                onUpdateChannelChanged = viewModel::setUpdateChannel,
                 updateStatusText = updateStatusText(updateState),
                 updateBusy = updateState is UpdateState.Checking || updateState is UpdateState.Downloading,
                 updateVersionName = pendingUpdateVersion(updateState, versionName),

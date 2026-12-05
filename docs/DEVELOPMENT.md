@@ -62,36 +62,67 @@ gh run view <run-id> --log-failed
 
 ### §2.3 CI 做什么
 
-`CI` 工作流三个 job：
+`CI` 工作流三个 job（[ADR-079](adr/ADR-079-branch-ci-and-prerelease-channels.md)）：
 
-1. `module-graph` — 只跑 `tools/check-module-graph.sh`，不启动 Gradle。校验 §3 的依赖边。
-2. `verify`（显示名 `Build / Test / Lint`）— 一条 Gradle 命令，`needs: module-graph`：
+1. `module-graph`（显示名 `Module graph`）— 只跑 `tools/check-module-graph.sh`，不启动 Gradle。
+   校验 §3 的依赖边。
+2. `workflow-lint`（显示名 `Workflow lint`）— 用 `actionlint` 检查 `.github/workflows/` 自身。
+   一个写错的 `if:`/`needs:` 以前表现为「作业被静默跳过」，现在会红。
+3. `verify`（显示名 `Build / Test / Lint`）— 一条 Gradle 命令，`needs: module-graph`：
 
 ```bash
 gradle :app:assembleDebug testDebugUnitTest :app:lintDebug --stacktrace --no-daemon
 ```
 
-3. `shrink`（显示名 `Release shrink (R8)`）— 同样 `needs: module-graph`，与 `verify` **并行**：
+R8 那条线在**另一个工作流** `Shrink` 里（[ADR-079](adr/ADR-079-branch-ci-and-prerelease-channels.md) §二.2）：
+
+`release-shrink`（显示名 `Release shrink (R8)`）— **只在 PR、`main` 推送与手动派发时触发**，
+开发分支推送根本不启动这个工作流：
 
 ```bash
-gradle :app:assembleRelease --stacktrace --no-daemon
+gradle :app:assembleRelease -Pmeteor.versionName=<预发行或正式版版本号> --stacktrace --no-daemon
 ```
 
-随后校验 `app/proguard-rules.pro` 仍保留 `-keepclassmembers enum *`（§8.3）。
+随后依次校验：`app/proguard-rules.pro` 仍保留 `-keepclassmembers enum *`（§8.3）、
+APK 里读回的 `versionName` 与注入值一致、`main` 上必须已签名；
+最后把 APK 与 `build-info.json` 作为 `meteor-release-apk` 构件上传。
 
-**为什么拆成两个 job**：`:app:assembleRelease` 必须在 CI 里跑 —— release 变体开了 R8 + 资源压缩，
-只在发 tag 时才第一次执行收缩规则的话，规则写错会表现为"发版失败"而不是"PR 失败"。
-但 R8 加资源收缩在这个 16 模块工程里单独就要 3 分钟以上，原先它与 debug 构建串在同一条命令里，
-等于让每个 PR 都等收缩器跑完才出结论。拆开后收缩覆盖面一点没少，却不再占评审关键路径。
+**为什么 R8 单独成一个工作流，而不是 `CI` 里带 `if:` 的作业**：被 `if:` 跳过的作业
+仍会发布一条 check run，而 GitHub 把 skipped 算作必选检查通过——于是「推分支时跳过」
+会在那个 commit 上留下一条 `Release shrink (R8) = skipped`，之后基于同一 commit 的 PR
+就可能凭它合入。独立工作流不会被分支推送触发，这个检查名也就只可能来自一次真实的 R8 运行。
 
-> 仓库当前**没有**配置 `main` 的分支保护，所以 job 名目前只出现在 checks 列表里。
-> 将来若把 `Module graph`、`Build / Test / Lint`、`Release shrink (R8)` 设为必选检查，
-> 改这三处 `name:` 之前必须先改保护规则，否则 `main` 会直接推不上去。
+`Prerelease` 依赖的是 `Shrink` 的成功（不是 `CI`）：它要的就是那个 R8 构件，
+而「`Shrink` 绿」本身就等价于「R8 在这个 commit 上跑通了」。
 
-`CodeQL` 工作流用同一 Gradle 版本做手动构建追踪。`Release` 工作流只在推 `v*` 标签时触发（§18）。
-`Dependency submission` 工作流把 Gradle 依赖图提交给 GitHub（§8.4）。
+### §2.4 分支、PR 与门禁
 
-### §2.4 配置缓存的取舍
+`main` 受分支保护（[ADR-079](adr/ADR-079-branch-ci-and-prerelease-channels.md)）：
+
+- 只能经 PR 合入，且 **PR 必须与 `main` 同步**（`required_status_checks.strict`）。
+  这条由平台强制，意味着「基于最新 main 再过一遍 CI」不需要靠自觉。
+- 必选检查：`Module graph`、`Build / Test / Lint`、`Release shrink (R8)`。
+  **改这三处 `name:` 之前必须先改保护规则**，否则 `main` 会直接推不上去。
+- 管理员可绕过（`enforce_admins: false`），仅供 CI 自身故障时救火。
+- 不允许强推、不允许删除 `main`。
+
+功能分支（`feat/<name>`）的流程：
+
+1. 推分支 → CI 只跑 light（`Module graph` + `Workflow lint` + `Build / Test / Lint`），不等 R8；
+2. 开 **草稿** PR → `Shrink` 照常跑 R8（草稿不发预发行，但要验证收缩规则）；
+3. 转**正式** PR → `Prerelease` 在 `Shrink` 绿了之后自动生成一条预发行（§18.4）；
+4. 合并后 `main` 上再跑一次全量（含 R8），且必须签名。
+
+> **为什么 R8 不在 `CI` 里做条件跳过**：被 `if:` 跳过的作业仍会发布 check run，
+> 而 GitHub 把 skipped 算作必选检查通过。`Release shrink (R8)` 因此必须待在
+> 「分支推送不会触发」的独立工作流里，否则门槛可以被一条 skipped 记录满足。
+>
+> **为什么 `ci.yml` 的 `pull_request` 不设 `paths-ignore`**：GitHub 把 `skipped`
+> 也算作必选检查通过，但**从未上报**（`Expected`/`pending`）会一直卡住合并。
+> 被路径过滤掉的 PR 正好属于后者。所以「跳过某类 PR」只能靠不让工作流触发以外的手段，
+> 而不是加过滤条件——那要么放行，要么卡死，两种都不是想要的。
+
+### §2.5 配置缓存的取舍
 
 `gradle.properties` 里 `org.gradle.configuration-cache=true`，并用
 `org.gradle.configuration-cache.problems=warn` 兜底：配置缓存是优化项，不是正确性要求，
@@ -815,10 +846,13 @@ feature 内需要同样的时长时，用同值常量并在注释里说明来源
 ### §18.1 流程
 
 1. 功能合进 `main`，CI 全绿。
-2. **单独一次提交**改 `app/build.gradle.kts` 的 `versionCode` 与 `versionName`。
+2. **单独一次提交**改 `app/build.gradle.kts` 的 `versionCode` 与 `versionName`
+   （tag 是 `v1.8.2`、`versionName` 是 `1.8.2`，两者只差前缀 `v`；
+   发布时由 tag 推导 `versionName`，所以这一步与实际发出去的版本号必须一致）。
 3. **单独一次提交**写 `docs/releases/<tag>.md`，并同步 `app/src/main/assets/changelog.md`。
 4. 推 `main`，确认 CI 绿灯。
 5. 打附注标签并推送，触发 `Release`。
+6. 标签必须指向 `main` 上的提交，否则 `Release` 直接失败。
 
 ```bash
 git tag -a v1.6.0 -m "v1.6.0: 一句话概括"
@@ -834,8 +868,45 @@ git push origin v1.6.0
 
 ### §18.3 Release 工作流还做了什么
 
-校验四个签名 secret 存在 → 解码 keystore → `:app:assembleRelease` →
-**核对 APK 签名证书 SHA-256**（必须等于仓库内硬编码的期望值）→ 读发布说明 → 交叉校验更新日志。
+按顺序：
+
+1. **标签形状守卫** — 必须是 `v<major>.<minor>.<patch>`，预发行标签直接失败；
+2. **标签必须在 `main` 上** — `git merge-base --is-ancestor`，杜绝从功能分支发正式版；
+3. 校验四个签名 secret 存在 → 解码 keystore；
+4. `:app:assembleRelease -Pmeteor.versionName=<tag 去掉 v>`，
+   并从 APK 读回 `versionName` 断言一致（防止 `-P` 被静默忽略）；
+5. **核对 APK 签名证书 SHA-256**，期望值来自 `tools/expected-signer.sha256`，
+   与预发行通道共用一份；
+6. 读发布说明 → 交叉校验更新日志 → 发布（`prerelease: false`、`make_latest: true`）。
+
+### §18.4 预发行（开发预览版）
+
+**不需要发版动作**：转正式 PR、CI 绿了之后 `Prerelease` 工作流自动发布
+（[ADR-079](adr/ADR-079-branch-ci-and-prerelease-channels.md)）。
+
+| 项目 | 正式版 | 预发行 |
+| --- | --- | --- |
+| tag | `v1.8.2` | `v1.8.1-rc.82.ec8c49e` |
+| `versionName` | `1.8.2` | `1.8.1-rc.82.ec8c49e` |
+| `versionCode` | `app/build.gradle.kts` 里的值 | **同一个值**（不单独递增） |
+| 数量 | 累积保留 | 每个 PR 只留最新，关闭 PR 后清理 |
+| 发布说明 | 必须手写 `docs/releases/<tag>.md` | CI 用中文模板生成（提交标题列表） |
+| 应用内可见 | 两个渠道都能看到 | 只有「开发预览版」渠道 |
+
+门控（任一不满足就跳过，不是失败）：CI 必须成功、必须是 PR 触发、
+**PR 必须来自本仓库（fork 永不签名发布）**、PR 必须 open/ready/基于 `main`、
+那次 CI 必须跑的是 PR 当前 head、提交信息没写 `[skip prerelease]`。
+
+> **一次性引导**：`workflow_run` 只对默认分支上已存在的工作流触发。引入 `Prerelease`
+> 的那次 PR 不会产出预发行，合并到 `main` 之后才生效。
+
+**两条硬约束**：
+
+1. **功能分支禁止改 `versionCode` / `versionName`**。改了会让预发行与正式版的
+   `versionCode` 不再相等，装机顺序就只剩一个方向——装了预发行装不回正式版，
+   Android 会以「降级」拒绝安装。
+2. **预发行与正式版同包名，不能同时安装**。安装预发行会覆盖同名的正式版；
+   想回稳定版，在「设置 → 应用更新 → 更新渠道」切回正式版，等下一条正式发布即可。
 
 ---
 
@@ -1033,7 +1104,7 @@ feature 的 Composable 一律通过参数接收状态、通过回调向上报告
 
 | 模块 | 关键导出 | 宿主必须提供 |
 |---|---|---|
-| `feature-settings` | `SettingsRepository`、`AppSettings`、`DarkMode`/`FontScale`/`MediaPickerMode`、`SettingsScreen` | `DataStore<Preferences>`；调用三个 `migrate*` 与 `seedPeopleTags` |
+| `feature-settings` | `SettingsRepository`、`AppSettings`、`DarkMode`/`FontScale`/`MediaPickerMode`/`UpdateChannel`、`SettingsScreen` | `DataStore<Preferences>`；调用三个 `migrate*` 与 `seedPeopleTags` |
 | `feature-calendar` | `CalendarScreen`、`CalendarHeader`、`Mood.emoji()` | 全部状态（month/today/moods/…）与所有意图的持久化 |
 | `feature-editor` | `EditorModule`、`MarkdownEditorModule`、`MarkdownField`、`MarkdownPreview`、`MarkdownEditing`、`MarkdownStyles`、`MarkdownReferences`/`LineReference`、`MediaBlockState` | 插入/删除/图片解析回调；`LocalMediaHost` |
 | `feature-media` | `MediaHost`、`ProvideMediaHost`、`MediaThumb`、`VideoPlayerCard`、`AudioPlayerCard`、`MediaPickerScreen`、`MediaStreamDataSource`、`MediaGlyph`/`MediaGlyphKind`、`formatMediaDuration` | 一个 `MediaHost` 实例并包住整棵树 |

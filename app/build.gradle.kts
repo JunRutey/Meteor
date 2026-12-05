@@ -5,6 +5,54 @@ plugins {
     alias(libs.plugins.hilt)
 }
 
+/**
+ * The build's version name, optionally overridden by `-Pmeteor.versionName`.
+ *
+ * CI is the only caller (ADR-079): a pull request builds
+ * `1.8.1-rc.82.ec8c49e`, a stable tag builds `1.8.2`, and both keep the
+ * committed [versionCode] so a prerelease stays installable-over and upgradable
+ * to the stable build it derives from. A local build passes nothing and gets
+ * the committed value, which is also what the `docs/releases` flow keeps
+ * maintaining.
+ *
+ * `providers.gradleProperty` rather than `findProperty` so the value is tracked
+ * as a build input: the configuration cache stays valid and a change to the
+ * property invalidates it, exactly like any other input.
+ */
+val presetVersionName = providers.gradleProperty("meteor.versionName").orNull
+
+/**
+ * The version committed in this file — the stable version the next release will
+ * carry, bumped by its own commit (§18.1).
+ *
+ * Kept as a standalone `val` on one line so CI can read it with a single `sed`
+ * (ADR-079). Parsing `versionName = presetVersionName ?: "…"` would mean parsing
+ * Kotlin, and a silently empty read there would tag a prerelease with a stable
+ * version number. Renaming this val means updating `.github/workflows/ci.yml`.
+ */
+val COMMITTED_VERSION_NAME = "1.8.1"
+
+/**
+ * Shapes a version name may take (ADR-079): a plain semantic version, optionally
+ * with a prerelease suffix. Deliberately the same grammar as `ReleaseVersion` in
+ * `update/ReleaseMetadata.kt` — that parser runs `requireNotNull` over
+ * `BuildConfig.VERSION_NAME` at startup, so a value this build accepts but that
+ * parser rejects would crash every launch of the resulting APK.
+ *
+ * No leading zeros in the numeric parts, exactly like semver 2.0.0: `01.8.1`
+ * would be accepted here and then rejected by `ReleaseVersion.parse`.
+ */
+private val VERSION_NAME_PATTERN = Regex(
+    "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)" +
+        "(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$",
+)
+
+if (presetVersionName != null && !VERSION_NAME_PATTERN.matches(presetVersionName)) {
+    throw GradleException(
+        "meteor.versionName 必须是 1.8.2 或 1.8.2-rc.82.ec8c49e 这样的形式，实际为：$presetVersionName",
+    )
+}
+
 android {
     namespace = "com.meteor.memory"
     compileSdk = libs.versions.compileSdk.get().toInt()
@@ -14,7 +62,7 @@ android {
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
         versionCode = 47
-        versionName = "1.8.1"
+        versionName = presetVersionName ?: COMMITTED_VERSION_NAME
     }
 
     buildFeatures {

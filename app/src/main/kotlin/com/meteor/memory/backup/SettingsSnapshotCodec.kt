@@ -27,6 +27,9 @@ object SettingsSnapshotCodec {
         put(KEY_AUTO_BACKUP, settings.autoBackupEnabled)
         put(KEY_BACKUP_RETENTION, settings.backupRetention)
         put(KEY_AUTO_CHECK_FOR_UPDATES, settings.autoCheckForUpdates)
+        // Device-independent, so it travels with the snapshot (ADR-079): someone
+        // who opted into prereleases on one phone wants the same on the next.
+        put(KEY_UPDATE_CHANNEL, settings.updateChannel.name)
         put(KEY_NOTIFICATIONS_ENABLED, settings.notificationsEnabled)
         put(KEY_DIARY_REMINDER_ENABLED, settings.diaryReminderEnabled)
         put(KEY_QUESTION_REMINDER_ENABLED, settings.questionReminderEnabled)
@@ -66,6 +69,10 @@ object SettingsSnapshotCodec {
             autoBackupEnabled = root.optBoolean(KEY_AUTO_BACKUP, defaults.autoBackupEnabled),
             backupRetention = root.optInt(KEY_BACKUP_RETENTION, defaults.backupRetention),
             autoCheckForUpdates = root.optBoolean(KEY_AUTO_CHECK_FOR_UPDATES, defaults.autoCheckForUpdates),
+            updateChannel = enumOrDefault(
+                root.optString(KEY_UPDATE_CHANNEL, defaults.updateChannel.name),
+                defaults.updateChannel,
+            ),
             notificationsEnabled = root.optBoolean(KEY_NOTIFICATIONS_ENABLED, defaults.notificationsEnabled),
             diaryReminderEnabled =
                 root.optBoolean(KEY_DIARY_REMINDER_ENABLED, defaults.diaryReminderEnabled),
@@ -142,6 +149,7 @@ object SettingsSnapshotCodec {
     private const val KEY_AUTO_BACKUP = "autoBackupEnabled"
     private const val KEY_BACKUP_RETENTION = "backupRetention"
     private const val KEY_AUTO_CHECK_FOR_UPDATES = "autoCheckForUpdates"
+    private const val KEY_UPDATE_CHANNEL = "updateChannel"
     private const val KEY_NOTIFICATIONS_ENABLED = "notificationsEnabled"
     private const val KEY_DIARY_REMINDER_ENABLED = "diaryReminderEnabled"
     private const val KEY_QUESTION_REMINDER_ENABLED = "questionReminderEnabled"

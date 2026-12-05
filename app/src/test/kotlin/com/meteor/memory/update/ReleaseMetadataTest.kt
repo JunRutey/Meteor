@@ -1,6 +1,8 @@
 package com.meteor.memory.update
 
+import com.meteor.memory.feature.settings.UpdateChannel
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -98,16 +100,120 @@ class ReleaseMetadataTest {
         assertEquals(UpdateError.INVALID_RELEASE, error.reason)
     }
 
+    @Test
+    fun `the prerelease channel accepts a prerelease the stable channel rejects`() {
+        val release = parseReleaseMetadata(
+            releaseJson(prerelease = true, tag = "v1.8.1-rc.82.ec8c49e"),
+            UpdateChannel.PRERELEASE,
+        )
+
+        assertEquals("1.8.1-rc.82.ec8c49e", release.version.toString())
+        assertEquals(UpdateChannel.PRERELEASE, release.channel)
+    }
+
+    @Test
+    fun `a prerelease tag is refused on the stable channel even without the flag`() {
+        // The GitHub flag and the tag shape are independent inputs; either one
+        // naming a prerelease must keep it off the stable channel.
+        val error = assertThrows(UpdateException::class.java) {
+            parseReleaseMetadata(releaseJson(tag = "v1.8.1-rc.82.ec8c49e"))
+        }
+
+        assertEquals(UpdateError.INVALID_RELEASE, error.reason)
+    }
+
+    @Test
+    fun `a stable release is offered on both channels`() {
+        val stable = parseReleaseMetadata(releaseJson(tag = "v1.8.1"), UpdateChannel.PRERELEASE)
+
+        assertEquals("1.8.1", stable.version.toString())
+        assertEquals(UpdateChannel.STABLE, stable.channel)
+    }
+
+    @Test
+    fun `the version list picks the highest stable release on the stable channel`() {
+        val best = selectBestRelease(
+            releaseListJson(
+                // Newest *published* first, which is deliberately not the
+                // newest by version: 1.7.0 was re-published after 1.8.0.
+                releaseListEntry("v1.8.1-rc.82.ec8c49e", prerelease = true),
+                releaseListEntry("v1.7.0"),
+                releaseListEntry("v1.8.0"),
+            ),
+            UpdateChannel.STABLE,
+        )
+
+        assertEquals("1.8.0", best?.version.toString())
+        assertEquals(UpdateChannel.STABLE, best?.channel)
+    }
+
+    @Test
+    fun `the version list picks the highest prerelease on the prerelease channel`() {
+        val best = selectBestRelease(
+            releaseListJson(
+                releaseListEntry("v1.8.1-rc.9.aaaaaaaa", prerelease = true),
+                releaseListEntry("v1.8.1-rc.82.ec8c49e", prerelease = true),
+                releaseListEntry("v1.8.0"),
+            ),
+            UpdateChannel.PRERELEASE,
+        )
+
+        // Same base version, so the PR number decides: 82 > 9.
+        assertEquals("1.8.1-rc.82.ec8c49e", best?.version.toString())
+        assertEquals(UpdateChannel.PRERELEASE, best?.channel)
+    }
+
+    @Test
+    fun `a stable release outranks its own prerelease`() {
+        // This is what makes rolling back safe: an install on 1.8.1-rc.82 is
+        // offered 1.8.1, and an install on 1.8.1 is never offered the rc again.
+        val best = selectBestRelease(
+            releaseListJson(
+                releaseListEntry("v1.8.1-rc.82.ec8c49e", prerelease = true),
+                releaseListEntry("v1.8.1"),
+            ),
+            UpdateChannel.PRERELEASE,
+        )
+
+        assertEquals("1.8.1", best?.version.toString())
+        assertEquals(UpdateChannel.STABLE, best?.channel)
+    }
+
+    @Test
+    fun `drafts and unusable entries are skipped instead of failing the check`() {
+        val best = selectBestRelease(
+            releaseListJson(
+                releaseListEntry("v2.0.0", draft = true),
+                // No APK asset: unusable, must not hide the good release below.
+                releaseListEntry("v1.9.0", apk = false),
+                releaseListEntry("not-a-version"),
+                releaseListEntry("v1.8.0"),
+            ),
+            UpdateChannel.PRERELEASE,
+        )
+
+        assertEquals("1.8.0", best?.version.toString())
+    }
+
+    @Test
+    fun `an empty list means nothing to offer`() {
+        assertNull(selectBestRelease("[]", UpdateChannel.PRERELEASE))
+        assertNull(
+            selectBestRelease(releaseListJson(releaseListEntry("v9.0.0", draft = true)), UpdateChannel.STABLE),
+        )
+    }
+
     private fun releaseJson(
         apkUrl: String = "https://github.com/JunRutey/Meteor/releases/download/v0.9.0/app-release.apk",
         prerelease: Boolean = false,
         digest: String? = null,
         size: Long = 0L,
+        tag: String = "v0.9.0",
     ): String {
         val digestValue = digest?.let { "\"$it\"" } ?: "null"
         return """
             {
-              "tag_name": "v0.9.0",
+              "tag_name": "$tag",
               "draft": false,
               "prerelease": $prerelease,
               "body": "## 新增\n\n- 更新弹窗显示更新日志",
@@ -122,4 +228,36 @@ class ReleaseMetadataTest {
             }
         """.trimIndent()
     }
+
+    private fun releaseListEntry(
+        tag: String,
+        prerelease: Boolean = false,
+        draft: Boolean = false,
+        apk: Boolean = true,
+    ): String {
+        val assets = if (apk) {
+            """
+                {
+                  "name": "meteor-$tag.apk",
+                  "size": 1024,
+                  "digest": null,
+                  "browser_download_url": "https://github.com/JunRutey/Meteor/releases/download/$tag/meteor-$tag.apk"
+                }
+            """
+        } else {
+            ""
+        }
+        return """
+            {
+              "tag_name": "$tag",
+              "draft": $draft,
+              "prerelease": $prerelease,
+              "body": "",
+              "assets": [ $assets ]
+            }
+        """.trimIndent()
+    }
+
+    private fun releaseListJson(vararg entries: String): String =
+        entries.joinToString(prefix = "[", postfix = "]", separator = ",\n")
 }

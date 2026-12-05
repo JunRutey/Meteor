@@ -1,5 +1,13 @@
 name: Release
 
+# The stable channel (ADR-079). Two ways in, both narrow:
+#
+#   * pushing a stable tag — `v1.8.2`, nothing else
+#   * manual dispatch  — re-publish an existing tag after a bad artifact
+#
+# Prereleases are published by `prerelease.yml` and never reach here: the tag
+# guard below rejects anything that is not `v<major>.<minor>.<patch>`.
+
 on:
   push:
     tags:
@@ -7,19 +15,60 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Existing tag to rebuild and publish (e.g. v0.1.0)'
+        description: 'Existing stable tag to rebuild and publish (e.g. v1.8.1)'
         required: true
         type: string
 
 permissions:
   contents: write
 
+concurrency:
+  # One publication per tag; a re-run of the same tag replaces nothing.
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
 jobs:
   release:
     name: Signed release APK
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
+        with:
+          # The tag-ancestry check below needs real history, not a tarball.
+          fetch-depth: 0
+
+      # The shape guard is the first real step on purpose: a prerelease tag
+      # created through the Releases API (or by a well-meaning `git tag`) must
+      # fail here, before it can overwrite the stable channel.
+      - name: Verify the tag is a stable release tag
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          if ! printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::标签 $TAG 不是正式版标签：正式版只能是 v<major>.<minor>.<patch>，预发行由 Prerelease 工作流发布"
+            exit 1
+          fi
+          echo "标签 $TAG 形状合法"
+
+      # A stable release must be cut from main. Without this check a tag on any
+      # feature branch could publish code that never passed the pull-request CI.
+      - name: Verify the tag is on main
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+          if ! git rev-parse --verify --quiet "refs/tags/$TAG" > /dev/null; then
+            echo "::error::标签 $TAG 不存在"
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "refs/tags/$TAG" refs/remotes/origin/main; then
+            echo "::error::标签 $TAG 不在 main 上，正式版只能从 main 发布"
+            exit 1
+          fi
+          echo "标签 $TAG 在 main 上"
 
       - name: Set up JDK 17
         uses: actions/setup-java@v6
@@ -57,8 +106,27 @@ jobs:
         env:
           SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
 
+      # The version comes from the tag, not from app/build.gradle.kts: a tag is
+      # a checked-in snapshot, and re-publishing an old tag must reproduce that
+      # old version rather than whatever main says today.
+      #
+      # Only the *name* crosses over — versionName is `1.8.2`, the tag is
+      # `v1.8.2`. Keeping the `v` would surface as 「Meteor v1.8.2」 in the about
+      # page while every existing install shows 「Meteor 1.8.1」.
+      - name: Derive the version name from the tag
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          VERSION="${TAG#v}"
+          echo "VERSION_NAME=$VERSION" >> "$GITHUB_ENV"
+          echo "构建版本：$VERSION（标签 $TAG）"
+
       - name: Build signed release
-        run: gradle :app:assembleRelease --stacktrace --no-daemon
+        run: >-
+          gradle :app:assembleRelease
+          "-Pmeteor.versionName=$VERSION_NAME"
+          --stacktrace --no-daemon
         env:
           SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
           SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
@@ -67,14 +135,16 @@ jobs:
       - name: Verify signer fingerprint
         run: |
           set -euo pipefail
-          # SHA-256 of Meteor's release certificate. Keep in sync with
+          # SHA-256 of Meteor's release certificate, shared with the prerelease
+          # workflow so the two channels cannot drift apart. Keep in sync with
           # JunRutey/android-signing-keys/meteor/README.md.
-          EXPECTED="1EDDA2E5D7B596FF9E27510E271526A02CD08B2EB15EA3D87BB91F4B7B441CF6"
+          EXPECTED="$(tr -d '[:space:]' < tools/expected-signer.sha256 | tr '[:lower:]' '[:upper:]')"
 
           APK="$(find app/build/outputs/apk/release -name '*.apk' | head -n1)"
           if [ -z "$APK" ]; then echo "::error::no release APK produced"; exit 1; fi
 
-          APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -n1)"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -maxdepth 2 -name apksigner -type f 2>/dev/null | sort -V | tail -n1)"
+          if [ -z "$APKSIGNER" ]; then echo "::error::找不到 apksigner"; exit 1; fi
           "$APKSIGNER" verify --print-certs "$APK" | tee signer.txt
 
           # apksigner prints bare hex, and prefixes the line with "V2 Signer:"
@@ -90,10 +160,32 @@ jobs:
           fi
           echo "Signer matches the Meteor release key."
 
+      # Same guard as the shrink job: a silently ignored -P would publish a
+      # release whose versionName disagrees with its tag.
+      - name: Verify the injected version reached the APK
+        run: |
+          set -euo pipefail
+          APK="$(find app/build/outputs/apk/release -name '*.apk' | head -n1)"
+          AAPT2="$(find "$ANDROID_HOME/build-tools" -maxdepth 2 -name aapt2 -type f 2>/dev/null | sort -V | tail -n1)"
+          if [ -z "$AAPT2" ]; then echo "::error::找不到 aapt2"; exit 1; fi
+          ACTUAL="$("$AAPT2" dump badging "$APK" | sed -n "s/^package:.*versionName='\([^']*\)'.*/\1/p" | head -n1)"
+          echo "expected=$VERSION_NAME"
+          echo "actual  =$ACTUAL"
+          if [ "$ACTUAL" != "$VERSION_NAME" ]; then
+            echo "::error::APK 的 versionName 与标签不一致"
+            exit 1
+          fi
+
       - name: Collect APK
         run: |
+          set -euo pipefail
           mkdir -p dist
           find app/build/outputs/apk/release -name '*.apk' -exec cp {} dist/ \;
+          APK="$(find dist -name '*.apk' | head -n1)"
+          if [ -z "$APK" ]; then echo "::error::没有产出 release APK"; exit 1; fi
+          # Named after the tag, including its `v`, to match the historical
+          # `meteor-v<tag>.apk` naming of every release on the page.
+          mv "$APK" "dist/meteor-${{ inputs.tag || github.ref_name }}.apk"
           ls -l dist
 
       # Release notes are written by hand in Chinese under docs/releases/<tag>.md.
@@ -158,5 +250,9 @@ jobs:
           tag_name: ${{ inputs.tag || github.ref_name }}
           body: ${{ steps.notes.outputs.body }}
           generate_release_notes: false
+          # Stable builds are the channel the in-app updater follows by default:
+          # this release has to become "latest", prereleases never do.
+          prerelease: false
+          make_latest: 'true'
           files: dist/*.apk
           fail_on_unmatched_files: true
