@@ -145,6 +145,7 @@ fun MeteorRoot(versionName: String, onContentReady: () -> Unit = {}) {
         // An unknown id (a backup from a newer build, a corrupted value) falls
         // back to the default instead of leaving the app unthemed.
         palette = resolvePaletteId(settings.paletteId),
+        dynamicFlow = settings.dynamicFlowEnabled,
         fontScale = fontScale,
     ) {
         Surface(

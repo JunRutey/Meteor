@@ -69,6 +69,9 @@ private val MeteorShapes = Shapes(
  * pass the user's choice and every screen re-tints without knowing a switch
  * happened. [dynamicColor] overrides it entirely on Android 12+, which is what
  * the Material You preference has always meant here.
+ *
+ * [dynamicFlow] is orthogonal to both: it does not change *which* palette is
+ * active, only whether its hues keep drifting. See [DynamicFlow].
  */
 @Composable
 fun MeteorTheme(
@@ -78,6 +81,8 @@ fun MeteorTheme(
     dynamicColor: Boolean = false,
     /** Which shipped palette to use when [dynamicColor] is off. */
     palette: MeteorPaletteId = MeteorPaletteId.Default,
+    /** 动态流光: let the palette's hues drift instead of sitting still. */
+    dynamicFlow: Boolean = false,
     /** Multiplier on top of the system font scale. 1f = follow the system. */
     fontScale: Float = 1f,
     content: @Composable () -> Unit,
@@ -89,7 +94,7 @@ fun MeteorTheme(
 
     val context = LocalContext.current
     val dynamicColorActive = dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    val colorScheme = remember(context, darkTheme, dynamicColorActive, palette) {
+    val baseScheme = remember(context, darkTheme, dynamicColorActive, palette) {
         when {
             dynamicColorActive -> {
                 if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
@@ -97,13 +102,22 @@ fun MeteorTheme(
             else -> palette.palette.scheme(darkTheme)
         }
     }
-    val accents = remember(colorScheme, dynamicColorActive, palette, darkTheme) {
+    val baseAccents = remember(baseScheme, dynamicColorActive, palette, darkTheme) {
         if (dynamicColorActive) {
-            MeteorAccents.fromScheme(colorScheme)
+            MeteorAccents.fromScheme(baseScheme)
         } else {
             palette.palette.accents(darkTheme)
         }
     }
+
+    // The shift is quantised by `rememberFlowShift`, so this only recomputes
+    // when a step is crossed rather than on every frame.
+    val flowShift = rememberFlowShift(
+        enabled = dynamicFlow,
+        animationsEnabled = animationsEnabled,
+    )
+    val colorScheme = remember(baseScheme, flowShift) { baseScheme.rotateHues(flowShift) }
+    val accents = remember(baseAccents, flowShift) { baseAccents.rotateHues(flowShift) }
 
     CompositionLocalProvider(
         LocalAnimationsEnabled provides animationsEnabled,

@@ -1,13 +1,11 @@
 package com.meteor.memory.feature.settings
 
 import android.os.Build
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -17,21 +15,29 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -49,6 +55,7 @@ fun AppearanceSettingsScreen(
     /** The palettes to offer, with the swatches to preview each one. */
     paletteOptions: List<PaletteOption> = emptyList(),
     onPaletteChanged: (String) -> Unit = {},
+    onDynamicFlowChanged: (Boolean) -> Unit = {},
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -64,17 +71,6 @@ fun AppearanceSettingsScreen(
                 .padding(bottom = 28.dp),
         ) {
             SettingsSection(title = stringResource(R.string.settings_section_appearance)) {
-                // The palette picker only means something while Material You is
-                // off: with dynamic colour on, the wallpaper drives every role.
-                if (paletteOptions.isNotEmpty()) {
-                    PalettePicker(
-                        options = paletteOptions,
-                        selectedId = settings.paletteId,
-                        enabled = !settings.dynamicColor,
-                        onSelect = onPaletteChanged,
-                    )
-                    Hairline()
-                }
                 // Dynamic colour is an Android 12+ capability; older releases
                 // fall back to the built-in palette, so the switch would lie.
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -86,6 +82,26 @@ fun AppearanceSettingsScreen(
                     )
                     Hairline()
                 }
+                // The palette stays selectable under dynamic colour: choosing one
+                // turns the wallpaper colours off, which is the only way back
+                // from a wallpaper the user dislikes. The previous "disabled
+                // while dynamic colour is on" behaviour left no way out.
+                if (paletteOptions.isNotEmpty()) {
+                    PaletteChoiceRow(
+                        options = paletteOptions,
+                        selectedId = settings.paletteId,
+                        dynamicColor = settings.dynamicColor,
+                        onSelect = onPaletteChanged,
+                    )
+                    Hairline()
+                }
+                ToggleRow(
+                    title = stringResource(R.string.settings_dynamic_flow),
+                    subtitle = stringResource(R.string.settings_dynamic_flow_desc),
+                    checked = settings.dynamicFlowEnabled,
+                    onCheckedChange = onDynamicFlowChanged,
+                )
+                Hairline()
                 ToggleRow(
                     title = stringResource(R.string.settings_animations),
                     subtitle = stringResource(R.string.settings_animations_desc),
@@ -243,143 +259,122 @@ data class PaletteOption(
 )
 
 /**
- * The palette picker: one card per palette, each showing its three scheme hues
- * plus the selection state.
+ * The palette row: a title, the current palette's name with its three swatches,
+ * and an anchored dropdown — the same interaction the theme and file-picker rows
+ * use, so the appearance page reads as one control family.
  *
  * A palette is a mood rather than a single colour, so the swatches are the
- * point: someone choosing between them is comparing combinations, and a row of
- * three dots answers that faster than a name would. The selected card is marked
- * by a ring **and** a filled check dot, so the state does not depend on hue.
+ * point: someone choosing between them is comparing combinations, and three
+ * dots answer that faster than a name would.
  */
 @Composable
-private fun PalettePicker(
+private fun PaletteChoiceRow(
     options: List<PaletteOption>,
     selectedId: String,
-    enabled: Boolean,
+    dynamicColor: Boolean,
     onSelect: (String) -> Unit,
 ) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val scheme = MaterialTheme.colorScheme
+    val selected = options.firstOrNull { it.id == selectedId } ?: options.firstOrNull()
+
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
-        Text(
-            text = stringResource(R.string.settings_palette),
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Text(
-            text = stringResource(R.string.settings_palette_desc),
-            modifier = Modifier.padding(top = 2.dp),
-            fontSize = 13.sp,
-            lineHeight = 18.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        if (!enabled) {
-            Text(
-                text = stringResource(R.string.settings_palette_disabled_by_dynamic),
-                modifier = Modifier.padding(top = 6.dp),
-                fontSize = 12.sp,
-                lineHeight = 17.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Column(
-            modifier = Modifier.padding(top = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            options.forEach { option ->
-                PaletteRow(
-                    option = option,
-                    selected = option.id == selectedId,
-                    enabled = enabled,
-                    onClick = { onSelect(option.id) },
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.settings_palette),
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = scheme.onSurface,
                 )
+                Text(
+                    text = stringResource(
+                        if (settings.dynamicColor) {
+                            R.string.settings_palette_desc_dynamic
+                        } else {
+                            R.string.settings_palette_desc
+                        },
+                    ),
+                    modifier = Modifier.padding(top = 2.dp),
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                    color = scheme.onSurfaceVariant,
+                )
+            }
+            Box {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { expanded = true }
+                        .padding(start = 8.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    selected?.let { PaletteSwatches(it, swatchSize = 18.dp) }
+                    Text(
+                        text = selected?.label.orEmpty(),
+                        modifier = Modifier.padding(start = 8.dp),
+                        fontSize = 14.sp,
+                        color = scheme.primary,
+                    )
+                    ChevronUpDownIcon(
+                        expanded = expanded,
+                        tint = scheme.primary,
+                        animationsEnabled = true,
+                    )
+                }
+                DropdownMenu(
+                    expanded = expanded,
+                    onDismissRequest = { expanded = false },
+                    offset = DpOffset(0.dp, 4.dp),
+                    modifier = Modifier.widthIn(min = 220.dp),
+                    shape = RoundedCornerShape(22.dp),
+                ) {
+                    options.forEach { option ->
+                        DropdownMenuItem(
+                            text = {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    PaletteSwatches(option, swatchSize = 20.dp)
+                                    Text(
+                                        text = option.label,
+                                        modifier = Modifier.padding(start = 12.dp),
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Medium,
+                                    )
+                                }
+                            },
+                            trailingIcon = if (option.id == selectedId) {
+                                {
+                                    Text(text = "✓", color = scheme.primary)
+                                }
+                            } else {
+                                null
+                            },
+                            onClick = {
+                                onSelect(option.id)
+                                expanded = false
+                            },
+                        )
+                    }
+                }
             }
         }
     }
 }
 
+/** Three overlapping dots: the lead hue on top, its two partners behind. */
 @Composable
-private fun PaletteRow(
-    option: PaletteOption,
-    selected: Boolean,
-    enabled: Boolean,
-    onClick: () -> Unit,
-) {
+private fun PaletteSwatches(option: PaletteOption, swatchSize: Dp) {
     val scheme = MaterialTheme.colorScheme
-    val borderColor by animateColorAsState(
-        targetValue = if (selected) scheme.primary else scheme.outlineVariant,
-        label = "palette-border",
-    )
-    val borderWidth by animateDpAsState(
-        targetValue = if (selected) 2.dp else 1.dp,
-        label = "palette-border-width",
-    )
-    val background by animateColorAsState(
-        targetValue = if (selected) scheme.primaryContainer.copy(alpha = 0.5f) else scheme.surface,
-        label = "palette-background",
-    )
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(background)
-            .border(borderWidth, borderColor, RoundedCornerShape(14.dp))
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        // Three overlapping dots: the lead hue on top, its two partners behind.
-        Box(Modifier.size(width = 62.dp, height = 28.dp)) {
-            listOf(option.tertiary, option.secondary, option.primary).forEachIndexed { index, color ->
-                Box(
-                    Modifier
-                        .padding(start = (index * 18).dp)
-                        .size(26.dp)
-                        .clip(CircleShape)
-                        .background(color)
-                        .border(2.dp, scheme.surface, CircleShape),
-                )
-            }
-        }
-        Text(
-            text = option.label,
-            modifier = Modifier.weight(1f).padding(start = 10.dp),
-            fontSize = 15.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (enabled) scheme.onSurface else scheme.onSurfaceVariant,
-        )
-        // A filled dot for the selected row: the ring alone would be invisible
-        // to anyone who cannot tell the accent from the hairline.
-        Box(
-            modifier = Modifier.size(20.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (selected) {
-                Canvas(Modifier.size(20.dp)) {
-                    drawCircle(color = scheme.primary)
-                    val unit = size.minDimension / 20f
-                    val tick = androidx.compose.ui.graphics.Path().apply {
-                        moveTo(5.6f * unit, 10.4f * unit)
-                        lineTo(8.8f * unit, 13.6f * unit)
-                        lineTo(14.6f * unit, 6.8f * unit)
-                    }
-                    drawPath(
-                        path = tick,
-                        color = scheme.onPrimary,
-                        style = androidx.compose.ui.graphics.drawscope.Stroke(
-                            width = 2f * unit,
-                            cap = androidx.compose.ui.graphics.StrokeCap.Round,
-                            join = androidx.compose.ui.graphics.StrokeJoin.Round,
-                        ),
-                    )
-                }
-            } else {
-                Box(
-                    Modifier
-                        .size(18.dp)
-                        .clip(CircleShape)
-                        .border(1.5.dp, scheme.outline, CircleShape),
-                )
-            }
+    Box(Modifier.size(width = swatchSize * 2 + 4.dp, height = swatchSize)) {
+        listOf(option.tertiary, option.secondary, option.primary).forEachIndexed { index, color ->
+            Box(
+                Modifier
+                    .padding(start = (index * (swatchSize * 0.68f)).coerceAtMost(swatchSize))
+                    .size(swatchSize)
+                    .clip(CircleShape)
+                    .background(color)
+                    .border(1.5.dp, scheme.surface, CircleShape),
+            )
         }
     }
 }

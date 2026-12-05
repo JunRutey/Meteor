@@ -1157,7 +1157,8 @@ fun MeteorNavHost(
                 onAnimationsChanged = viewModel::setAnimationsEnabled,
                 onHideStatusBarChanged = viewModel::setHideStatusBar,
                 paletteOptions = rememberPaletteOptions(),
-                onPaletteChanged = viewModel::setPaletteId,
+                onPaletteChanged = viewModel::setPaletteIdAndDisableDynamicColor,
+                onDynamicFlowChanged = viewModel::setDynamicFlowEnabled,
                 onBack = { navController.popBackStack() },
             )
         }

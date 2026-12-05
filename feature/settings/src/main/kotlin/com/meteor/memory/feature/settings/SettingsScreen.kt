@@ -794,7 +794,7 @@ private fun <T> SettingsChoiceRow(
 }
 
 @Composable
-private fun ChevronUpDownIcon(
+internal fun ChevronUpDownIcon(
     expanded: Boolean,
     tint: Color,
     animationsEnabled: Boolean,

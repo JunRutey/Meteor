@@ -20,6 +20,15 @@ data class AppSettings(
      * newer build still restores.
      */
     val paletteId: String = DEFAULT_PALETTE_ID,
+    /**
+     * Dynamic flow (动态流光).
+     *
+     * When on, the palette's hues keep cycling instead of sitting still: the
+     * theme drifts slowly through the accent roles, in both light and dark
+     * mode. It is independent of [dynamicColor] and of [paletteId] — it changes
+     * how the chosen palette *moves*, not which palette it is.
+     */
+    val dynamicFlowEnabled: Boolean = false,
     val animationsEnabled: Boolean = true,
     val fontScale: FontScale = FontScale.SYSTEM,
     /**
