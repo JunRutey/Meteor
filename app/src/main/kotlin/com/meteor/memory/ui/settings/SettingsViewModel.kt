@@ -262,8 +262,16 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             val channel = runCatching { repository.settings.first().updateChannel }
                 .getOrDefault(UpdateChannel.STABLE)
-            appLog.info(TAG, "manual update check, channel=$channel")
-            updateService.checkForUpdate(manual = true, channel = channel)
+            // The skipped version only steers how the prerelease channel ranks a
+            // graduation (ADR-082), so it has to travel with the check rather
+            // than stay a launch-time concern.
+            val skipped = runCatching { repository.skippedUpdateVersion() }.getOrNull()
+            appLog.info(TAG, "manual update check, channel=$channel skipped=$skipped")
+            updateService.checkForUpdate(
+                manual = true,
+                channel = channel,
+                skipVersion = skipped,
+            )
         }
     }
 

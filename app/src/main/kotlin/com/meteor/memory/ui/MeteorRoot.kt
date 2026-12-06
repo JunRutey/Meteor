@@ -201,6 +201,7 @@ fun MeteorRoot(versionName: String, onContentReady: () -> Unit = {}) {
                                     notes = prompt.notes,
                                     isPrerelease = prompt.channel == UpdateChannel.PRERELEASE,
                                     isRollback = prompt.isRollback,
+                                    isGraduation = prompt.isGraduation,
                                     onDownload = viewModel::acceptUpdatePrompt,
                                     onLater = viewModel::dismissUpdatePrompt,
                                     onSkip = viewModel::skipUpdatePrompt,

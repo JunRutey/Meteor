@@ -82,6 +82,15 @@ internal sealed interface UpdateState {
          * still a plain overwrite because every build shares one `versionCode`.
          */
         val isRollback: Boolean = false,
+        /**
+         * True when this release is the **stable shipment of the batch the
+         * installed prerelease was testing** (ADR-082). Not a rollback — the
+         * version really is newer — but not an ordinary upgrade either: the
+         * person is holding a candidate build of this very version, and the
+         * dialog should say so instead of announcing a version they already
+         * have in spirit.
+         */
+        val isGraduation: Boolean = false,
     ) : UpdateState
 
     /**
@@ -214,11 +223,30 @@ internal fun offers(candidate: ReleaseMetadata, current: ReleaseVersion, channel
  * has the stable build of the same base version, and rolling back to stable is
  * always one channel switch away.
  *
+ * **The one exception is a graduation** (ADR-082). When the installed build is
+ * a prerelease and a stable release now outranks it, that stable is the
+ * *shipment* of the batch [current] was testing: the person is holding a dead
+ * candidate and should be moved onto the released line, even though some other
+ * pull request has published a newer prerelease in the meantime. Ranking alone
+ * would never surface it — a newer `1.8.3-rc.x` always outranks `1.8.2` — so the
+ * graduation candidate wins over the highest-ranked release here rather than in
+ * the caller.
+ *
+ * [skipVersion] is the version the person pressed 「忽略此版本」 on. It only
+ * suppresses the *graduation* preference: falling back to the newest release
+ * keeps a skipped stable from silencing the whole prerelease channel forever,
+ * while leaving the ordinary ranking (and the settings row) untouched.
+ *
  * A draft is skipped. A malformed entry is skipped rather than failing the whole
  * check: the list routinely contains releases for builds this version of the app
  * does not understand, and one bad entry must not hide a good one.
  */
-internal fun selectBestRelease(json: String, channel: UpdateChannel): ReleaseMetadata? {
+internal fun selectBestRelease(
+    json: String,
+    channel: UpdateChannel,
+    current: ReleaseVersion,
+    skipVersion: String? = null,
+): ReleaseMetadata? {
     val releases = try {
         JSONArray(json)
     } catch (failure: JSONException) {
@@ -226,16 +254,40 @@ internal fun selectBestRelease(json: String, channel: UpdateChannel): ReleaseMet
     }
 
     var best: ReleaseMetadata? = null
+    var graduation: ReleaseMetadata? = null
     for (index in 0 until releases.length()) {
         val entry = releases.optJSONObject(index) ?: continue
         if (entry.optBoolean("draft")) continue
         val candidate = runCatching { parseReleaseMetadata(entry.toString(), channel) }
             .getOrNull() ?: continue
-        val current = best
-        if (current == null || candidate.version > current.version) best = candidate
+        val ranked = best
+        if (ranked == null || candidate.version > ranked.version) best = candidate
+        if (isStableGraduation(candidate, current)) {
+            val alreadyFound = graduation
+            if (alreadyFound == null || candidate.version > alreadyFound.version) {
+                graduation = candidate
+            }
+        }
     }
-    return best
+    val graduating = graduation?.takeIf { it.version.toString() != skipVersion }
+    return graduating ?: best
 }
+
+/**
+ * True when [candidate] is the stable release that supersedes the installed
+ * prerelease [current] (ADR-082).
+ *
+ * A prerelease is named after the version it will land in, so its base version
+ * shipping as a stable is the moment the build stops being a candidate and
+ * becomes something to move off. Both checks matter: the candidate has to be
+ * *stable* (another rc is not a shipment) and it has to outrank the install
+ * (a stable below it means the base has not shipped yet, which is the rollback
+ * case ADR-081 covers, not this one).
+ */
+internal fun isStableGraduation(candidate: ReleaseMetadata, current: ReleaseVersion): Boolean =
+    current.isPrerelease &&
+        candidate.channel == UpdateChannel.STABLE &&
+        candidate.version > current
 
 /**
  * Normalises the GitHub release body for the update dialog.
