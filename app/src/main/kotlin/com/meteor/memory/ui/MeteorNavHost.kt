@@ -253,7 +253,9 @@ private fun updateStatusText(state: UpdateState): String = when (state) {
     UpdateState.Checking -> stringResource(SettingsR.string.settings_update_checking)
     UpdateState.UpToDate -> stringResource(SettingsR.string.settings_update_current)
     is UpdateState.Available ->
-        if (state.isRollback) {
+        if (state.isGraduation) {
+            stringResource(SettingsR.string.settings_update_graduation_body, state.versionName)
+        } else if (state.isRollback) {
             stringResource(SettingsR.string.settings_update_rollback_body, state.versionName)
         } else {
             stringResource(

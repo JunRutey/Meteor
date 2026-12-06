@@ -36,6 +36,7 @@ internal fun UpdatePromptDialog(
     notes: String,
     isPrerelease: Boolean,
     isRollback: Boolean,
+    isGraduation: Boolean = false,
     onDownload: () -> Unit,
     onLater: () -> Unit,
     onSkip: () -> Unit,
@@ -44,20 +45,24 @@ internal fun UpdatePromptDialog(
         onDismissRequest = onLater,
         title = {
             Text(
-                text = if (isRollback) {
-                    stringResource(R.string.update_prompt_rollback_title, versionName)
-                } else {
-                    stringResource(R.string.update_prompt_title, versionName)
+                text = when {
+                    isGraduation ->
+                        stringResource(R.string.update_prompt_graduation_title, versionName)
+                    isRollback ->
+                        stringResource(R.string.update_prompt_rollback_title, versionName)
+                    else -> stringResource(R.string.update_prompt_title, versionName)
                 },
             )
         },
         text = {
             Column {
                 Text(
-                    text = if (isRollback) {
-                        stringResource(R.string.update_prompt_rollback_body, versionName)
-                    } else {
-                        stringResource(R.string.update_prompt_body, versionName)
+                    text = when {
+                        isGraduation ->
+                            stringResource(R.string.update_prompt_graduation_body, versionName)
+                        isRollback ->
+                            stringResource(R.string.update_prompt_rollback_body, versionName)
+                        else -> stringResource(R.string.update_prompt_body, versionName)
                     },
                 )
                 // A prerelease build replaces the installed stable app under the

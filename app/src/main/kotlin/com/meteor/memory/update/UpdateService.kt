@@ -81,9 +81,12 @@ class UpdateService(
     @Volatile
     private var downloadedUpdate: Pair<String, File>? = null
 
-    fun checkOnLaunch(channel: UpdateChannel = UpdateChannel.STABLE) {
+    fun checkOnLaunch(
+        channel: UpdateChannel = UpdateChannel.STABLE,
+        skipVersion: String? = null,
+    ) {
         if (launchCheckStarted.compareAndSet(false, true)) {
-            checkForUpdate(manual = false, channel = channel)
+            checkForUpdate(manual = false, channel = channel, skipVersion = skipVersion)
         }
     }
 
@@ -99,8 +102,17 @@ class UpdateService(
      * again about a version it already prompted for in this process, so a
      * person who dismissed the launch dialog can still reach the update by
      * pressing the button instead of finding a permanently parked row.
+     *
+     * [skipVersion] is the version the person pressed 「忽略此版本」 on. It is
+     * read by the caller (the service deliberately has no storage dependency)
+     * and only affects how the *prerelease* channel ranks a graduation — see
+     * [selectBestRelease].
      */
-    fun checkForUpdate(manual: Boolean = false, channel: UpdateChannel = UpdateChannel.STABLE) {
+    fun checkForUpdate(
+        manual: Boolean = false,
+        channel: UpdateChannel = UpdateChannel.STABLE,
+        skipVersion: String? = null,
+    ) {
         scope.launch {
             if (!checkMutex.tryLock()) {
                 appLog.debug(TAG, "update check already running")
@@ -111,7 +123,9 @@ class UpdateService(
                 _state.value = UpdateState.Checking
                 pendingRelease = null
                 appLog.info(TAG, "update check started, current=$currentVersion channel=$channel")
-                val release = withContext(Dispatchers.IO) { fetchLatestRelease(channel) }
+                val release = withContext(Dispatchers.IO) {
+                    fetchLatestRelease(channel, skipVersion)
+                }
                 if (release == null) {
                     appLog.info(TAG, "up to date, channel $channel offers nothing")
                     _state.value = UpdateState.UpToDate
@@ -126,20 +140,32 @@ class UpdateService(
                 // prerelease and has switched back to the stable series. That is
                 // a deliberate rollback, not a downgrade they stumbled into.
                 val isRollback = release.version < currentVersion
+                // A graduation is the opposite direction: the prerelease the
+                // person is running was a candidate for a version that has now
+                // shipped (ADR-082). The stable channel never produces it — it
+                // is the prerelease channel preferring a shipment over a newer
+                // candidate from someone else's pull request.
+                val isGraduation = isStableGraduation(release, currentVersion)
                 appLog.info(
                     TAG,
-                    "offering ${release.version} (rollback=$isRollback channel=$channel)",
+                    "offering ${release.version} " +
+                        "(rollback=$isRollback graduation=$isGraduation channel=$channel)",
                 )
                 pendingRelease = release
 
                 val versionName = release.version.toString()
-                appLog.info(TAG, "update available: $versionName (manual=$manual channel=$channel)")
+                appLog.info(
+                    TAG,
+                    "update available: $versionName " +
+                        "(manual=$manual channel=$channel graduation=$isGraduation)",
+                )
                 _state.value = UpdateState.Available(
                     versionName = versionName,
                     manual = manual,
                     notes = release.notes,
                     channel = release.channel,
                     isRollback = isRollback,
+                    isGraduation = isGraduation,
                 )
             } catch (failure: UpdateException) {
                 appLog.warn(TAG, "update check failed: ${failure.reason}", failure.cause ?: failure)
@@ -281,7 +307,10 @@ class UpdateService(
      * body is identical JSON, so parsing and its URL pinning are shared for both
      * paths.
      */
-    private fun fetchLatestRelease(channel: UpdateChannel): ReleaseMetadata? = when (channel) {
+    private fun fetchLatestRelease(
+        channel: UpdateChannel,
+        skipVersion: String?,
+    ): ReleaseMetadata? = when (channel) {
         // `/releases/latest` is already "the newest non-draft, non-prerelease
         // release", which is exactly the stable channel. One request.
         UpdateChannel.STABLE -> try {
@@ -300,13 +329,14 @@ class UpdateService(
         // releases, far more than the handful of open pull requests plus the
         // stable tags that could still be the newest by version.
         UpdateChannel.PRERELEASE -> try {
-            fetchBestReleaseFromList(RELEASES_LIST_URL, channel)
+            fetchBestReleaseFromList(RELEASES_LIST_URL, channel, skipVersion)
         } catch (failure: UpdateException) {
             if (failure.reason != UpdateError.NETWORK) throw failure
             appLog.warn(TAG, "release list direct fetch failed, retrying via mirror")
             fetchBestReleaseFromList(
                 UpdateSources.mirrorUrl(UpdateSources.METADATA_MIRROR_PREFIX, RELEASES_LIST_URL),
                 channel,
+                skipVersion,
             )
         }
     }
@@ -316,8 +346,12 @@ class UpdateService(
      * ordinary state, not a failure: it is what a repository with no releases
      * looks like, and it must read as 「已是最新版本」 rather than as an error.
      */
-    private fun fetchBestReleaseFromList(listUrl: String, channel: UpdateChannel): ReleaseMetadata? {
-        val best = selectBestRelease(fetchBody(listUrl), channel)
+    private fun fetchBestReleaseFromList(
+        listUrl: String,
+        channel: UpdateChannel,
+        skipVersion: String?,
+    ): ReleaseMetadata? {
+        val best = selectBestRelease(fetchBody(listUrl), channel, currentVersion, skipVersion)
         if (best == null) {
             appLog.info(TAG, "release list is empty for channel $channel")
         } else {

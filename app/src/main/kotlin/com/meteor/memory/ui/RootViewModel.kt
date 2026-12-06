@@ -192,17 +192,21 @@ class RootViewModel @Inject constructor(
             // DataStore round trips before the disk is warm.
             val preference = try {
                 val current = settingsRepository.settings.first()
-                current.autoCheckForUpdates to current.updateChannel
+                Triple(
+                    current.autoCheckForUpdates,
+                    current.updateChannel,
+                    settingsRepository.skippedUpdateVersion(),
+                )
             } catch (failure: IOException) {
                 appLog.warn(UPDATE_TAG, "could not read update preference", failure)
-                false to UpdateChannel.STABLE
+                Triple(false, UpdateChannel.STABLE, null)
             }
-            val (autoCheckEnabled, channel) = preference
+            val (autoCheckEnabled, channel, skippedVersion) = preference
             if (autoCheckEnabled) {
                 try {
                     settingsRepository.settings.first { it.onboardingCompleted }
                     if (settingsRepository.settings.first().autoCheckForUpdates) {
-                        updateService.checkOnLaunch(channel)
+                        updateService.checkOnLaunch(channel, skippedVersion)
                     }
                 } catch (failure: IOException) {
                     appLog.warn(UPDATE_TAG, "could not wait for onboarding before update check", failure)
@@ -223,6 +227,7 @@ class RootViewModel @Inject constructor(
                             notes = state.notes,
                             channel = state.channel,
                             isRollback = state.isRollback,
+                            isGraduation = state.isGraduation,
                         )
                     is UpdateState.Downloading -> updateDownloadProgress(state)
                     is UpdateState.ReadyToInstall -> finishForegroundDownload(state.versionName)
@@ -527,6 +532,7 @@ class RootViewModel @Inject constructor(
         notes: String,
         channel: UpdateChannel,
         isRollback: Boolean,
+        isGraduation: Boolean,
     ) {
         // The automatic launch check asks once per process; a manual 「检查更新」
         // must be able to bring the dialog back after 「稍后再说」, otherwise the
@@ -540,9 +546,10 @@ class RootViewModel @Inject constructor(
         }
         appLog.info(
             UPDATE_TAG,
-            "asking about update $versionName (manual=$manual channel=$channel rollback=$isRollback)",
+            "asking about update $versionName " +
+                "(manual=$manual channel=$channel rollback=$isRollback graduation=$isGraduation)",
         )
-        _updatePrompt.value = UpdatePrompt(versionName, notes, channel, isRollback)
+        _updatePrompt.value = UpdatePrompt(versionName, notes, channel, isRollback, isGraduation)
     }
 
     /** 「立即更新」: keeps the dialog open as a foreground progress bar. */
@@ -712,6 +719,12 @@ data class UpdatePrompt(
      * an upgrade that is really a downgrade.
      */
     val isRollback: Boolean = false,
+    /**
+     * True when this is the stable shipment of the batch the installed
+     * prerelease was testing (ADR-082). The dialog says 「正式版已发布」 and
+     * points out that the running build was a candidate for it.
+     */
+    val isGraduation: Boolean = false,
 )
 
 /**
