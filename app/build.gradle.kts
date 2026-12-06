@@ -9,7 +9,7 @@ plugins {
  * The build's version name, optionally overridden by `-Pmeteor.versionName`.
  *
  * CI is the only caller (ADR-079): a pull request builds
- * `1.8.1-rc.82.ec8c49e`, a stable tag builds `1.8.2`, and both keep the
+ * `1.8.3-rc.90.xxxxxxxx`, a stable tag builds `1.8.2`, and both keep the
  * committed [versionCode] so a prerelease stays installable-over and upgradable
  * to the stable build it derives from. A local build passes nothing and gets
  * the committed value, which is also what the `docs/releases` flow keeps
@@ -30,7 +30,7 @@ val presetVersionName = providers.gradleProperty("meteor.versionName").orNull
  * Kotlin, and a silently empty read there would tag a prerelease with a stable
  * version number. Renaming this val means updating `.github/workflows/ci.yml`.
  */
-val COMMITTED_VERSION_NAME = "1.8.1"
+val COMMITTED_VERSION_NAME = "1.8.2"
 
 /**
  * Shapes a version name may take (ADR-079): a plain semantic version, optionally
@@ -61,7 +61,7 @@ android {
         applicationId = "com.meteor.memory"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 47
+        versionCode = 48
         versionName = presetVersionName ?: COMMITTED_VERSION_NAME
     }
 
