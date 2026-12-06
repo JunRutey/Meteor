@@ -1,5 +1,12 @@
 package com.meteor.memory.feature.editor
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.SpringSpec
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -16,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,11 +43,56 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.meteor.memory.core.storage.MediaKind
+
+/*
+ * Motion values duplicated rather than imported: `MotionTokens` lives in `:app`
+ * and a feature module must not depend on it (docs/DEVELOPMENT.md §15.2). The
+ * values match the app-wide scale, so the toolbar moves on the same rhythm as
+ * every other control.
+ */
+private const val STATE_MS = 200
+
+/**
+ * Critically damped spring, matching `MotionTokens.glide()`.
+ *
+ * Used for the values that travel or resize — the selected pill growing in, an
+ * icon settling after a tap. Colours stay on a tween: a colour that overshoots
+ * reads as a rendering bug (§15.2).
+ */
+private fun <T> glide(): SpringSpec<T> =
+    spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
+
+/**
+ * The hue a toolbar control is drawn in.
+ *
+ * The three roles carry three different hues, so a group is recognisable by
+ * colour alone — the same rule the rest of the app follows (§15.1). Only roles
+ * from `MaterialTheme.colorScheme` are used: `:feature-editor` cannot depend on
+ * `:app` (R1), so there is no palette or accent object to read here.
+ */
+private enum class ToolbarRole { FORMAT, INSERT, ATTACH, VIEW }
+
+/** The `base` colour of a role: icons and text. */
+private fun ToolbarRole.tint(scheme: ColorScheme): Color = when (this) {
+    ToolbarRole.FORMAT -> scheme.primary
+    ToolbarRole.INSERT -> scheme.secondary
+    ToolbarRole.ATTACH -> scheme.tertiary
+    ToolbarRole.VIEW -> scheme.onSurfaceVariant
+}
+
+/** The soft `container` fill of a role: backgrounds behind an active control. */
+private fun ToolbarRole.container(scheme: ColorScheme): Color = when (this) {
+    ToolbarRole.FORMAT -> scheme.primaryContainer
+    ToolbarRole.INSERT -> scheme.secondaryContainer
+    ToolbarRole.ATTACH -> scheme.tertiaryContainer
+    ToolbarRole.VIEW -> scheme.surfaceVariant
+}
 
 /**
  * Formatting bar: what the editor can insert (links, media, bold, colour) plus an
@@ -120,7 +173,8 @@ fun EditorToolbar(
                 label = linkLabel,
                 enabled = !isPreviewing,
                 onClick = onLink,
-            ) { LinkIcon() }
+                role = ToolbarRole.INSERT,
+            ) { LinkIcon(tint = ToolbarRole.INSERT.tint(MaterialTheme.colorScheme)) }
 
             if (showImageAction) {
                 if (onPickMedia == null) {
@@ -129,7 +183,8 @@ fun EditorToolbar(
                         label = imageLabel,
                         enabled = !isPreviewing,
                         onClick = onImage,
-                    ) { ImageIcon() }
+                        role = ToolbarRole.ATTACH,
+                    ) { ImageIcon(tint = ToolbarRole.ATTACH.tint(MaterialTheme.colorScheme)) }
                 } else {
                     // Three insert actions do not fit beside link/bold/colour/preview
                     // on a 360dp screen, so they live in a second row of the same
@@ -139,11 +194,15 @@ fun EditorToolbar(
                     ToolbarAction(
                         label = insertLabel,
                         enabled = !isPreviewing && !mediaInserting,
+                        role = ToolbarRole.ATTACH,
+                        // The row is open: the control that owns it stays lit, so
+                        // the second row reads as belonging to this button.
+                        selected = mediaOpen,
                         onClick = {
                             paletteOpen = false
                             mediaOpen = !mediaOpen
                         },
-                    ) { InsertMediaIcon() }
+                    ) { InsertMediaIcon(tint = ToolbarRole.ATTACH.tint(MaterialTheme.colorScheme)) }
                 }
             }
 
@@ -153,7 +212,8 @@ fun EditorToolbar(
                 enabled = !isPreviewing,
                 onClick = onBold,
                 selected = bold != null,
-            ) { BoldIcon(selected = bold != null) }
+                role = ToolbarRole.FORMAT,
+            ) { BoldIcon(tint = ToolbarRole.FORMAT.tint(MaterialTheme.colorScheme)) }
 
             val colorLabel = stringResource(R.string.editor_fmt_color)
             ToolbarAction(
@@ -164,7 +224,14 @@ fun EditorToolbar(
                     paletteOpen = !paletteOpen
                 },
                 selected = activeColor != null,
-            ) { ColorIcon(paletteOpen = paletteOpen, activeColor = activeColor) }
+                role = ToolbarRole.FORMAT,
+            ) {
+                ColorIcon(
+                    paletteOpen = paletteOpen,
+                    activeColor = activeColor,
+                    tint = ToolbarRole.FORMAT.tint(MaterialTheme.colorScheme),
+                )
+            }
 
             if (showPreviewAction) {
                 val previewLabel = stringResource(
@@ -174,7 +241,13 @@ fun EditorToolbar(
                     label = previewLabel,
                     enabled = true,
                     onClick = onTogglePreview,
-                ) { PreviewIcon(isPreviewing = isPreviewing) }
+                    role = ToolbarRole.VIEW,
+                ) {
+                    PreviewIcon(
+                        isPreviewing = isPreviewing,
+                        tint = ToolbarRole.VIEW.tint(MaterialTheme.colorScheme),
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.weight(1f))
@@ -221,7 +294,9 @@ private fun ColorPalette(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         colors.forEach { hex ->
-            val swatch = swatchColor(hex) ?: MaterialTheme.colorScheme.secondary
+            // A bad hex falls back to the format group's hue rather than a
+            // neutral grey: the palette belongs to the colour button.
+            val swatch = swatchColor(hex) ?: ToolbarRole.FORMAT.tint(MaterialTheme.colorScheme)
             val label = swatchLabel(hex)
             val active = activeColor != null && activeColor.equals(hex, ignoreCase = true)
             Box(
@@ -299,21 +374,37 @@ private fun ToolbarAction(
     enabled: Boolean,
     onClick: () -> Unit,
     selected: Boolean = false,
+    role: ToolbarRole = ToolbarRole.FORMAT,
     content: @Composable () -> Unit,
 ) {
+    val scheme = MaterialTheme.colorScheme
+    // Active state reads through both channels at once: the container fills
+    // behind the pill and the glyph goes to the role's base colour, so "on" is
+    // never a faint tint of the same hue. Colour stays on a tween; the pill's
+    // scale is a spring, because that is the value that travels (§15.2).
+    val fill by animateColorAsState(
+        targetValue = if (selected) role.container(scheme) else Color.Transparent,
+        animationSpec = tween(durationMillis = STATE_MS, easing = FastOutSlowInEasing),
+        label = "toolbarActionFill",
+    )
+    val press by animateFloatAsState(
+        targetValue = if (selected) 1f else 0f,
+        animationSpec = glide(),
+        label = "toolbarActionLift",
+    )
     Box(
         modifier = Modifier
             .size(44.dp)
-            // A selected action gets a tinted pill: the toggle has to be visible
-            // at a glance, since it changes what typing does (ADR-051).
+            // Scale sits outside the clip so the whole pill — corners included —
+            // grows together instead of the fill being cut at the unscaled edge.
+            .graphicsLayer {
+                // A selected action swells by 4%: the toggle has to be visible at
+                // a glance, since it changes what typing does (ADR-051).
+                scaleX = 1f + 0.04f * press
+                scaleY = 1f + 0.04f * press
+            }
             .clip(RoundedCornerShape(12.dp))
-            .background(
-                if (selected) {
-                    MaterialTheme.colorScheme.secondaryContainer
-                } else {
-                    Color.Transparent
-                },
-            )
+            .background(fill)
             .clickable(enabled = enabled, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
@@ -324,12 +415,7 @@ private fun ToolbarAction(
 
 /** A bold "B", drawn as two stacked bowls so no font is required. */
 @Composable
-private fun BoldIcon(selected: Boolean) {
-    val tint = if (selected) {
-        MaterialTheme.colorScheme.onSecondaryContainer
-    } else {
-        MaterialTheme.colorScheme.secondary
-    }
+private fun BoldIcon(tint: Color) {
     Canvas(Modifier.size(22.dp)) {
         val stroke = 2.2.dp.toPx()
         val unit = size.width / 24f
@@ -377,13 +463,8 @@ private fun BoldIcon(selected: Boolean) {
  * colour**, so the active format is readable at a glance (ADR-051).
  */
 @Composable
-private fun ColorIcon(paletteOpen: Boolean, activeColor: String?) {
+private fun ColorIcon(paletteOpen: Boolean, activeColor: String?, tint: Color) {
     val selected = activeColor != null
-    val tint = if (selected) {
-        MaterialTheme.colorScheme.onSecondaryContainer
-    } else {
-        MaterialTheme.colorScheme.secondary
-    }
     val markColor = activeColor?.let(::swatchColor) ?: tint
 
     Canvas(Modifier.size(22.dp)) {
@@ -423,8 +504,7 @@ private fun ColorIcon(paletteOpen: Boolean, activeColor: String?) {
 }
 
 @Composable
-private fun LinkIcon() {
-    val tint = MaterialTheme.colorScheme.secondary
+private fun LinkIcon(tint: Color) {
     Canvas(Modifier.size(22.dp)) {
         val stroke = 1.8.dp.toPx()
         val unit = size.width / 24f
@@ -475,8 +555,7 @@ private fun LinkIcon() {
 }
 
 @Composable
-private fun ImageIcon() {
-    val tint = MaterialTheme.colorScheme.secondary
+private fun ImageIcon(tint: Color) {
     Canvas(Modifier.size(22.dp)) {
         val stroke = 1.8.dp.toPx()
         val unit = size.width / 24f
@@ -509,8 +588,7 @@ private fun ImageIcon() {
 }
 
 @Composable
-private fun PreviewIcon(isPreviewing: Boolean) {
-    val tint = MaterialTheme.colorScheme.secondary
+private fun PreviewIcon(isPreviewing: Boolean, tint: Color) {
     Canvas(Modifier.size(22.dp)) {
         val stroke = 1.8.dp.toPx()
         val unit = size.width / 24f
@@ -591,49 +669,58 @@ private fun MediaInsertRow(
             label = stringResource(R.string.editor_insert_image),
             enabled = enabled,
             onClick = { onPick(setOf(MediaKind.IMAGE)) },
-        ) { ImageIcon() }
+        ) { tint -> ImageIcon(tint = tint) }
 
         MediaInsertAction(
             label = stringResource(R.string.editor_insert_video),
             enabled = enabled,
             onClick = { onPick(setOf(MediaKind.VIDEO)) },
-        ) { VideoIcon() }
+        ) { tint -> VideoIcon(tint = tint) }
 
         MediaInsertAction(
             label = stringResource(R.string.editor_insert_audio),
             enabled = enabled,
             onClick = { onPick(setOf(MediaKind.AUDIO)) },
-        ) { AudioIcon() }
+        ) { tint -> AudioIcon(tint = tint) }
 
         Spacer(modifier = Modifier.weight(1f))
     }
 }
 
-/** A labelled insert chip: same 44dp target, but with the word next to the glyph. */
+/**
+ * A labelled insert chip: same 44dp target, but with the word next to the glyph.
+ *
+ * The chip hands its resolved tint to the glyph, so a disabled chip greys out
+ * icon and word together instead of pairing a coloured icon with a grey label.
+ */
 @Composable
 private fun MediaInsertAction(
     label: String,
     enabled: Boolean,
     onClick: () -> Unit,
-    content: @Composable () -> Unit,
+    content: @Composable (Color) -> Unit,
 ) {
+    val scheme = MaterialTheme.colorScheme
+    // Attachment group: tertiary base for the label, tertiary container for the
+    // chip's fill — the same hue the toolbar's insert entry uses, so the row
+    // reads as belonging to it.
     val tint = if (enabled) {
-        MaterialTheme.colorScheme.secondary
+        ToolbarRole.ATTACH.tint(scheme)
     } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
+        scheme.onSurfaceVariant
     }
     Row(
         modifier = Modifier
             .height(36.dp)
             .clip(RoundedCornerShape(10.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .background(ToolbarRole.ATTACH.container(scheme))
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 10.dp)
             .semantics { contentDescription = label },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        content()
+        content(tint)
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,
@@ -649,8 +736,7 @@ private fun MediaInsertAction(
  * its own glyphs), so this is drawn like every other toolbar icon.
  */
 @Composable
-private fun InsertMediaIcon() {
-    val tint = MaterialTheme.colorScheme.secondary
+private fun InsertMediaIcon(tint: Color) {
     Canvas(Modifier.size(22.dp)) {
         val stroke = 1.8.dp.toPx()
         val unit = size.width / 24f
@@ -677,8 +763,7 @@ private fun InsertMediaIcon() {
 
 /** A rounded rectangle with a play triangle: "video". */
 @Composable
-private fun VideoIcon() {
-    val tint = MaterialTheme.colorScheme.secondary
+private fun VideoIcon(tint: Color) {
     Canvas(Modifier.size(20.dp)) {
         val stroke = 1.6.dp.toPx()
         val unit = size.width / 24f
@@ -701,8 +786,7 @@ private fun VideoIcon() {
 
 /** Two stacked note bars with a dot: "audio". */
 @Composable
-private fun AudioIcon() {
-    val tint = MaterialTheme.colorScheme.secondary
+private fun AudioIcon(tint: Color) {
     Canvas(Modifier.size(20.dp)) {
         val stroke = 1.6.dp.toPx()
         val unit = size.width / 24f

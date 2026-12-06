@@ -27,6 +27,9 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
             darkMode = prefs[KEY_DARK_MODE]?.let { runCatching { DarkMode.valueOf(it) }.getOrNull() }
                 ?: DarkMode.FOLLOW_SYSTEM,
             dynamicColor = prefs[KEY_DYNAMIC_COLOR] ?: false,
+            paletteId = prefs[KEY_PALETTE_ID]?.takeIf { it.isNotBlank() }
+                ?: AppSettings.DEFAULT_PALETTE_ID,
+            dynamicFlowEnabled = prefs[KEY_DYNAMIC_FLOW] ?: false,
             animationsEnabled = prefs[KEY_ANIMATIONS] ?: true,
             fontScale = prefs[KEY_FONT_SCALE]?.let { runCatching { FontScale.valueOf(it) }.getOrNull() }
                 ?: FontScale.SYSTEM,
@@ -95,6 +98,11 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
     suspend fun setDarkMode(mode: DarkMode) = store.edit { it[KEY_DARK_MODE] = mode.name }
 
     suspend fun setDynamicColor(enabled: Boolean) = store.edit { it[KEY_DYNAMIC_COLOR] = enabled }
+
+    /** Persists the palette choice; the id is validated by `:app`, not here. */
+    suspend fun setPaletteId(id: String) = store.edit { it[KEY_PALETTE_ID] = id }
+
+    suspend fun setDynamicFlowEnabled(enabled: Boolean) = store.edit { it[KEY_DYNAMIC_FLOW] = enabled }
 
     suspend fun setAnimationsEnabled(enabled: Boolean) = store.edit { it[KEY_ANIMATIONS] = enabled }
 
@@ -324,6 +332,8 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
     suspend fun applyBackupSnapshot(snapshot: AppSettings) = store.edit { prefs ->
         prefs[KEY_DARK_MODE] = snapshot.darkMode.name
         prefs[KEY_DYNAMIC_COLOR] = snapshot.dynamicColor
+        prefs[KEY_PALETTE_ID] = snapshot.paletteId
+        prefs[KEY_DYNAMIC_FLOW] = snapshot.dynamicFlowEnabled
         prefs[KEY_ANIMATIONS] = snapshot.animationsEnabled
         prefs[KEY_FONT_SCALE] = snapshot.fontScale.name
         prefs[KEY_HIDE_STATUS_BAR] = snapshot.hideStatusBar
@@ -365,6 +375,8 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
     private companion object {
         val KEY_DARK_MODE = stringPreferencesKey("dark_mode")
         val KEY_DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
+        val KEY_PALETTE_ID = stringPreferencesKey("palette_id")
+        val KEY_DYNAMIC_FLOW = booleanPreferencesKey("dynamic_flow_enabled")
         val KEY_ANIMATIONS = booleanPreferencesKey("animations_enabled")
         val KEY_FONT_SCALE = stringPreferencesKey("font_scale")
         val KEY_HIDE_STATUS_BAR = booleanPreferencesKey("hide_status_bar")

@@ -10,6 +10,25 @@ data class AppSettings(
     val darkMode: DarkMode = DarkMode.FOLLOW_SYSTEM,
     /** Material You wallpaper colours. Only takes effect on Android 12+. */
     val dynamicColor: Boolean = false,
+    /**
+     * Which shipped colour palette to use when [dynamicColor] is off.
+     *
+     * Stored as an opaque id rather than an enum: the palettes live in `:app`
+     * (they need `ColorScheme`), and a feature module must not depend on the
+     * app (R1). `:app` maps this id onto `MeteorPaletteId` and falls back to
+     * [DEFAULT_PALETTE_ID] for a name it does not know, so a backup written by a
+     * newer build still restores.
+     */
+    val paletteId: String = DEFAULT_PALETTE_ID,
+    /**
+     * Dynamic flow (动态流光).
+     *
+     * When on, the palette's hues keep cycling instead of sitting still: the
+     * theme drifts slowly through the accent roles, in both light and dark
+     * mode. It is independent of [dynamicColor] and of [paletteId] — it changes
+     * how the chosen palette *moves*, not which palette it is.
+     */
+    val dynamicFlowEnabled: Boolean = false,
     val animationsEnabled: Boolean = true,
     val fontScale: FontScale = FontScale.SYSTEM,
     /**
@@ -140,6 +159,8 @@ data class AppSettings(
         const val DEFAULT_AI_REASONING = "auto"
         const val DEFAULT_AI_TTS_VOICE = "stella"
         const val DEFAULT_ALBUM_SORT_MODE = "IMPORT_DATE"
+        /** The palette a build with no stored choice uses. */
+        const val DEFAULT_PALETTE_ID = "MIST_BLUE"
 
         /** Stable ids shared with the app-level drawer model. */
         val DEFAULT_DRAWER_ORDER = listOf("questions", "album", "people", "ai", "search")

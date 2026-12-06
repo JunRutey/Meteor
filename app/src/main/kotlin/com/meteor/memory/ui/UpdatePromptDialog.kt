@@ -1,6 +1,7 @@
 package com.meteor.memory.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -9,6 +10,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -19,6 +22,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.meteor.memory.R
 import com.meteor.memory.ui.about.DocsLine
+import com.meteor.memory.ui.components.MeteorRadii
+import com.meteor.memory.ui.theme.LocalAccents
 
 /**
  * 「发现新版本，要不要现在下载」prompt (ADR-072).
@@ -41,6 +46,17 @@ internal fun UpdatePromptDialog(
     onLater: () -> Unit,
     onSkip: () -> Unit,
 ) {
+    val accents = LocalAccents.current
+    // The three answers are not equally important, and the old dialog made them
+    // look it was a tie: 「立即更新」 was a bare text button next to two others.
+    // The accent follows what the prompt actually is — a rollback and a
+    // graduation are both "a different kind of offer", so they do not wear the
+    // same sky blue as a plain upgrade.
+    val accent = when {
+        isRollback -> accents.amber
+        isGraduation -> accents.sage
+        else -> accents.sky
+    }
     AlertDialog(
         onDismissRequest = onLater,
         title = {
@@ -74,7 +90,7 @@ internal fun UpdatePromptDialog(
                         text = stringResource(R.string.update_prompt_prerelease_note),
                         modifier = Modifier.padding(top = 10.dp),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
+                        color = accents.coral.base,
                     )
                 }
                 // Fixed-height scroll area: a long release note must not turn
@@ -101,8 +117,8 @@ internal fun UpdatePromptDialog(
                             .height(200.dp)
                             .padding(top = 6.dp)
                             .background(
-                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                                RoundedCornerShape(14.dp),
+                                accent.container.copy(alpha = 0.5f),
+                                RoundedCornerShape(MeteorRadii.card),
                             )
                             .verticalScroll(rememberScrollState())
                             .padding(12.dp),
@@ -113,22 +129,36 @@ internal fun UpdatePromptDialog(
                 TextButton(
                     onClick = onSkip,
                     modifier = Modifier.padding(top = 4.dp),
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    ),
                 ) {
                     Text(text = stringResource(R.string.update_prompt_skip))
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = onDownload) {
+            // The one action the dialog exists for: a filled pill, so the eye
+            // lands on it without reading the three choices first.
+            Button(
+                onClick = onDownload,
+                shape = RoundedCornerShape(MeteorRadii.pill),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = accent.base,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                ),
+            ) {
                 Text(text = stringResource(R.string.update_prompt_download))
             }
         },
         dismissButton = {
-            TextButton(onClick = onLater) {
-                Text(
-                    text = stringResource(R.string.update_prompt_later),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            TextButton(
+                onClick = onLater,
+                colors = ButtonDefaults.textButtonColors(
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                ),
+            ) {
+                Text(text = stringResource(R.string.update_prompt_later))
             }
         },
     )
@@ -147,39 +177,47 @@ internal fun UpdateProgressDialog(
     progress: UpdateDownloadProgress,
     onDismiss: () -> Unit,
 ) {
+    val accents = LocalAccents.current
     val determinate = progress.totalBytes > 0
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(text = stringResource(R.string.update_progress_title, progress.versionName)) },
         text = {
-            Column {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (determinate) {
                     LinearProgressIndicator(
                         progress = { progress.percent / 100f },
                         modifier = Modifier.fillMaxWidth(),
+                        color = accents.sky.base,
                     )
                     Text(
                         text = stringResource(R.string.update_progress_percent, progress.percent),
-                        modifier = Modifier.padding(top = 10.dp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 } else {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = accents.sky.base,
+                    )
                     Text(
                         text = stringResource(R.string.update_progress_preparing),
-                        modifier = Modifier.padding(top = 10.dp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 Text(
                     text = stringResource(R.string.update_progress_body),
-                    modifier = Modifier.padding(top = 10.dp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
+            // Sending the download to the background is not the same as backing
+            // out of it, so it stays a text button — but tinted, so it still
+            // belongs to the app's palette rather than to Material's default.
+            TextButton(
+                onClick = onDismiss,
+                colors = ButtonDefaults.textButtonColors(contentColor = accents.teal.base),
+            ) {
                 Text(text = stringResource(R.string.update_progress_background))
             }
         },

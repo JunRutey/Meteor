@@ -6,16 +6,13 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -34,92 +31,29 @@ val LocalAnimationsEnabled = staticCompositionLocalOf { true }
 /**
  * True when Material You wallpaper colours are actually driving the scheme.
  *
- * A screen that paints a decorative background must check this: the hand-tuned
- * paper gradient only belongs to [MeteorLight], so under dynamic colour it has
- * to be replaced by a scheme-derived one instead of staying blue.
+ * A screen that paints a decorative background must check this: a hand-tuned
+ * gradient only belongs to the palette it was drawn for, so under dynamic colour
+ * it has to be replaced by a scheme-derived one instead of staying blue.
  */
 val LocalDynamicColorEnabled = staticCompositionLocalOf { false }
 
 /**
- * Colour roles are the app icon's blue, **desaturated**: the icon art
- * (`res/drawable-xxxhdpi/splash_icon.png`) clusters around #4C77FC, a 97%
- * saturation royal blue, but that intensity is too loud for a diary you read
- * every day. The sheet keeps the icon's hue family (~210-215°) and drops the
- * saturation to ~30-37%, which is the same restrained register the previous
- * slate palette lived in — just brighter, cleaner and clearly blue rather than
- * grey-blue. Two deliberately mixed partners keep it from reading as one flat
- * blue: a soft teal secondary and a muted warm sand tertiary.
+ * The accent roles of the active palette.
  *
- * Light — a clean white canvas (#FFFFFF, matching the home drawer panel),
- * ink (#1B2A38), desaturated blue accents (#4A6D96 / #3F7286), pale blue
- * fills (#DCE8F4 / #DFEDF1 / #EAF2FA) and a single soft hairline (#D8E5F0).
- * Buttons keep their original accent colours; only the page background moved.
- *
- * Dark — deep blue-slate night (#111823) with the accent lifted to a soft
- * #9CB3CE so it still reads as the same hue, ink (#DFE8F1), and matching
- * desaturated fills (#2B3F55 / #24414C / #212D3B).
- *
- * Contrast bar (all computed, not eyeballed): `primary` carries text and icons
- * all over the light UI, so it must stay legible on paper — #4A6D96 is 5.11:1
- * on `background` and 5.36:1 on white, and white `onPrimary` on it is 5.36:1.
- * Body ink stays >= 13.9:1 on every light surface and >= 14.3:1 on dark.
- * Every accent sits at 30-37% saturation, so nothing is a saturated "pop".
+ * Read this instead of reaching for `MaterialTheme.colorScheme.tertiary` when
+ * the job is "tint this category": the six roles are the palette's own
+ * vocabulary, they are resolved for dynamic colour as well as for every shipped
+ * palette, and a screen never has to branch on [LocalDynamicColorEnabled] just
+ * to pick a tint.
  */
-private val MeteorDark = darkColorScheme(
-    primary = Color(0xFF9CB3CE),
-    onPrimary = Color(0xFF101A26),
-    primaryContainer = Color(0xFF2B3F55),
-    onPrimaryContainer = Color(0xFFD6E4F2),
-    secondary = Color(0xFF8FB8C6),
-    onSecondary = Color(0xFF0C2229),
-    secondaryContainer = Color(0xFF24414C),
-    onSecondaryContainer = Color(0xFFCFE7EE),
-    tertiary = Color(0xFFDCBB9A),
-    onTertiary = Color(0xFF2A1C0E),
-    tertiaryContainer = Color(0xFF4F3B27),
-    onTertiaryContainer = Color(0xFFF8E3CD),
-    background = Color(0xFF111823),
-    onBackground = Color(0xFFDFE8F1),
-    surface = Color(0xFF161F2B),
-    onSurface = Color(0xFFDFE8F1),
-    surfaceVariant = Color(0xFF212D3B),
-    onSurfaceVariant = Color(0xFFA6B6C6),
-    surfaceContainerLowest = Color(0xFF0C131C),
-    surfaceContainerLow = Color(0xFF131B26),
-    surfaceContainer = Color(0xFF171F2B),
-    surfaceContainerHigh = Color(0xFF1C2634),
-    surfaceContainerHighest = Color(0xFF232E3E),
-    outline = Color(0xFF7C90A3),
-    outlineVariant = Color(0xFF2F4053),
-)
+val LocalAccents = staticCompositionLocalOf { MeteorPaletteId.Default.palette.lightAccents }
 
-private val MeteorLight = lightColorScheme(
-    primary = Color(0xFF4A6D96),
-    onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFDCE8F4),
-    onPrimaryContainer = Color(0xFF1B3049),
-    secondary = Color(0xFF3F7286),
-    onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFDFEDF1),
-    onSecondaryContainer = Color(0xFF123039),
-    tertiary = Color(0xFF8A6440),
-    onTertiary = Color(0xFFFFFFFF),
-    tertiaryContainer = Color(0xFFF7E7D6),
-    onTertiaryContainer = Color(0xFF331A00),
-    background = Color(0xFFFFFFFF),
-    onBackground = Color(0xFF1B2A38),
-    surface = Color(0xFFFFFFFF),
-    onSurface = Color(0xFF1B2A38),
-    surfaceVariant = Color(0xFFEAF2FA),
-    onSurfaceVariant = Color(0xFF55677A),
-    surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFFAFCFE),
-    surfaceContainer = Color(0xFFF6FAFE),
-    surfaceContainerHigh = Color(0xFFEEF5FC),
-    surfaceContainerHighest = Color(0xFFE7F0F9),
-    outline = Color(0xFF93A7B8),
-    outlineVariant = Color(0xFFD8E5F0),
-)
+/**
+ * The id of the palette currently driving the theme.
+ *
+ * Only a palette picker needs this; everything else reads [LocalAccents].
+ */
+val LocalPaletteId = staticCompositionLocalOf { MeteorPaletteId.Default }
 
 private val MeteorShapes = Shapes(
     small = RoundedCornerShape(12.dp),
@@ -127,12 +61,28 @@ private val MeteorShapes = Shapes(
     large = RoundedCornerShape(26.dp),
 )
 
+/**
+ * The app's theme: a [MeteorPaletteId] resolved into a Material scheme, the
+ * palette's accent roles, and the motion gate.
+ *
+ * The palette is a parameter rather than a constant so a palette picker can
+ * pass the user's choice and every screen re-tints without knowing a switch
+ * happened. [dynamicColor] overrides it entirely on Android 12+, which is what
+ * the Material You preference has always meant here.
+ *
+ * [dynamicFlow] is orthogonal to both: it does not change *which* palette is
+ * active, only whether its hues keep drifting. See [DynamicFlow].
+ */
 @Composable
 fun MeteorTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     animationsEnabled: Boolean = true,
     /** Material You wallpaper colours; ignored below Android 12. */
     dynamicColor: Boolean = false,
+    /** Which shipped palette to use when [dynamicColor] is off. */
+    palette: MeteorPaletteId = MeteorPaletteId.Default,
+    /** 动态流光: let the palette's hues drift instead of sitting still. */
+    dynamicFlow: Boolean = false,
     /** Multiplier on top of the system font scale. 1f = follow the system. */
     fontScale: Float = 1f,
     content: @Composable () -> Unit,
@@ -144,29 +94,46 @@ fun MeteorTheme(
 
     val context = LocalContext.current
     val dynamicColorActive = dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    val colorScheme = remember(context, darkTheme, dynamicColorActive) {
+    val baseScheme = remember(context, darkTheme, dynamicColorActive, palette) {
         when {
             dynamicColorActive -> {
                 if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
             }
-            darkTheme -> MeteorDark
-            else -> MeteorLight
+            else -> palette.palette.scheme(darkTheme)
         }
     }
+    val baseAccents = remember(baseScheme, dynamicColorActive, palette, darkTheme) {
+        if (dynamicColorActive) {
+            MeteorAccents.fromScheme(baseScheme)
+        } else {
+            palette.palette.accents(darkTheme)
+        }
+    }
+
+    // The shift is quantised by `rememberFlowShift`, so this only recomputes
+    // when a step is crossed rather than on every frame.
+    val flowShift = rememberFlowShift(
+        enabled = dynamicFlow,
+        animationsEnabled = animationsEnabled,
+    )
+    val colorScheme = remember(baseScheme, flowShift) { baseScheme.rotateHues(flowShift) }
+    val accents = remember(baseAccents, flowShift) { baseAccents.rotateHues(flowShift) }
 
     CompositionLocalProvider(
         LocalAnimationsEnabled provides animationsEnabled,
         LocalDynamicColorEnabled provides dynamicColorActive,
+        LocalAccents provides accents,
+        LocalPaletteId provides palette,
         LocalDensity provides scaledDensity,
     ) {
         // The app paints its own background behind the status/nav bars (edge-to-edge),
         // so the system icons have to follow *this* theme rather than the system one:
         // in light mode the default white icons are invisible against the pale surface.
         val view = LocalView.current
-        val context = LocalContext.current
+        val windowContext = LocalContext.current
         if (!view.isInEditMode) {
             SideEffect {
-                val window = (context as? Activity)?.window ?: return@SideEffect
+                val window = (windowContext as? Activity)?.window ?: return@SideEffect
                 WindowCompat.getInsetsController(window, view).apply {
                     isAppearanceLightStatusBars = !darkTheme
                     isAppearanceLightNavigationBars = !darkTheme

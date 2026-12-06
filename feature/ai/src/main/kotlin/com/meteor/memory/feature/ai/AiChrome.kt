@@ -1,6 +1,14 @@
 package com.meteor.memory.feature.ai
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.SpringSpec
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -53,8 +61,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -68,6 +79,19 @@ import androidx.compose.ui.unit.sp
 
 private val SheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
 private const val TITLE_INPUT_LIMIT = 32
+
+/*
+ * Motion values duplicated rather than imported: `MotionTokens` lives in `:app`
+ * and a feature module must not depend on it (docs/DEVELOPMENT.md §15.2).
+ * STATE_MS is `MotionTokens.state()` (200 ms, Standard) and `bouncy()` below is
+ * `MotionTokens.bouncy()`. Opacity and colour stay on tweens; only a value that
+ * visibly changes size or position gets a spring.
+ */
+private const val STATE_MS = 200
+
+/** Slightly bouncy spring, matching `MotionTokens.bouncy()`. */
+private fun <T> bouncy(): SpringSpec<T> =
+    spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow)
 
 /** Shared header for the AI settings and usage sub-pages. */
 @Composable
@@ -166,36 +190,38 @@ internal fun AiHeader(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            if (scopeLabel != null) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 28.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable(
-                            enabled = scopeEnabled,
-                            role = Role.Button,
-                            onClick = onOpenChatSettings,
+                if (scopeLabel != null) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 28.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(
+                                enabled = scopeEnabled,
+                                role = Role.Button,
+                                onClick = onOpenChatSettings,
+                            )
+                            .padding(start = 6.dp, end = 6.dp, top = 1.dp, bottom = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = scopeLabel,
+                            modifier = Modifier.weight(1f, fill = false),
+                            style = MaterialTheme.typography.labelMedium,
+                            // Scope is a setting, not a message: the secondary hue marks
+                            // it as chrome so it never reads as part of the conversation.
+                            color = MaterialTheme.colorScheme.secondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
-                        .padding(start = 6.dp, end = 6.dp, top = 1.dp, bottom = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = scopeLabel,
-                        modifier = Modifier.weight(1f, fill = false),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Spacer(Modifier.width(2.dp))
-                    AiIcon(
-                        AiIconKind.ChevronRight,
-                        iconSize = 12.dp,
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
+                        Spacer(Modifier.width(2.dp))
+                        AiIcon(
+                            AiIconKind.ChevronRight,
+                            iconSize = 12.dp,
+                            tint = MaterialTheme.colorScheme.secondary,
+                        )
+                    }
                 }
-            }
         }
         IconButton(
             onClick = onNewConversation,
@@ -236,21 +262,27 @@ internal fun AiWelcome(enabled: Boolean, onSend: (String) -> Unit) {
         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 34.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Surface(
-            modifier = Modifier.size(64.dp),
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.primaryContainer,
-            border = BorderStroke(
-                1.dp,
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
-            ),
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                AiIcon(
-                    AiIconKind.Sparkle,
-                    iconSize = 30.dp,
-                    tint = MaterialTheme.colorScheme.primary,
-                )
+        // The sparkle marks the assistant, so the emblem takes the assistant hue
+        // (tertiary) rather than the user's. Purely decorative, so it carries no
+        // semantics of its own and never sits on top of text.
+        Box(modifier = Modifier.size(96.dp), contentAlignment = Alignment.Center) {
+            AiWelcomeOrbit()
+            Surface(
+                modifier = Modifier.size(64.dp),
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.tertiaryContainer,
+                border = BorderStroke(
+                    1.dp,
+                    MaterialTheme.colorScheme.tertiary.copy(alpha = 0.12f),
+                ),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    AiIcon(
+                        AiIconKind.Sparkle,
+                        iconSize = 30.dp,
+                        tint = MaterialTheme.colorScheme.tertiary,
+                    )
+                }
             }
         }
         Spacer(Modifier.height(20.dp))
@@ -273,6 +305,8 @@ internal fun AiWelcome(enabled: Boolean, onSend: (String) -> Unit) {
         Text(
             text = stringResource(R.string.ai_suggestions_heading),
             style = MaterialTheme.typography.labelLarge,
+            // Starters are the user's own moves, so they keep the primary hue that
+            // the user's bubble wears.
             color = MaterialTheme.colorScheme.primary,
         )
         Spacer(Modifier.height(12.dp))
@@ -313,6 +347,50 @@ internal fun AiWelcome(enabled: Boolean, onSend: (String) -> Unit) {
     }
 }
 
+/**
+ * A quiet orbit behind the welcome emblem.
+ *
+ * Decoration only: it carries no state, is not clickable and adds no semantics
+ * node (§15.1.3). Every colour is a `colorScheme` role at low alpha, so it
+ * follows the palette and dynamic colour without any branching here.
+ */
+@Composable
+private fun AiWelcomeOrbit() {
+    val scheme = MaterialTheme.colorScheme
+    Canvas(modifier = Modifier.size(96.dp)) {
+        val radius = size.minDimension / 2f
+        val stroke = 1.dp.toPx()
+        val ring = radius - stroke
+        val center = Offset(radius, radius)
+        drawCircle(
+            color = scheme.tertiary.copy(alpha = 0.16f),
+            radius = ring,
+            center = center,
+            style = Stroke(width = stroke),
+        )
+        drawCircle(
+            color = scheme.primary.copy(alpha = 0.10f),
+            radius = radius * 0.82f,
+            center = center,
+            style = Stroke(width = stroke),
+        )
+        // Two satellites sitting on the outer ring, one per conversation side:
+        // primary for the user, tertiary for the assistant.
+        val diagonal = 0.819f
+        val lift = 0.574f
+        drawCircle(
+            color = scheme.primary.copy(alpha = 0.30f),
+            radius = stroke * 2.2f,
+            center = Offset(center.x + ring * diagonal, center.y - ring * lift),
+        )
+        drawCircle(
+            color = scheme.tertiary.copy(alpha = 0.30f),
+            radius = stroke * 2.2f,
+            center = Offset(center.x - ring * diagonal, center.y + ring * lift),
+        )
+    }
+}
+
 /** Composer: attachments, growing text field, mode switches, attach and send. */
 @Composable
 internal fun AiComposer(
@@ -348,8 +426,14 @@ internal fun AiComposer(
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(26.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            // The field is where the user writes, so its surface carries a whisper of
+            // the user's hue (primary) while the send button below stays a full, solid
+            // primary: the container reads as a surface, the button as the action.
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(
+                1.dp,
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
+            ),
             shadowElevation = 3.dp,
         ) {
             Column(
@@ -362,6 +446,7 @@ internal fun AiComposer(
                 if (editing) {
                     Surface(
                         shape = RoundedCornerShape(12.dp),
+                        // Editing your own question: same hue as the bubble being edited.
                         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
                     ) {
                         Row(
@@ -576,6 +661,33 @@ private fun AiModeChip(
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
+    // A mode switch is chrome, not a message: selected chips take the secondary
+    // hue so the primary one stays reserved for the user's own words and the send
+    // action. Colour animates on the in-place state tween; nothing here travels.
+    val scheme = MaterialTheme.colorScheme
+    val fill by animateColorAsState(
+        targetValue = if (selected) {
+            scheme.secondaryContainer.copy(alpha = 0.72f)
+        } else {
+            scheme.surface
+        },
+        animationSpec = tween(durationMillis = STATE_MS, easing = FastOutSlowInEasing),
+        label = "modeChipFill",
+    )
+    val outline by animateColorAsState(
+        targetValue = if (selected) {
+            scheme.secondary.copy(alpha = 0.45f)
+        } else {
+            scheme.outlineVariant
+        },
+        animationSpec = tween(durationMillis = STATE_MS, easing = FastOutSlowInEasing),
+        label = "modeChipOutline",
+    )
+    val ink by animateColorAsState(
+        targetValue = if (selected) scheme.secondary else scheme.onSurfaceVariant,
+        animationSpec = tween(durationMillis = STATE_MS, easing = FastOutSlowInEasing),
+        label = "modeChipInk",
+    )
     Surface(
         modifier = Modifier
             .alpha(if (enabled) 1f else 0.45f)
@@ -587,19 +699,8 @@ private fun AiModeChip(
                 onClick = onClick,
             ),
         shape = RoundedCornerShape(18.dp),
-        color = if (selected) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
-        } else {
-            MaterialTheme.colorScheme.surface
-        },
-        border = BorderStroke(
-            1.dp,
-            if (selected) {
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-            } else {
-                MaterialTheme.colorScheme.outlineVariant
-            },
-        ),
+        color = fill,
+        border = BorderStroke(1.dp, outline),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
@@ -609,17 +710,13 @@ private fun AiModeChip(
             AiIcon(
                 icon,
                 iconSize = 15.dp,
-                tint = if (selected) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
+                tint = ink,
             )
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelLarge,
                 color = if (selected) {
-                    MaterialTheme.colorScheme.onPrimaryContainer
+                    MaterialTheme.colorScheme.onSecondaryContainer
                 } else {
                     MaterialTheme.colorScheme.onSurface
                 },
@@ -636,6 +733,28 @@ private fun AiReasoningOption(
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
+    // Reasoning depth is a mode like the tool-mode chips above, so a selected
+    // option wears the same secondary hue; keeping the two in one colour is what
+    // makes "this is a setting, not a message" readable.
+    val scheme = MaterialTheme.colorScheme
+    val fill by animateColorAsState(
+        targetValue = if (selected) {
+            scheme.secondaryContainer.copy(alpha = 0.72f)
+        } else {
+            scheme.surface
+        },
+        animationSpec = tween(durationMillis = STATE_MS, easing = FastOutSlowInEasing),
+        label = "reasoningFill",
+    )
+    val outline by animateColorAsState(
+        targetValue = if (selected) {
+            scheme.secondary.copy(alpha = 0.45f)
+        } else {
+            scheme.outlineVariant
+        },
+        animationSpec = tween(durationMillis = STATE_MS, easing = FastOutSlowInEasing),
+        label = "reasoningOutline",
+    )
     Surface(
         modifier = Modifier
             .alpha(if (enabled) 1f else 0.45f)
@@ -647,28 +766,17 @@ private fun AiReasoningOption(
                 onClick = onClick,
             ),
         shape = RoundedCornerShape(18.dp),
-        color = if (selected) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
-        } else {
-            MaterialTheme.colorScheme.surface
-        },
-        border = BorderStroke(
-            1.dp,
-            if (selected) {
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-            } else {
-                MaterialTheme.colorScheme.outlineVariant
-            },
-        ),
+        color = fill,
+        border = BorderStroke(1.dp, outline),
     ) {
         Text(
             text = label,
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
             style = MaterialTheme.typography.labelLarge,
             color = if (selected) {
-                MaterialTheme.colorScheme.onPrimaryContainer
+                scheme.onSecondaryContainer
             } else {
-                MaterialTheme.colorScheme.onSurface
+                scheme.onSurface
             },
             maxLines = 1,
         )
@@ -678,35 +786,53 @@ private fun AiReasoningOption(
 @Composable
 private fun AiSendButton(canSend: Boolean, busy: Boolean, onSend: () -> Unit) {
     val sendDescription = stringResource(R.string.ai_send)
+    val scheme = MaterialTheme.colorScheme
+    // The send button is the one solid accent on the screen: it fills with the base
+    // primary so it reads as an action, while the composer around it only tints its
+    // container. Colour cross-fades on the in-place state tween; the scale is a
+    // spring because the button visibly changes size when it becomes available.
+    val fill by animateColorAsState(
+        targetValue = if (canSend) scheme.primary else scheme.surfaceVariant,
+        animationSpec = tween(durationMillis = STATE_MS, easing = FastOutSlowInEasing),
+        label = "sendFill",
+    )
+    val iconTint by animateColorAsState(
+        targetValue = if (canSend) scheme.onPrimary else scheme.onSurfaceVariant.copy(alpha = 0.7f),
+        animationSpec = tween(durationMillis = STATE_MS, easing = FastOutSlowInEasing),
+        label = "sendIcon",
+    )
+    val pressScale by animateFloatAsState(
+        targetValue = if (canSend) 1f else 0.92f,
+        animationSpec = bouncy(),
+        label = "sendAvailability",
+    )
     Surface(
         modifier = Modifier
+            // Scaled with a layer rather than a smaller size so the 42 dp touch
+            // target never shrinks along with the visual.
             .size(42.dp)
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
             .clip(CircleShape)
             .clickable(enabled = canSend, role = Role.Button, onClick = onSend)
             .semantics { contentDescription = sendDescription },
         shape = CircleShape,
-        color = if (canSend) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.surfaceVariant
-        },
+        color = fill,
     ) {
         Box(contentAlignment = Alignment.Center) {
             if (busy) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(18.dp),
                     strokeWidth = 2.dp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = scheme.onSurfaceVariant,
                 )
             } else {
                 AiIcon(
                     AiIconKind.Send,
                     iconSize = 20.dp,
-                    tint = if (canSend) {
-                        MaterialTheme.colorScheme.onPrimary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                    },
+                    tint = iconTint,
                 )
             }
         }
@@ -880,18 +1006,24 @@ private fun AiConversationRow(
         stringResource(R.string.ai_session_untitled)
     }
     val moreDescription = stringResource(R.string.ai_more_actions)
+    val scheme = MaterialTheme.colorScheme
+    // The active row is a selection in a list, not a message: it follows the
+    // secondary hue used for every other selected control on this screen.
+    val rowFill by animateColorAsState(
+        targetValue = if (active) {
+            scheme.secondaryContainer.copy(alpha = 0.55f)
+        } else {
+            Color.Transparent
+        },
+        animationSpec = tween(durationMillis = STATE_MS, easing = FastOutSlowInEasing),
+        label = "conversationRowFill",
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 2.dp)
             .clip(RoundedCornerShape(16.dp))
-            .background(
-                if (active) {
-                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-                } else {
-                    Color.Transparent
-                },
-            )
+            .background(rowFill)
             .clickable(enabled = enabled, role = Role.Button, onClick = onSelect)
             .padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -904,9 +1036,9 @@ private fun AiConversationRow(
                 text = title,
                 style = MaterialTheme.typography.bodyLarge,
                 color = if (active) {
-                    MaterialTheme.colorScheme.primary
+                    scheme.onSecondaryContainer
                 } else {
-                    MaterialTheme.colorScheme.onSurface
+                    scheme.onSurface
                 },
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -915,7 +1047,7 @@ private fun AiConversationRow(
                 Text(
                     text = stringResource(R.string.ai_current_conversation),
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = scheme.secondary,
                 )
             }
         }
@@ -1155,6 +1287,27 @@ private fun AiSkillOption(
     onClick: () -> Unit,
 ) {
     val canPick = enabled && !blockedByPerson
+    val scheme = MaterialTheme.colorScheme
+    // Same selected hue as the mode chips, the reasoning options and the active
+    // conversation row: one colour for "this setting is the current one".
+    val fill by animateColorAsState(
+        targetValue = if (selected) {
+            scheme.secondaryContainer.copy(alpha = 0.6f)
+        } else {
+            scheme.surfaceVariant.copy(alpha = 0.35f)
+        },
+        animationSpec = tween(durationMillis = STATE_MS, easing = FastOutSlowInEasing),
+        label = "skillFill",
+    )
+    val outline by animateColorAsState(
+        targetValue = if (selected) {
+            scheme.secondary.copy(alpha = 0.35f)
+        } else {
+            Color.Transparent
+        },
+        animationSpec = tween(durationMillis = STATE_MS, easing = FastOutSlowInEasing),
+        label = "skillOutline",
+    )
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -1167,19 +1320,8 @@ private fun AiSkillOption(
                 onClick = onClick,
             ),
         shape = RoundedCornerShape(16.dp),
-        color = if (selected) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
-        } else {
-            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
-        },
-        border = BorderStroke(
-            1.dp,
-            if (selected) {
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
-            } else {
-                Color.Transparent
-            },
-        ),
+        color = fill,
+        border = BorderStroke(1.dp, outline),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
@@ -1202,7 +1344,7 @@ private fun AiSkillOption(
                 AiIcon(
                     AiIconKind.Check,
                     iconSize = 18.dp,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = scheme.secondary,
                 )
             } else {
                 Box(
@@ -1210,7 +1352,7 @@ private fun AiSkillOption(
                         .size(18.dp)
                         .border(
                             1.5.dp,
-                            MaterialTheme.colorScheme.outline,
+                            scheme.outline,
                             CircleShape,
                         ),
                 )
@@ -1225,13 +1367,15 @@ private fun AiPersonaCard(
     enabled: Boolean,
     onOpenPersona: () -> Unit,
 ) {
+    // The persona is what the assistant is built from, so this card takes the
+    // assistant hue (tertiary) — the same one the avatar and the reply bubbles wear.
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+        color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.45f),
         border = BorderStroke(
             1.dp,
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
+            MaterialTheme.colorScheme.tertiary.copy(alpha = 0.15f),
         ),
     ) {
         Column(
@@ -1241,7 +1385,7 @@ private fun AiPersonaCard(
             Text(
                 text = stringResource(R.string.persona_title),
                 style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.colorScheme.tertiary,
             )
             Text(
                 text = status,
@@ -1351,7 +1495,9 @@ private fun AiSheetSectionLabel(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.primary,
+        // Section labels are sheet chrome, so they use the secondary hue that the
+        // selected options underneath already wear.
+        color = MaterialTheme.colorScheme.secondary,
     )
 }
 

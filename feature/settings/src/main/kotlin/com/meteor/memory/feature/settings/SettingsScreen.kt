@@ -1,5 +1,22 @@
 package com.meteor.memory.feature.settings
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.SpringSpec
+import androidx.compose.animation.core.TweenSpec
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -39,7 +56,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -48,6 +68,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -59,9 +80,15 @@ import androidx.compose.ui.unit.sp
  * Sections that need a service (backup, log export) are injected as slots so
  * this module never depends on Hilt or on `:app`.
  *
- * Visual language follows the settings design sheet: 13sp slate-blue section
- * captions on the paper background, white 20dp cards, 14×16 rows separated by
- * a single hairline, and 48dp pill buttons.
+ * Visual language follows the settings design sheet: a 28dp pastel icon tile
+ * in front of each 13sp section caption, white 20dp cards, 14×16 rows separated
+ * by a single hairline, and 48dp pill buttons.
+ *
+ * Colour: each section wears one of the scheme's three hues ([SettingsHue]),
+ * never a literal and never `:app`'s accent types — a feature module colours
+ * with `MaterialTheme.colorScheme` roles only (docs/DEVELOPMENT.md §15.1.1).
+ * Captions and icon tiles carry the hue; the cards stay `surface` so the page
+ * does not turn into a stack of tinted boxes.
  */
 @Composable
 fun SettingsScreen(
@@ -102,6 +129,9 @@ fun SettingsScreen(
     onDismissAppLockUnavailable: () -> Unit = {},
     onOpenSecuritySettings: () -> Unit = {},
 ) {
+    // Read off the settings snapshot rather than taken as a parameter: the screen
+    // already receives it, so honouring the animation switch costs no signature.
+    val animationsEnabled = settings.animationsEnabled
     Column(modifier = modifier.fillMaxSize()) {
         SettingsHeader(
             onBack = onBack,
@@ -113,7 +143,11 @@ fun SettingsScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = 28.dp),
         ) {
-            SettingsSection(title = stringResource(R.string.settings_section_appearance)) {
+            SettingsSection(
+                title = stringResource(R.string.settings_section_appearance),
+                hue = SettingsHue.PRIMARY,
+                glyph = SettingsGlyph.THEME,
+            ) {
                 SettingsChoiceRow(
                     title = stringResource(R.string.settings_dark_mode),
                     options = listOf(
@@ -133,26 +167,38 @@ fun SettingsScreen(
                     selected = settings.darkMode,
                     icon = { mode -> ThemeChoiceGlyph(mode) },
                     onSelect = onDarkModeChanged,
+                    hue = SettingsHue.PRIMARY,
+                    animationsEnabled = animationsEnabled,
                 )
                 Hairline()
                 ChevronRow(
                     title = stringResource(R.string.settings_more_appearance),
                     subtitle = stringResource(R.string.settings_more_appearance_desc),
                     onClick = onOpenAppearanceSettings,
+                    hue = SettingsHue.PRIMARY,
                 )
             }
 
-            SettingsSection(title = stringResource(R.string.settings_section_profile)) {
+            SettingsSection(
+                title = stringResource(R.string.settings_section_profile),
+                hue = SettingsHue.SECONDARY,
+                glyph = SettingsGlyph.PROFILE,
+            ) {
                 ChevronRow(
                     title = stringResource(R.string.settings_birth_date),
                     subtitle = stringResource(R.string.settings_birth_date_desc),
                     onClick = onOpenBirthDate,
+                    hue = SettingsHue.SECONDARY,
                 )
             }
 
             // Which picker the editors open (ADR-059). The in-app picker keeps
             // source metadata, which the album's "by source date" ordering needs.
-            SettingsSection(title = stringResource(R.string.settings_section_media)) {
+            SettingsSection(
+                title = stringResource(R.string.settings_section_media),
+                hue = SettingsHue.SECONDARY,
+                glyph = SettingsGlyph.MEDIA,
+            ) {
                 SettingsChoiceRow(
                     title = stringResource(R.string.settings_media_picker),
                     options = listOf(
@@ -169,15 +215,23 @@ fun SettingsScreen(
                     ),
                     selected = settings.mediaPickerMode,
                     onSelect = onMediaPickerModeChanged,
+                    hue = SettingsHue.SECONDARY,
+                    animationsEnabled = animationsEnabled,
                 )
             }
 
-            SettingsSection(title = stringResource(R.string.settings_section_security)) {
+            SettingsSection(
+                title = stringResource(R.string.settings_section_security),
+                hue = SettingsHue.TERTIARY,
+                glyph = SettingsGlyph.LOCK,
+            ) {
                 ToggleRow(
                     title = stringResource(R.string.settings_app_lock),
                     subtitle = stringResource(R.string.settings_app_lock_desc),
                     checked = settings.appLockEnabled,
                     onCheckedChange = onAppLockChanged,
+                    hue = SettingsHue.TERTIARY,
+                    animationsEnabled = animationsEnabled,
                 )
                 Hairline()
                 ToggleRow(
@@ -185,10 +239,16 @@ fun SettingsScreen(
                     subtitle = stringResource(R.string.settings_screenshot_protection_desc),
                     checked = settings.screenshotProtectionEnabled,
                     onCheckedChange = onScreenshotProtectionChanged,
+                    hue = SettingsHue.TERTIARY,
+                    animationsEnabled = animationsEnabled,
                 )
             }
 
-            SettingsSection(title = stringResource(R.string.settings_section_ai)) {
+            SettingsSection(
+                title = stringResource(R.string.settings_section_ai),
+                hue = SettingsHue.PRIMARY,
+                glyph = SettingsGlyph.SPARK,
+            ) {
                 Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         aiActions()
@@ -196,22 +256,33 @@ fun SettingsScreen(
                 }
             }
 
-            SettingsSection(title = stringResource(R.string.settings_section_notifications)) {
+            SettingsSection(
+                title = stringResource(R.string.settings_section_notifications),
+                hue = SettingsHue.SECONDARY,
+                glyph = SettingsGlyph.BELL,
+            ) {
                 ToggleRow(
                     title = stringResource(R.string.settings_notifications_enabled),
                     subtitle = stringResource(R.string.settings_notifications_desc),
                     checked = settings.notificationsEnabled,
                     onCheckedChange = onNotificationsEnabledChanged,
+                    hue = SettingsHue.SECONDARY,
+                    animationsEnabled = animationsEnabled,
                 )
                 Hairline()
                 ChevronRow(
                     title = stringResource(R.string.settings_more_notifications),
                     subtitle = stringResource(R.string.settings_more_notifications_desc),
                     onClick = onOpenNotificationDetail,
+                    hue = SettingsHue.SECONDARY,
                 )
             }
 
-            SettingsSection(title = stringResource(R.string.settings_section_backup)) {
+            SettingsSection(
+                title = stringResource(R.string.settings_section_backup),
+                hue = SettingsHue.TERTIARY,
+                glyph = SettingsGlyph.ARCHIVE,
+            ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -221,12 +292,18 @@ fun SettingsScreen(
                 }
             }
 
-            SettingsSection(title = stringResource(R.string.settings_section_updates)) {
+            SettingsSection(
+                title = stringResource(R.string.settings_section_updates),
+                hue = SettingsHue.PRIMARY,
+                glyph = SettingsGlyph.DOWNLOAD,
+            ) {
                 ToggleRow(
                     title = stringResource(R.string.settings_auto_check_updates),
                     subtitle = stringResource(R.string.settings_update_note_short),
                     checked = settings.autoCheckForUpdates,
                     onCheckedChange = onAutoCheckForUpdatesChanged,
+                    hue = SettingsHue.PRIMARY,
+                    animationsEnabled = animationsEnabled,
                 )
                 Hairline()
                 // The channel sits above the manual check: it decides what that
@@ -247,6 +324,8 @@ fun SettingsScreen(
                     ),
                     selected = settings.updateChannel,
                     onSelect = onUpdateChannelChanged,
+                    hue = SettingsHue.PRIMARY,
+                    animationsEnabled = animationsEnabled,
                 )
                 Hairline()
                 SettingsRow {
@@ -258,33 +337,65 @@ fun SettingsScreen(
                         text = stringResource(R.string.settings_check_updates),
                         onClick = onCheckUpdates,
                         enabled = !updateBusy,
+                        hue = SettingsHue.PRIMARY,
+                        animationsEnabled = animationsEnabled,
                     )
                 }
-                if (updateCanInstall) {
-                    Hairline()
-                    SettingsRow {
-                        TitleBlock(
-                            title = stringResource(R.string.settings_update_ready_title),
-                            subtitle = stringResource(R.string.settings_update_ready_body, updateVersionName),
-                        )
-                        Button(
-                            onClick = onInstallUpdate,
-                            modifier = Modifier.height(48.dp),
-                            shape = RoundedCornerShape(24.dp),
-                            contentPadding = PaddingValues(horizontal = 16.dp),
-                        ) {
-                            Text(text = stringResource(R.string.settings_install_update), fontSize = 15.sp)
+                // The install row arrives when the download finishes, so it
+                // unfolds in place instead of shoving the page down at once.
+                AnimatedVisibility(
+                    visible = updateCanInstall,
+                    enter = if (animationsEnabled) {
+                        fadeIn(SettingsMotion.enter<Float>()) +
+                            expandVertically(animationSpec = SettingsMotion.soft<IntSize>())
+                    } else {
+                        EnterTransition.None
+                    },
+                    exit = if (animationsEnabled) {
+                        fadeOut(SettingsMotion.exit<Float>()) +
+                            shrinkVertically(animationSpec = SettingsMotion.soft<IntSize>())
+                    } else {
+                        ExitTransition.None
+                    },
+                ) {
+                    Column {
+                        Hairline()
+                        SettingsRow {
+                            TitleBlock(
+                                title = stringResource(R.string.settings_update_ready_title),
+                                subtitle = stringResource(
+                                    R.string.settings_update_ready_body,
+                                    updateVersionName,
+                                ),
+                            )
+                            Button(
+                                onClick = onInstallUpdate,
+                                modifier = Modifier.height(48.dp),
+                                shape = RoundedCornerShape(24.dp),
+                                contentPadding = PaddingValues(horizontal = 16.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.settings_install_update),
+                                    fontSize = 15.sp,
+                                )
+                            }
                         }
                     }
                 }
             }
 
-            SettingsSection(title = stringResource(R.string.settings_section_diagnostics)) {
+            SettingsSection(
+                title = stringResource(R.string.settings_section_diagnostics),
+                hue = SettingsHue.TERTIARY,
+                glyph = SettingsGlyph.PULSE,
+            ) {
                 ToggleRow(
                     title = stringResource(R.string.settings_verbose_logging),
                     subtitle = stringResource(R.string.settings_verbose_logging_desc_short),
                     checked = settings.verboseLogging,
                     onCheckedChange = onVerboseLoggingChanged,
+                    hue = SettingsHue.TERTIARY,
+                    animationsEnabled = animationsEnabled,
                 )
                 Hairline()
                 SettingsRow {
@@ -303,19 +414,26 @@ fun SettingsScreen(
                     ChevronRow(
                         title = stringResource(R.string.settings_open_diagnostics),
                         onClick = open,
+                        hue = SettingsHue.TERTIARY,
                     )
                 }
             }
 
-            SettingsSection(title = stringResource(R.string.settings_section_about)) {
+            SettingsSection(
+                title = stringResource(R.string.settings_section_about),
+                hue = SettingsHue.PRIMARY,
+                glyph = SettingsGlyph.INFO,
+            ) {
                 ChevronRow(
                     title = stringResource(R.string.settings_about_version, versionName),
                     onClick = onOpenAbout,
+                    hue = SettingsHue.PRIMARY,
                 )
                 Hairline()
                 ChevronRow(
                     title = stringResource(R.string.settings_about_donate),
                     onClick = onOpenDonate,
+                    hue = SettingsHue.PRIMARY,
                 )
             }
         }
@@ -399,16 +517,37 @@ internal fun SettingsHeader(
 @Composable
 internal fun SettingsSection(
     title: String,
+    /** Which hue the caption and its icon tile wear. */
+    hue: SettingsHue = SettingsHue.PRIMARY,
+    /** The line-art glyph in the tile; `null` keeps the caption on its own. */
+    glyph: SettingsGlyph? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val role = hue.role()
     Column(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = title,
+        Row(
             modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 8.dp),
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.primary,
-        )
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (glyph != null) {
+                Box(
+                    modifier = Modifier
+                        .size(SECTION_ICON_SIZE)
+                        .clip(RoundedCornerShape(SECTION_ICON_RADIUS))
+                        .background(role.container),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    SectionGlyph(glyph = glyph, tint = role.base)
+                }
+            }
+            Text(
+                text = title,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = role.base,
+            )
+        }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -487,6 +626,9 @@ internal fun ToggleRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     enabled: Boolean = true,
+    /** The hue the switch's checked track wears; matches its section. */
+    hue: SettingsHue = SettingsHue.PRIMARY,
+    animationsEnabled: Boolean = true,
 ) {
     SettingsRow {
         TitleBlock(title = title, subtitle = subtitle)
@@ -494,6 +636,8 @@ internal fun ToggleRow(
             checked = checked,
             onCheckedChange = onCheckedChange,
             enabled = enabled,
+            hue = hue,
+            animationsEnabled = animationsEnabled,
         )
     }
 }
@@ -503,11 +647,14 @@ private fun ChevronRow(
     title: String,
     subtitle: String? = null,
     onClick: () -> Unit,
+    /** The hue the chevron wears, so the affordance belongs to its section. */
+    hue: SettingsHue = SettingsHue.PRIMARY,
 ) {
+    val role = hue.role()
     SettingsRow(onClick = onClick) {
         TitleBlock(title = title, subtitle = subtitle)
         Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
-            ChevronIcon(previous = false, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            ChevronIcon(previous = false, tint = role.base)
         }
     }
 }
@@ -517,18 +664,34 @@ private fun MeteorSwitch(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     enabled: Boolean = true,
+    hue: SettingsHue = SettingsHue.PRIMARY,
+    animationsEnabled: Boolean = true,
 ) {
+    val role = hue.role()
+    // Colour changes use the state() tween: a hue that overshoots reads as a
+    // rendering bug (docs/DEVELOPMENT.md §15.2). The thumb's travel is the
+    // switch's own spring.
+    val track by animateColorAsState(
+        targetValue = if (checked) role.base else Color.Transparent,
+        animationSpec = if (animationsEnabled) SettingsMotion.state() else snap(),
+        label = "settingsSwitchTrack",
+    )
+    val border by animateColorAsState(
+        targetValue = if (checked) role.base else MaterialTheme.colorScheme.outline,
+        animationSpec = if (animationsEnabled) SettingsMotion.state() else snap(),
+        label = "settingsSwitchBorder",
+    )
     Switch(
         checked = checked,
         onCheckedChange = onCheckedChange,
         enabled = enabled,
         colors = SwitchDefaults.colors(
             checkedThumbColor = Color.White,
-            checkedTrackColor = MaterialTheme.colorScheme.primary,
-            checkedBorderColor = MaterialTheme.colorScheme.primary,
+            checkedTrackColor = track,
+            checkedBorderColor = border,
             uncheckedThumbColor = MaterialTheme.colorScheme.outline,
-            uncheckedTrackColor = Color.Transparent,
-            uncheckedBorderColor = MaterialTheme.colorScheme.outline,
+            uncheckedTrackColor = track,
+            uncheckedBorderColor = border,
         ),
     )
 }
@@ -554,9 +717,13 @@ private fun <T> SettingsChoiceRow(
     selected: T,
     onSelect: (T) -> Unit,
     icon: (@Composable (T) -> Unit)? = null,
+    /** The hue of the current value, its chevrons and the selected tick. */
+    hue: SettingsHue = SettingsHue.PRIMARY,
+    animationsEnabled: Boolean = true,
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     val selectedLabel = options.firstOrNull { it.value == selected }?.label.orEmpty()
+    val role = hue.role()
 
     Row(
         modifier = Modifier
@@ -584,9 +751,13 @@ private fun <T> SettingsChoiceRow(
                 Text(
                     text = selectedLabel,
                     fontSize = 14.sp,
-                    color = MaterialTheme.colorScheme.secondary,
+                    color = role.base,
                 )
-                ChevronUpDownIcon()
+                ChevronUpDownIcon(
+                    expanded = expanded,
+                    tint = role.base,
+                    animationsEnabled = animationsEnabled,
+                )
             }
             DropdownMenu(
                 expanded = expanded,
@@ -628,7 +799,7 @@ private fun <T> SettingsChoiceRow(
                             {
                                 Text(
                                     text = "✓",
-                                    color = MaterialTheme.colorScheme.primary,
+                                    color = role.base,
                                 )
                             }
                         } else {
@@ -646,9 +817,23 @@ private fun <T> SettingsChoiceRow(
 }
 
 @Composable
-private fun ChevronUpDownIcon() {
-    val tint = MaterialTheme.colorScheme.secondary
-    Canvas(Modifier.padding(start = 4.dp).size(16.dp)) {
+internal fun ChevronUpDownIcon(
+    expanded: Boolean,
+    tint: Color,
+    animationsEnabled: Boolean,
+) {
+    // Rotation is motion, so it takes a spring (bouncy: small and crisp).
+    val rotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = if (animationsEnabled) SettingsMotion.bouncy() else snap(),
+        label = "settingsChevronRotation",
+    )
+    Canvas(
+        Modifier
+            .padding(start = 4.dp)
+            .size(16.dp)
+            .rotate(rotation),
+    ) {
         val stroke = 1.5.dp.toPx()
         val unit = size.width / 16f
         val up = Path().apply {
@@ -740,7 +925,18 @@ private fun PillButton(
     text: String,
     onClick: () -> Unit,
     enabled: Boolean = true,
+    /** The hue of the label; the outline stays neutral. */
+    hue: SettingsHue = SettingsHue.PRIMARY,
+    animationsEnabled: Boolean = true,
 ) {
+    val role = hue.role()
+    // A disabled pill keeps the label but drops to the muted ink, so it reads as
+    // unavailable without losing its place in the row.
+    val ink by animateColorAsState(
+        targetValue = if (enabled) role.base else MaterialTheme.colorScheme.outline,
+        animationSpec = if (animationsEnabled) SettingsMotion.state() else snap(),
+        label = "settingsPillInk",
+    )
     OutlinedButton(
         onClick = onClick,
         enabled = enabled,
@@ -753,7 +949,7 @@ private fun PillButton(
             text = text,
             fontSize = 15.sp,
             fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.secondary,
+            color = ink,
         )
     }
 }
@@ -789,5 +985,307 @@ private fun formatBytes(bytes: Long): String {
         bytes >= 1024L * 1024L -> String.format(locale, "%.1f MB", bytes / (1024.0 * 1024.0))
         bytes >= 1024L -> String.format(locale, "%.1f KB", bytes / 1024.0)
         else -> String.format(locale, "%d B", bytes)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Colour roles
+// ---------------------------------------------------------------------------
+
+/**
+ * One of the three hues a section may wear.
+ *
+ * Every shipped palette gives `primary` / `secondary` / `tertiary` **different
+ * hues** (晨雾蓝: blue / teal / terracotta), so a section picks a hue rather than
+ * a colour, and the screen never names a palette. A feature module colours with
+ * `MaterialTheme.colorScheme` roles only — `:app`'s `Accent` types are off
+ * limits (docs/DEVELOPMENT.md §15.1.1, AGENTS §3).
+ */
+internal enum class SettingsHue { PRIMARY, SECONDARY, TERTIARY }
+
+/**
+ * The two scheme colours one hue contributes.
+ *
+ * [base] tints glyphs, captions and the switch track; [container] is the soft
+ * fill behind an icon. Nothing on this page draws text on a container — captions
+ * sit on the background — so the pair is all a call site needs.
+ */
+internal data class SettingsRole(
+    val base: Color,
+    val container: Color,
+)
+
+/** Resolves [hue] against the active scheme; call from a composable. */
+@Composable
+internal fun SettingsHue.role(): SettingsRole {
+    val scheme = MaterialTheme.colorScheme
+    return when (this) {
+        SettingsHue.PRIMARY -> SettingsRole(
+            base = scheme.primary,
+            container = scheme.primaryContainer,
+        )
+
+        SettingsHue.SECONDARY -> SettingsRole(
+            base = scheme.secondary,
+            container = scheme.secondaryContainer,
+        )
+
+        SettingsHue.TERTIARY -> SettingsRole(
+            base = scheme.tertiary,
+            container = scheme.tertiaryContainer,
+        )
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Motion
+// ---------------------------------------------------------------------------
+
+/**
+ * Motion specs, **same values** as `:app`'s `ui/theme/MotionTokens.kt`.
+ *
+ * `MotionTokens` lives in `:app` and `:feature-settings` must not depend on it
+ * (docs/DEVELOPMENT.md §15.2, AGENTS §3), so the specs it needs are copied here
+ * as constants. When the app-level tokens are retuned, update these too.
+ *
+ * Springs are for anything that moves or resizes; opacity and colour take the
+ * tween specs, because an overshooting colour looks like a rendering bug.
+ */
+internal object SettingsMotion {
+
+    /** MotionTokens.bouncy(): small and crisp — a chevron turning. */
+    fun <T> bouncy(): SpringSpec<T> = spring(
+        dampingRatio = Spring.DampingRatioMediumBouncy,
+        stiffness = Spring.StiffnessMediumLow,
+    )
+
+    /** MotionTokens.soft(): a large surface — a row unfolding. */
+    fun <T> soft(): SpringSpec<T> = spring(
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = Spring.StiffnessLow,
+    )
+
+    /** MotionTokens.state(): an on-screen control changing colour, 200 ms. */
+    fun <T> state(): TweenSpec<T> = tween(durationMillis = 200, easing = FastOutSlowInEasing)
+
+    /** MotionTokens.enter(): something appearing, 200 ms. */
+    fun <T> enter(): TweenSpec<T> = tween(durationMillis = 200, easing = FastOutSlowInEasing)
+
+    /** MotionTokens.exit(): the matching exit, 150 ms — always shorter. */
+    fun <T> exit(): TweenSpec<T> = tween(durationMillis = 150, easing = FastOutLinearInEasing)
+}
+
+// ---------------------------------------------------------------------------
+// Section glyphs
+// ---------------------------------------------------------------------------
+
+/** The line-art glyph a section's icon tile carries. */
+internal enum class SettingsGlyph {
+    THEME,
+    PROFILE,
+    MEDIA,
+    LOCK,
+    SPARK,
+    BELL,
+    ARCHIVE,
+    DOWNLOAD,
+    PULSE,
+    INFO,
+}
+
+/** The icon tile: 28dp, rounded like the cards it sits above. */
+private val SECTION_ICON_SIZE = 28.dp
+private val SECTION_ICON_RADIUS = 9.dp
+
+/**
+ * Draws [glyph] in [tint] on a 24-unit grid.
+ *
+ * Line art rather than Material icons: `:feature-settings` depends on
+ * `compose-material3` only, and these match the chevrons and theme glyphs
+ * already drawn here, so the page keeps one hand. Purely decorative — the
+ * caption beside the tile is the accessible name, so the canvas adds no
+ * semantics node (docs/DEVELOPMENT.md §15.1.3).
+ */
+@Composable
+private fun SectionGlyph(glyph: SettingsGlyph, tint: Color) {
+    Canvas(Modifier.size(18.dp)) {
+        val unit = size.minDimension / 24f
+        val stroke = Stroke(
+            width = 1.8f * unit,
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round,
+        )
+        fun point(x: Float, y: Float) = Offset(x * unit, y * unit)
+        fun line(x1: Float, y1: Float, x2: Float, y2: Float) =
+            drawLine(
+                color = tint,
+                start = point(x1, y1),
+                end = point(x2, y2),
+                strokeWidth = stroke.width,
+                cap = StrokeCap.Round,
+            )
+
+        when (glyph) {
+            SettingsGlyph.THEME -> {
+                drawCircle(
+                    color = tint,
+                    radius = 4.2f * unit,
+                    center = point(12f, 12f),
+                    style = stroke,
+                )
+                for (index in 0 until 8) {
+                    val angle = Math.toRadians((index * 45).toDouble())
+                    val cos = kotlin.math.cos(angle).toFloat()
+                    val sin = kotlin.math.sin(angle).toFloat()
+                    line(12f + 7f * cos, 12f + 7f * sin, 12f + 9.4f * cos, 12f + 9.4f * sin)
+                }
+            }
+
+            SettingsGlyph.PROFILE -> {
+                drawCircle(
+                    color = tint,
+                    radius = 3.6f * unit,
+                    center = point(12f, 8.5f),
+                    style = stroke,
+                )
+                val shoulders = Path().apply {
+                    moveTo(5f * unit, 19.5f * unit)
+                    cubicTo(
+                        5f * unit, 15.5f * unit,
+                        19f * unit, 15.5f * unit,
+                        19f * unit, 19.5f * unit,
+                    )
+                }
+                drawPath(shoulders, tint, style = stroke)
+            }
+
+            SettingsGlyph.MEDIA -> {
+                val frame = Path().apply {
+                    moveTo(4f * unit, 6.5f * unit)
+                    lineTo(20f * unit, 6.5f * unit)
+                    lineTo(20f * unit, 17.5f * unit)
+                    lineTo(4f * unit, 17.5f * unit)
+                    close()
+                }
+                drawPath(frame, tint, style = stroke)
+                line(4.8f * unit, 16.6f * unit, 9.5f * unit, 11.8f * unit)
+                line(9.5f * unit, 11.8f * unit, 13.4f * unit, 15.2f * unit)
+                line(13.4f * unit, 15.2f * unit, 15.6f * unit, 13.2f * unit)
+                drawCircle(
+                    color = tint,
+                    radius = 1.2f * unit,
+                    center = point(15.8f, 9.8f),
+                )
+            }
+
+            SettingsGlyph.LOCK -> {
+                val body = Path().apply {
+                    moveTo(5.5f * unit, 11f * unit)
+                    lineTo(18.5f * unit, 11f * unit)
+                    lineTo(18.5f * unit, 19.5f * unit)
+                    lineTo(5.5f * unit, 19.5f * unit)
+                    close()
+                }
+                drawPath(body, tint, style = stroke)
+                val shackle = Path().apply {
+                    moveTo(8.5f * unit, 11f * unit)
+                    lineTo(8.5f * unit, 8.2f * unit)
+                    cubicTo(
+                        8.5f * unit, 4.6f * unit,
+                        15.5f * unit, 4.6f * unit,
+                        15.5f * unit, 8.2f * unit,
+                    )
+                    lineTo(15.5f * unit, 11f * unit)
+                }
+                drawPath(shackle, tint, style = stroke)
+            }
+
+            SettingsGlyph.SPARK -> {
+                val star = Path().apply {
+                    moveTo(12f * unit, 4.5f * unit)
+                    lineTo(13.9f * unit, 10.1f * unit)
+                    lineTo(19.5f * unit, 12f * unit)
+                    lineTo(13.9f * unit, 13.9f * unit)
+                    lineTo(12f * unit, 19.5f * unit)
+                    lineTo(10.1f * unit, 13.9f * unit)
+                    lineTo(4.5f * unit, 12f * unit)
+                    lineTo(10.1f * unit, 10.1f * unit)
+                    close()
+                }
+                drawPath(star, tint, style = stroke)
+            }
+
+            SettingsGlyph.BELL -> {
+                val dome = Path().apply {
+                    moveTo(6f * unit, 16.5f * unit)
+                    lineTo(6f * unit, 11f * unit)
+                    cubicTo(
+                        6f * unit, 5.2f * unit,
+                        18f * unit, 5.2f * unit,
+                        18f * unit, 11f * unit,
+                    )
+                    lineTo(18f * unit, 16.5f * unit)
+                    close()
+                }
+                drawPath(dome, tint, style = stroke)
+                line(10.2f * unit, 19.2f * unit, 13.8f * unit, 19.2f * unit)
+            }
+
+            SettingsGlyph.ARCHIVE -> {
+                drawRoundRect(
+                    color = tint,
+                    topLeft = point(4f, 5f),
+                    size = Size(16f * unit, 4.5f * unit),
+                    cornerRadius = CornerRadius(1.2f * unit, 1.2f * unit),
+                    style = stroke,
+                )
+                val box = Path().apply {
+                    moveTo(5.5f * unit, 9.5f * unit)
+                    lineTo(5.5f * unit, 19f * unit)
+                    lineTo(18.5f * unit, 19f * unit)
+                    lineTo(18.5f * unit, 9.5f * unit)
+                }
+                drawPath(box, tint, style = stroke)
+                line(10f * unit, 13f * unit, 14f * unit, 13f * unit)
+            }
+
+            SettingsGlyph.DOWNLOAD -> {
+                line(12f * unit, 4.5f * unit, 12f * unit, 15f * unit)
+                val arrow = Path().apply {
+                    moveTo(7.5f * unit, 10.8f * unit)
+                    lineTo(12f * unit, 15.4f * unit)
+                    lineTo(16.5f * unit, 10.8f * unit)
+                }
+                drawPath(arrow, tint, style = stroke)
+                line(5f * unit, 19.2f * unit, 19f * unit, 19.2f * unit)
+            }
+
+            SettingsGlyph.PULSE -> {
+                val wave = Path().apply {
+                    moveTo(3.5f * unit, 12f * unit)
+                    lineTo(7.5f * unit, 12f * unit)
+                    lineTo(10f * unit, 6.5f * unit)
+                    lineTo(14f * unit, 17.5f * unit)
+                    lineTo(16.5f * unit, 12f * unit)
+                    lineTo(20.5f * unit, 12f * unit)
+                }
+                drawPath(wave, tint, style = stroke)
+            }
+
+            SettingsGlyph.INFO -> {
+                drawCircle(
+                    color = tint,
+                    radius = 8.5f * unit,
+                    center = point(12f, 12f),
+                    style = stroke,
+                )
+                line(12f * unit, 11f * unit, 12f * unit, 16.4f * unit)
+                drawCircle(
+                    color = tint,
+                    radius = 1.05f * unit,
+                    center = point(12f, 7.9f),
+                )
+            }
+        }
     }
 }

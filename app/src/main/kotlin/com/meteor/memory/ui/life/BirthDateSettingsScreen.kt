@@ -1,6 +1,5 @@
 package com.meteor.memory.ui.life
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,7 +13,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -29,6 +27,10 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.meteor.memory.R
+import com.meteor.memory.ui.components.MeteorCard
+import com.meteor.memory.ui.components.MeteorRadii
+import com.meteor.memory.ui.components.MeteorSpacing
+import com.meteor.memory.ui.theme.LocalAccents
 
 /**
  * Lets an existing install correct its birth date — first launch can be skipped,
@@ -39,6 +41,7 @@ fun BirthDateSettingsScreen(
     onSaved: () -> Unit,
     viewModel: BirthDateSettingsViewModel = hiltViewModel(),
 ) {
+    val accents = LocalAccents.current
     val state by viewModel.state.collectAsStateWithLifecycle()
     var selectedProfile by remember(state.initialProfile) { mutableStateOf(state.initialProfile) }
 
@@ -47,16 +50,15 @@ fun BirthDateSettingsScreen(
         if (state.saved) onSaved()
     }
 
-    Surface(
-        modifier = Modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.background,
-    ) {
+    // No page background of its own: the app-level backdrop shows through, so
+    // this page reads as the same canvas as the rest of the app.
+    Box(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(start = 20.dp, top = 6.dp, end = 20.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(MeteorSpacing.md),
         ) {
             // No back button here on purpose: this page never appears as the
             // first screen, so the system back gesture is always available.
@@ -70,15 +72,14 @@ fun BirthDateSettingsScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
-            Surface(
+            MeteorCard(
                 modifier = Modifier.fillMaxWidth(),
-                color = MaterialTheme.colorScheme.surface,
-                shape = RoundedCornerShape(24.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                accent = accents.iris,
+                shape = RoundedCornerShape(MeteorRadii.sheet),
+                contentPadding = MeteorSpacing.lg,
             ) {
                 Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(MeteorSpacing.md),
                 ) {
                     when {
                         state.loading -> Box(

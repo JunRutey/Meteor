@@ -3,7 +3,9 @@ package com.meteor.memory.feature.media
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -51,6 +53,69 @@ fun MediaGlyph(
 ) {
     Canvas(modifier.size(iconSize)) {
         drawMediaGlyph(kind, tint)
+    }
+}
+
+/**
+ * The three scheme roles one glyph kind is drawn with.
+ *
+ * [base] tints the glyph itself, [container] is the pastel to put behind it, and
+ * [onContainer] is the ink that stays readable on that pastel. The three always
+ * travel together, so a call site never has to remember which ink belongs to
+ * which fill.
+ */
+@Immutable
+data class MediaGlyphRole(
+    val base: Color,
+    val container: Color,
+    val onContainer: Color,
+)
+
+/**
+ * Which colour role a glyph kind wears.
+ *
+ * The media kinds are the reason this exists: a grid that shows pictures, videos,
+ * audio and documents needs four distinguishable things, and the scheme already
+ * carries three hues plus a neutral — `primary` / `secondary` / `tertiary` are
+ * different hues in every shipped palette, so no screen has to know which palette
+ * is active (docs/DEVELOPMENT.md §15.1.1: feature modules colour with
+ * `MaterialTheme.colorScheme` roles, never with `:app`'s accent types).
+ *
+ * - [MediaGlyphKind.Image] → `primary`: the app's own hue, and the kind the
+ *   album is mostly made of.
+ * - [MediaGlyphKind.Video] → `secondary`: the cool partner hue.
+ * - [MediaGlyphKind.Audio] → `tertiary`: the warm partner hue, so an audio tile
+ *   never reads as a picture.
+ * - [MediaGlyphKind.File] and every action glyph (back, share, delete, …) → the
+ *   neutral pair, because an action is not a category.
+ */
+@Composable
+fun mediaGlyphRole(kind: MediaGlyphKind): MediaGlyphRole {
+    val scheme = MaterialTheme.colorScheme
+    return when (kind) {
+        MediaGlyphKind.Image -> MediaGlyphRole(
+            base = scheme.primary,
+            container = scheme.primaryContainer,
+            onContainer = scheme.onPrimaryContainer,
+        )
+
+        MediaGlyphKind.Video -> MediaGlyphRole(
+            base = scheme.secondary,
+            container = scheme.secondaryContainer,
+            onContainer = scheme.onSecondaryContainer,
+        )
+
+        MediaGlyphKind.Audio -> MediaGlyphRole(
+            base = scheme.tertiary,
+            container = scheme.tertiaryContainer,
+            onContainer = scheme.onTertiaryContainer,
+        )
+
+        else -> MediaGlyphRole(
+            base = scheme.onSurfaceVariant,
+            container = scheme.surfaceVariant,
+            onContainer = scheme.onSurfaceVariant,
+        )
     }
 }
 

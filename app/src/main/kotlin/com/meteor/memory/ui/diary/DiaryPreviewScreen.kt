@@ -1,7 +1,5 @@
 package com.meteor.memory.ui.diary
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,7 +16,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -28,6 +25,9 @@ import androidx.compose.ui.unit.sp
 import com.meteor.memory.R
 import com.meteor.memory.feature.editor.MarkdownPreview
 import com.meteor.memory.feature.editor.MediaBlockState
+import com.meteor.memory.ui.components.MeteorCard
+import com.meteor.memory.ui.components.MeteorEmptyState
+import com.meteor.memory.ui.components.MeteorSpacing
 import com.meteor.memory.ui.share.DiaryShareBody
 import com.meteor.memory.ui.share.DiaryShareCaptures
 import com.meteor.memory.ui.share.DiaryShareDialog
@@ -37,6 +37,7 @@ import com.meteor.memory.ui.share.ShareImageFile
 import com.meteor.memory.ui.share.ShareItem
 import com.meteor.memory.ui.share.rememberShareItems
 import com.meteor.memory.ui.share.shareChromeHeightPx
+import com.meteor.memory.ui.theme.LocalAccents
 import kotlinx.coroutines.launch
 
 /**
@@ -60,6 +61,7 @@ fun DiaryPreviewScreen(
     onSystemScreenOpened: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
+    val accents = LocalAccents.current
     val captures = remember { DiaryShareCaptures() }
     var sharePages by remember { mutableStateOf<List<ByteArray>?>(null) }
     var sharePending by remember { mutableStateOf(false) }
@@ -168,29 +170,31 @@ fun DiaryPreviewScreen(
             }
 
             if (state.exists) {
-                MarkdownPreview(
-                    body = state.body,
+                // The reading surface is the app's card, so the preview and the
+                // editor share one radius and one hairline instead of each
+                // inventing their own.
+                MeteorCard(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
-                        .clip(MaterialTheme.shapes.medium)
-                        .background(MaterialTheme.colorScheme.surface)
-                        .border(
-                            width = 1.dp,
-                            color = MaterialTheme.colorScheme.outlineVariant,
-                            shape = MaterialTheme.shapes.medium,
-                        ),
-                    resolveImage = { token -> state.images[token] },
-                    onActivate = onActivate,
-                    resolveMedia = resolveMedia,
-                )
+                        .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                    accent = accents.sky,
+                    contentPadding = MeteorSpacing.xs,
+                ) {
+                    MarkdownPreview(
+                        body = state.body,
+                        modifier = Modifier.fillMaxSize(),
+                        resolveImage = { token -> state.images[token] },
+                        onActivate = onActivate,
+                        resolveMedia = resolveMedia,
+                    )
+                }
             } else {
-                Text(
-                    text = stringResource(R.string.diary_row_empty),
-                    modifier = Modifier.padding(horizontal = 20.dp),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                MeteorEmptyState(
+                    title = stringResource(R.string.diary_row_empty),
+                    body = stringResource(R.string.diary_preview_empty_body),
+                    modifier = Modifier.padding(horizontal = MeteorSpacing.xl),
+                    accent = accents.iris,
                 )
             }
         }

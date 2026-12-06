@@ -26,9 +26,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
@@ -50,6 +56,7 @@ import com.meteor.memory.feature.editor.LineReference
 import com.meteor.memory.feature.editor.MarkdownReferences
 import com.meteor.memory.feature.editor.MarkdownStyles
 import com.meteor.memory.feature.editor.MediaBlockState
+import com.meteor.memory.ui.theme.LocalAccents
 
 /**
  * 一行在分享图里的形态。**测量与渲染共用这一个模型**：分页预算用的高度和
@@ -254,22 +261,48 @@ private fun DiarySharePageHost(
     }
 }
 
+/**
+ * 单页卡面。
+ *
+ * 配色按语义分配：品牌行用 teal、日期标题用 sky、正文与图注保持墨色（导出图里
+ * 可读性优先）、分隔线用 sage、右下角水印小签用 iris，右上角再叠一层纯装饰几何。
+ *
+ * ⚠️ 这里**故意没有任何动画**：整张卡面被 [ShareImageHost] 录进离屏图层，动画
+ * 既可能让导出抓到过渡中间帧，也会给一个永远不可见的图层挂上动画时钟。动效只
+ * 存在于看得见的界面（分享对话框、诊断页）。
+ */
 @Composable
 private fun DiaryShareCard(
     dateLabel: String,
     items: List<ShareItem>,
 ) {
     val imageLabel = stringResource(R.string.diary_share_image_missing)
+    val accents = LocalAccents.current
+    val density = LocalDensity.current
+    // 装饰的像素参数在组合期算好：记录块的 DrawScope 绝不能读 density（见
+    // [rememberDiaryWatermark]），所以回调里只出现像素值与颜色。
+    val decorRadius = with(density) { DECOR_RADIUS_DP.dp.toPx() }
+    val decorInset = with(density) { DECOR_INSET_DP.dp.toPx() }
+    val decorStroke = with(density) { DECOR_STROKE_DP.dp.toPx() }
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.background)
+            .drawBehind {
+                drawShareDecor(
+                    radius = decorRadius,
+                    inset = decorInset,
+                    stroke = decorStroke,
+                    discColor = accents.amber.container.copy(alpha = 0.5f),
+                    lineColor = accents.iris.base.copy(alpha = 0.16f),
+                )
+            }
             .padding(horizontal = 28.dp, vertical = 26.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             val appIcon = rememberAppIcon(
-                sizePx = with(LocalDensity.current) { APP_ICON_SIZE.roundToPx() },
+                sizePx = with(density) { APP_ICON_SIZE.roundToPx() },
             )
             if (appIcon != null) {
                 Image(
@@ -286,7 +319,7 @@ private fun DiaryShareCard(
                 text = stringResource(R.string.app_name),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = accents.teal.base,
             )
         }
 
@@ -295,7 +328,7 @@ private fun DiaryShareCard(
             text = dateLabel,
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface,
+            color = accents.sky.base,
         )
         Spacer(modifier = Modifier.height(6.dp))
 
@@ -310,6 +343,7 @@ private fun DiaryShareCard(
 
 @Composable
 private fun ShareItemRow(item: ShareItem, imageLabel: String) {
+    val accents = LocalAccents.current
     when (item) {
         is ShareItem.Blank -> Spacer(modifier = Modifier.height(2.dp))
 
@@ -321,7 +355,7 @@ private fun ShareItemRow(item: ShareItem, imageLabel: String) {
                 .fillMaxWidth()
                 .padding(vertical = 4.dp)
                 .height(1.dp)
-                .background(MaterialTheme.colorScheme.outlineVariant),
+                .background(accents.sage.base.copy(alpha = 0.35f)),
         )
 
         is ShareItem.Text -> Text(
@@ -360,8 +394,50 @@ private fun ShareItemRow(item: ShareItem, imageLabel: String) {
     }
 }
 
+/**
+ * 卡面右上角的轻量几何装饰：一枚淡色圆片、一圈细环与一段外弧。
+ *
+ * 纯粹装饰——不加语义节点、不承载任何信息，文字始终画在它上面，所以既不会改变
+ * TalkBack 的播报，也不会降低正文的可读性。**所有像素值都由调用方在组合期换算
+ * 好**：记录块的 DrawScope 一旦读取 density 就会无限互调（见
+ * [rememberDiaryWatermark]），所以这里只接收像素与颜色。
+ */
+private fun DrawScope.drawShareDecor(
+    radius: Float,
+    inset: Float,
+    stroke: Float,
+    discColor: Color,
+    lineColor: Color,
+) {
+    val center = Offset(size.width - inset - radius, inset + radius)
+    drawCircle(color = discColor, radius = radius, center = center)
+    drawCircle(
+        color = lineColor,
+        radius = radius * 0.7f,
+        center = center,
+        style = Stroke(width = stroke),
+    )
+    val outer = radius * 1.25f
+    drawArc(
+        color = lineColor,
+        // 只扫上方到右侧这一段：文字在圆片的左下方，弧线不往那边走，
+        // 所以装饰再淡也不会横穿标题。
+        startAngle = 250f,
+        sweepAngle = 120f,
+        useCenter = false,
+        topLeft = Offset(center.x - outer, center.y - outer),
+        size = Size(outer * 2f, outer * 2f),
+        style = Stroke(width = stroke, cap = StrokeCap.Round),
+    )
+}
+
 /** 分享图左上角应用图标的边长。 */
 private val APP_ICON_SIZE = 32.dp
+
+/** 右上角装饰的几何尺寸（dp），换算成像素的时机见 [drawShareDecor]。 */
+private const val DECOR_RADIUS_DP = 42f
+private const val DECOR_INSET_DP = 10f
+private const val DECOR_STROKE_DP = 1.5f
 
 /** 行与行之间的间距：[ShareItem.heightPx] 的预算与卡面渲染共用同一数值。 */
 private const val ITEM_SPACING_DP = 6f
@@ -421,9 +497,12 @@ private fun rememberDiaryWatermark(
 ): (DrawScope.(IntSize) -> Unit)? {
     if (text.isBlank() && marker == null) return null
     val density = LocalDensity.current
+    val accents = LocalAccents.current
     val style = MaterialTheme.typography.labelSmall
-    val chipColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f)
-    val textColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.9f)
+    // 小签用 iris 的 container 做填充、onContainer 做文字：这一对在每套配色里
+    // 都按 7:1 求解过，比「surface + onSurfaceVariant」更稳，也给了水印自己的色相。
+    val chipColor = accents.iris.container.copy(alpha = 0.82f)
+    val textColor = accents.iris.onContainer.copy(alpha = 0.9f)
     val metrics = remember(text, marker, density, style, chipColor, textColor) {
         // labelSmall 的字号是 sp：px = sp × density × fontScale。
         val textSizePx = style.fontSize.value * density.density * density.fontScale

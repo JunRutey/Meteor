@@ -88,6 +88,12 @@
     <string name="settings_animations">界面动画</string>
     <string name="settings_animations_desc">页面切换、图库选择等过渡动画</string>
 
+    <string name="settings_palette">配色方案</string>
+    <string name="settings_palette_desc">选择应用的整体色调，每套配色都包含浅色与深色两套界面</string>
+    <string name="settings_palette_desc_dynamic">当前跟随壁纸取色；选择任一配色会改用该配色并关闭动态取色。</string>
+    <string name="settings_dynamic_flow">动态流光</string>
+    <string name="settings_dynamic_flow_desc">主题色彩缓慢流转而非静止，浅色与深色模式均生效</string>
+
     <string name="settings_app_lock">应用锁</string>
     <string name="settings_app_lock_desc">用生物识别或锁屏密码解锁，离开前台后重新上锁</string>
     <string name="settings_app_lock_unavailable_title">无法开启应用锁</string>

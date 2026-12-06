@@ -1,18 +1,17 @@
 package com.meteor.memory.ui.about
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import com.meteor.memory.R
+import com.meteor.memory.ui.components.MeteorCard
+import com.meteor.memory.ui.components.MeteorEmptyState
+import com.meteor.memory.ui.components.MeteorSpacing
+import com.meteor.memory.ui.theme.LocalAccents
 
 /**
  * Second-level changelog page: one clickable row per version, newest first as
@@ -25,6 +24,7 @@ fun ChangelogScreen(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val accents = LocalAccents.current
     val versions = remember {
         ChangelogParser.parse(readAsset(context, "changelog.md").orEmpty())
     }
@@ -35,15 +35,24 @@ fun ChangelogScreen(
         modifier = modifier,
     ) {
         if (versions.isEmpty()) {
-            item { EmptyNote(stringResource(R.string.about_changelog_empty)) }
+            item {
+                MeteorEmptyState(
+                    title = stringResource(R.string.about_changelog_empty),
+                    body = stringResource(R.string.about_changelog_empty_body),
+                    accent = accents.iris,
+                )
+            }
         } else {
             itemsIndexed(versions, key = { _, version -> version.number }) { index, version ->
-                Column {
+                // One card per version rather than one card around the whole list:
+                // each row is its own surface, so the divider can never be left
+                // dangling under the last entry.
+                MeteorCard(contentPadding = MeteorSpacing.xs) {
                     AboutLinkRow(
                         text = version.number,
+                        accent = accents.at(index),
                         onClick = { onOpenVersion(version.number) },
                     )
-                    if (index < versions.lastIndex) AboutHairline()
                 }
             }
         }
@@ -58,6 +67,7 @@ fun ChangelogVersionScreen(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val accents = LocalAccents.current
     val version = remember(versionNumber) {
         ChangelogParser.parse(readAsset(context, "changelog.md").orEmpty())
             .firstOrNull { it.number == versionNumber }
@@ -69,19 +79,19 @@ fun ChangelogVersionScreen(
         modifier = modifier,
     ) {
         if (version == null || version.lines.isEmpty()) {
-            item { EmptyNote(stringResource(R.string.about_changelog_version_empty)) }
+            item {
+                MeteorEmptyState(
+                    title = stringResource(R.string.about_changelog_version_empty),
+                    body = stringResource(R.string.about_changelog_version_empty_body),
+                    accent = accents.iris,
+                )
+            }
         } else {
-            items(version.lines) { line -> DocsLine(line) }
+            item {
+                MeteorCard(accent = accents.amber, contentPadding = MeteorSpacing.lg) {
+                    version.lines.forEach { line -> DocsLine(line) }
+                }
+            }
         }
     }
-}
-
-@Composable
-private fun EmptyNote(text: String) {
-    Text(
-        text = text,
-        modifier = Modifier.padding(vertical = 8.dp),
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
 }

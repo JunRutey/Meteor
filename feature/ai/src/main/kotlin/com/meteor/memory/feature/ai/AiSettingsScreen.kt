@@ -82,13 +82,16 @@ fun AiSettingsScreen(
                 .padding(bottom = 28.dp),
         ) {
             DeepSeekCard()
+            // The controls below are settings, so this card is sheet-like chrome:
+            // it stays on the neutral surface with a hairline of the secondary hue,
+            // the same "this is a setting" hue the section labels inside it wear.
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 shape = RoundedCornerShape(20.dp),
                 color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.16f)),
             ) {
                 Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
                     if (enabled && consentAccepted) {
@@ -148,8 +151,11 @@ private fun DeepSeekCard() {
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp),
         shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        // The provider card is the page's identity: it names the service every
+        // request goes to, so it carries the primary hue as a soft container fill
+        // with the base hue on its emblem and links.
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)),
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -162,13 +168,13 @@ private fun DeepSeekCard() {
                 Surface(
                     modifier = Modifier.size(40.dp),
                     shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primaryContainer,
+                    color = MaterialTheme.colorScheme.primary,
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         AiIcon(
                             AiIconKind.Sparkle,
                             iconSize = 20.dp,
-                            tint = MaterialTheme.colorScheme.primary,
+                            tint = MaterialTheme.colorScheme.onPrimary,
                         )
                     }
                 }
@@ -212,14 +218,14 @@ private fun DeepSeekCard() {
                     Surface(
                         modifier = Modifier.size(18.dp),
                         shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primaryContainer,
+                        color = MaterialTheme.colorScheme.primary,
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Text(
                                 text = "?",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary,
+                                color = MaterialTheme.colorScheme.onPrimary,
                             )
                         }
                     }

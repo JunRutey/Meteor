@@ -1,8 +1,16 @@
 package com.meteor.memory.feature.people
 
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.SpringSpec
+import androidx.compose.animation.core.TweenSpec
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -105,4 +113,100 @@ private fun DrawScope.drawPersonIcon(kind: PersonIconKind, color: Color) {
             line(17f, 7f, 7f, 17f)
         }
     }
+}
+
+/**
+ * 头部与空状态的几何装饰：三枚低透明度的圆，颜色取调用方传入的
+ * `MaterialTheme.colorScheme` 角色（§15.1.3）。
+ *
+ * 装饰不承载信息——不是控件、不是标签、不是状态指示——所以这里**不加任何语义
+ * 节点**，`Canvas` 本身也不会产生可读节点。透明度压得很低，文字对比度仍由它
+ * 所在的表面决定，不由装饰决定。
+ */
+@Composable
+internal fun PersonDecor(
+    lead: Color,
+    partner: Color,
+    third: Color,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier) {
+        val unit = size.minDimension
+        drawCircle(
+            color = lead.copy(alpha = DECOR_ALPHA_LEAD),
+            radius = unit * 0.62f,
+            center = Offset(size.width - unit * 0.2f, unit * 0.1f),
+        )
+        drawCircle(
+            color = partner.copy(alpha = DECOR_ALPHA_PARTNER),
+            radius = unit * 0.44f,
+            center = Offset(size.width * 0.64f, size.height - unit * 0.18f),
+        )
+        drawCircle(
+            color = third.copy(alpha = DECOR_ALPHA_THIRD),
+            radius = unit * 0.3f,
+            center = Offset(unit * 0.22f, size.height * 0.8f),
+        )
+    }
+}
+
+/** 装饰永远不画不透明色：三档透明度，足够看出形状，不足以影响文字。 */
+private const val DECOR_ALPHA_LEAD = 0.13f
+private const val DECOR_ALPHA_PARTNER = 0.1f
+private const val DECOR_ALPHA_THIRD = 0.08f
+
+/** 头像底色在一套配色的三个色相之间轮转；取模保证任何 seed 都安全。 */
+private const val AVATAR_ROLE_COUNT = 3
+
+/**
+ * 头像的 (container, onContainer) 一对颜色，按 [seed] 在三个色相之间轮转。
+ *
+ * 一套配色里的 `primary` / `secondary` / `tertiary` 是三个**不同色相**（晨雾蓝：
+ * 蓝 / 青绿 / 陶土），所以相邻的人不会撞成同一种颜色；container 系列是柔和浅色，
+ * 做填充正合适，文字用对应的 onContainer，对比度由配色自己保证。
+ *
+ * [seed] 传 personId 的 hash 而不是列表下标：插入或删除一个人不会让其余所有头像
+ * 同时变色，列表页和详情页也会给同一个人同一种颜色。
+ */
+@Composable
+internal fun personAvatarColors(seed: Int): Pair<Color, Color> {
+    val scheme = MaterialTheme.colorScheme
+    return when (seed.mod(AVATAR_ROLE_COUNT)) {
+        0 -> scheme.primaryContainer to scheme.onPrimaryContainer
+        1 -> scheme.secondaryContainer to scheme.onSecondaryContainer
+        else -> scheme.tertiaryContainer to scheme.onTertiaryContainer
+    }
+}
+
+/**
+ * 动效规格，与 `:app` 的 `ui/theme/MotionTokens.kt` **同值**。
+ *
+ * `MotionTokens` 在 `:app`，`:feature-people` 不能反向依赖它（AGENTS §3 / 开发手册
+ * §15.2），所以需要同样的规格时只能在这里复制常量；改 `:app` 的 token 时记得同步。
+ *
+ * 弹簧用于会**移动或缩放**的东西；透明度与颜色用 tween——那两样一旦过冲，看起来
+ * 就是渲染错误（MotionTokens 里的原话）。
+ */
+internal object PersonMotion {
+
+    /** MotionTokens.bouncy()：小而脆，胶囊 / 图标被点了一下。 */
+    fun <T> bouncy(): SpringSpec<T> =
+        spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow)
+
+    /** MotionTokens.glide()：会走位的值（指示条、卡片抬起）。临界阻尼，不晃。 */
+    fun <T> glide(): SpringSpec<T> =
+        spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
+
+    /** MotionTokens.soft()：大面（整宽卡片、页面级容器），比 glide 更慢更软。 */
+    fun <T> soft(): SpringSpec<T> =
+        spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessLow)
+
+    /** MotionTokens.state()：留在屏上的控件改颜色，200 ms、无过冲。 */
+    fun <T> state(): TweenSpec<T> = tween(durationMillis = 200, easing = FastOutSlowInEasing)
+
+    /** MotionTokens.item()：列表项出现，250 ms。 */
+    fun <T> itemIn(): TweenSpec<T> = tween(durationMillis = 250, easing = FastOutSlowInEasing)
+
+    /** MotionTokens.exit()：列表项消失，150 ms，永远比进场短。 */
+    fun <T> itemOut(): TweenSpec<T> = tween(durationMillis = 150, easing = FastOutLinearInEasing)
 }

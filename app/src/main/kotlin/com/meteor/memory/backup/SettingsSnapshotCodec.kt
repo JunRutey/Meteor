@@ -20,6 +20,8 @@ object SettingsSnapshotCodec {
         put(KEY_VERSION, VERSION)
         put(KEY_DARK_MODE, settings.darkMode.name)
         put(KEY_DYNAMIC_COLOR, settings.dynamicColor)
+        put(KEY_PALETTE_ID, settings.paletteId)
+        put(KEY_DYNAMIC_FLOW, settings.dynamicFlowEnabled)
         put(KEY_ANIMATIONS, settings.animationsEnabled)
         put(KEY_FONT_SCALE, settings.fontScale.name)
         put(KEY_HIDE_STATUS_BAR, settings.hideStatusBar)
@@ -62,6 +64,10 @@ object SettingsSnapshotCodec {
         return AppSettings(
             darkMode = enumOrDefault(root.optString(KEY_DARK_MODE), defaults.darkMode),
             dynamicColor = root.optBoolean(KEY_DYNAMIC_COLOR, defaults.dynamicColor),
+            paletteId = root.optString(KEY_PALETTE_ID, defaults.paletteId)
+                .takeIf { it.isNotBlank() }
+                ?: defaults.paletteId,
+            dynamicFlowEnabled = root.optBoolean(KEY_DYNAMIC_FLOW, defaults.dynamicFlowEnabled),
             animationsEnabled = root.optBoolean(KEY_ANIMATIONS, defaults.animationsEnabled),
             fontScale = enumOrDefault(root.optString(KEY_FONT_SCALE), defaults.fontScale),
             hideStatusBar = root.optBoolean(KEY_HIDE_STATUS_BAR, defaults.hideStatusBar),
@@ -142,6 +148,8 @@ object SettingsSnapshotCodec {
     private const val KEY_VERSION = "version"
     private const val KEY_DARK_MODE = "darkMode"
     private const val KEY_DYNAMIC_COLOR = "dynamicColor"
+    private const val KEY_PALETTE_ID = "paletteId"
+    private const val KEY_DYNAMIC_FLOW = "dynamicFlowEnabled"
     private const val KEY_ANIMATIONS = "animationsEnabled"
     private const val KEY_FONT_SCALE = "fontScale"
     private const val KEY_HIDE_STATUS_BAR = "hideStatusBar"

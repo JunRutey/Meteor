@@ -1,5 +1,18 @@
 package com.meteor.memory.feature.gallery
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.SpringSpec
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
@@ -37,6 +50,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.meteor.memory.feature.media.AudioPlayerCard
@@ -54,6 +69,7 @@ enum class ImageViewerError {
 @Composable
 private fun ViewerHeader(caption: String, onBack: () -> Unit) {
     val backLabel = stringResource(R.string.gallery_back)
+    val scheme = MaterialTheme.colorScheme
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -67,34 +83,49 @@ private fun ViewerHeader(caption: String, onBack: () -> Unit) {
                 .semantics { contentDescription = backLabel },
             contentAlignment = Alignment.Center,
         ) {
-            MediaGlyph(MediaGlyphKind.Back, iconSize = 22.dp)
+            // An action, not a category, so it wears the neutral ink; the caption
+            // beside it carries the hue (see below).
+            MediaGlyph(MediaGlyphKind.Back, iconSize = 22.dp, tint = scheme.onSurfaceVariant)
         }
         Text(
             text = caption,
             modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
             fontSize = 20.sp,
             fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface,
+            // The caption names *what* is being viewed, so it wears the app's own
+            // hue rather than the plain ink the album header uses: the viewer is
+            // the one screen whose chrome sits directly over media.
+            color = scheme.primary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
 
 @Composable
 private fun MissingImageCard() {
+    val scheme = MaterialTheme.colorScheme
     Surface(
         shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        // The one failure state on this screen: `errorContainer` says "this is
+        // broken" without the alarm `error` would add to a body of text.
+        color = scheme.errorContainer,
+        border = BorderStroke(1.dp, scheme.outlineVariant),
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
+            MediaGlyph(
+                kind = MediaGlyphKind.Missing,
+                iconSize = 28.dp,
+                tint = scheme.onErrorContainer,
+            )
             Text(
                 text = stringResource(R.string.gallery_missing),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = scheme.onErrorContainer,
             )
         }
     }
@@ -109,15 +140,17 @@ private fun ViewerActionBar(
     sharing: Boolean,
     onShare: () -> Unit,
     onDelete: () -> Unit,
+    animationsEnabled: Boolean,
     shareLabel: Int = R.string.gallery_share,
 ) {
+    val scheme = MaterialTheme.colorScheme
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp),
-        color = MaterialTheme.colorScheme.surface,
+        color = scheme.surface,
         shape = RoundedCornerShape(24.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(1.dp, scheme.outlineVariant),
         tonalElevation = 2.dp,
     ) {
         Column(
@@ -128,11 +161,31 @@ private fun ViewerActionBar(
                 Text(
                     text = dateLabel,
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    // The date is the archive's own structure, so it wears the warm
+                    // hue — the same role the album's day headers use, so a date
+                    // reads the same on both screens.
+                    color = scheme.tertiary,
                 )
             }
 
-            if (error != ImageViewerError.None) {
+            // The error line is the one part of this bar that appears and
+            // disappears, so the bar's height changes with it: the expand gets the
+            // spring and only the opacity around it stays a tween (docs §15.2).
+            AnimatedVisibility(
+                visible = error != ImageViewerError.None,
+                enter = if (animationsEnabled) {
+                    fadeIn(tween(durationMillis = ENTER_MS, easing = FastOutSlowInEasing)) +
+                        expandVertically(animationSpec = soft<IntSize>())
+                } else {
+                    EnterTransition.None
+                },
+                exit = if (animationsEnabled) {
+                    fadeOut(tween(durationMillis = EXIT_MS, easing = FastOutLinearInEasing)) +
+                        shrinkVertically(animationSpec = tween<IntSize>(durationMillis = EXIT_MS))
+                } else {
+                    ExitTransition.None
+                },
+            ) {
                 Text(
                     text = stringResource(
                         when (error) {
@@ -142,7 +195,7 @@ private fun ViewerActionBar(
                         },
                     ),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
+                    color = scheme.error,
                 )
             }
 
@@ -156,6 +209,11 @@ private fun ViewerActionBar(
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(20.dp),
                     contentPadding = PaddingValues(vertical = 10.dp),
+                    // Sharing is an ordinary, non-destructive action: it wears the
+                    // cool partner hue, so the destructive button beside it does
+                    // not look like "the same button, but red".
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = scheme.secondary),
+                    border = BorderStroke(1.dp, scheme.secondary.copy(alpha = OUTLINE_ALPHA)),
                 ) {
                     MediaGlyph(MediaGlyphKind.Share, iconSize = 18.dp)
                     Spacer(Modifier.width(8.dp))
@@ -168,8 +226,8 @@ private fun ViewerActionBar(
                     shape = RoundedCornerShape(20.dp),
                     contentPadding = PaddingValues(vertical = 10.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.errorContainer,
-                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                        containerColor = scheme.errorContainer,
+                        contentColor = scheme.onErrorContainer,
                     ),
                 ) {
                     MediaGlyph(MediaGlyphKind.Delete, iconSize = 18.dp)
@@ -235,7 +293,7 @@ fun MediaViewerScreen(
             when {
                 loading -> {
                     if (animationsEnabled) {
-                        CircularProgressIndicator()
+                        CircularProgressIndicator(color = MaterialTheme.colorScheme.secondary)
                     } else {
                         Text(
                             text = stringResource(R.string.gallery_loading),
@@ -291,6 +349,7 @@ fun MediaViewerScreen(
             sharing = sharing,
             onShare = onShare,
             onDelete = { confirmingDelete = true },
+            animationsEnabled = animationsEnabled,
             // Sharing an imported file *is* its export path: the chooser hands the
             // decrypted original to any app the user picks (ADR-065).
             shareLabel = if (kind == GalleryKind.FILE) {
@@ -324,3 +383,39 @@ fun MediaViewerScreen(
         )
     }
 }
+
+/**
+ * Panel enter/exit, matching the app-wide MotionTokens scale.
+ *
+ * Duplicated rather than imported: MotionTokens lives in :app, and feature
+ * modules may not depend on it (R1 keeps dependencies one-directional). These
+ * two values are the same 200/150 pair used everywhere else, so a panel on this
+ * screen moves like a panel on any other.
+ */
+private const val ENTER_MS = 200
+private const val EXIT_MS = 150
+
+/**
+ * Alpha for the share button's hairline.
+ *
+ * The stock outline is the neutral `outline`; sharing is the cool partner hue,
+ * so its hairline is that hue at reduced alpha rather than a second solid colour.
+ */
+private const val OUTLINE_ALPHA = 0.5f
+
+/**
+ * Spring and tween specs with the same values as `:app`'s
+ * `ui/theme/MotionTokens.kt`.
+ *
+ * `MotionTokens` lives in `:app` and a feature module must not depend on it
+ * (docs/DEVELOPMENT.md §15.2: 「feature 内需要同样的时长时，用同值常量并在
+ * 注释里说明来源，不要 import」). Retune `:app`'s tokens and these must follow.
+ *
+ * The rule the app follows: opacity and colour get a tween, because an
+ * overshooting alpha or colour looks like a rendering bug; anything that moves
+ * or resizes gets a spring, because the settle is what gives it mass.
+ */
+
+/** `MotionTokens.soft()` — a large surface, softer and slower than a glide. */
+private fun <T> soft(): SpringSpec<T> =
+    spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessLow)

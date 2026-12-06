@@ -9,6 +9,9 @@ import android.graphics.BitmapFactory
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -25,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -45,6 +49,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.meteor.memory.R
+import com.meteor.memory.ui.components.MeteorReveal
+import com.meteor.memory.ui.theme.LocalAccents
+import com.meteor.memory.ui.theme.LocalAnimationsEnabled
+import com.meteor.memory.ui.theme.MotionTokens
 import kotlinx.coroutines.launch
 
 /**
@@ -69,6 +77,8 @@ internal fun DiaryShareDialog(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val accents = LocalAccents.current
+    val animationsEnabled = LocalAnimationsEnabled.current
     val clipLabel = stringResource(R.string.diary_share_clip_label)
     val chooserLabel = stringResource(R.string.diary_share_chooser)
     val albumName = stringResource(R.string.app_name)
@@ -158,6 +168,21 @@ internal fun DiaryShareDialog(
     }
 
     val pagerState = rememberPagerState(pageCount = { pages.size })
+    // 预览框的描边跟着当前页轮换色相：换页时是一个可感知的颜色过渡，而不是
+    // 一次看不出变化的换图。颜色用 state() 的补间——按 MotionTokens 的说法，
+    // 颜色过冲看起来像渲染故障；粗细则用弹簧，拖动时收细、落定后回来。
+    // 两者都受 LocalAnimationsEnabled 约束：关掉动效时直接到位。
+    val previewAccent = accents.at(pagerState.currentPage)
+    val previewBorder by animateColorAsState(
+        targetValue = previewAccent.base.copy(alpha = 0.4f),
+        animationSpec = if (animationsEnabled) MotionTokens.state() else snap(),
+        label = "share-preview-border",
+    )
+    val previewBorderWidth by animateDpAsState(
+        targetValue = if (pagerState.isScrollInProgress) 1.dp else 2.dp,
+        animationSpec = if (animationsEnabled) MotionTokens.bouncy() else snap(),
+        label = "share-preview-border-width",
+    )
 
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
@@ -179,8 +204,8 @@ internal fun DiaryShareDialog(
                             .verticalScroll(rememberScrollState())
                             .clip(previewShape)
                             .border(
-                                width = 1.dp,
-                                color = MaterialTheme.colorScheme.outlineVariant,
+                                width = previewBorderWidth,
+                                color = previewBorder,
                                 shape = previewShape,
                             ),
                     ) {
@@ -209,7 +234,7 @@ internal fun DiaryShareDialog(
                             .fillMaxWidth()
                             .padding(horizontal = 2.dp),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = accents.teal.base,
                     )
                 }
                 Text(
@@ -217,8 +242,11 @@ internal fun DiaryShareDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                if (busy) {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                MeteorReveal(visible = busy) {
+                    LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = accents.amber.base,
+                    )
                 }
                 when (val current = status) {
                     ShareStatus.Idle -> Unit
@@ -229,7 +257,7 @@ internal fun DiaryShareDialog(
                             stringResource(R.string.diary_share_saved, albumName)
                         },
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = accents.sage.base,
                     )
                     ShareStatus.PermissionDenied -> Text(
                         text = stringResource(R.string.diary_share_permission_needed),
@@ -239,7 +267,7 @@ internal fun DiaryShareDialog(
                     ShareStatus.Failed -> Text(
                         text = stringResource(R.string.diary_share_save_failed),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
+                        color = accents.coral.base,
                     )
                 }
             }
@@ -250,12 +278,21 @@ internal fun DiaryShareDialog(
                 onClick = sendShare,
                 enabled = !busy,
                 shape = RoundedCornerShape(20.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = accents.sky.base,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                ),
             ) {
                 Text(text = stringResource(R.string.diary_share_send))
             }
         },
         dismissButton = {
-            TextButton(onClick = onSaveClick, enabled = !busy) {
+            // 「保存到本地」保持低调的文字按钮，颜色跟分享页的辅助色相统一。
+            TextButton(
+                onClick = onSaveClick,
+                enabled = !busy,
+                colors = ButtonDefaults.textButtonColors(contentColor = accents.teal.base),
+            ) {
                 Text(text = stringResource(R.string.diary_share_save))
             }
         },

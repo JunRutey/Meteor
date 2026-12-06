@@ -3,6 +3,8 @@ package com.meteor.memory.feature.question
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -76,7 +78,8 @@ internal fun QuestionReminderEditor(
                 text = stringResource(R.string.question_reminder_section),
                 modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
+                // 小标题跟着它管的内容走：提醒归 tertiary，主色留给问题与保存按钮。
+                color = MaterialTheme.colorScheme.tertiary,
             )
             Text(
                 text = stringResource(
@@ -101,12 +104,33 @@ internal fun QuestionReminderEditor(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             contentPadding = PaddingValues(vertical = 2.dp),
         ) {
-            items(reminders, key = { it.at.toString() }) { row ->
-                ReminderChip(row = row, onRemove = { onRemove(row.at) })
+            items(
+                items = reminders,
+                // key 是提醒的时刻本身，不含下标：删掉中间一条不会让后面的 chip 全部重建。
+                key = { it.at.toString() },
+            ) { row ->
+                ReminderChip(
+                    row = row,
+                    onRemove = { onRemove(row.at) },
+                    modifier = if (animationsEnabled) {
+                        // 弹簧只管走位，淡入淡出仍是 tween（透明度过冲看起来像渲染错误）。
+                        Modifier.animateItem(
+                            fadeInSpec = QuestionMotion.itemIn(),
+                            placementSpec = QuestionMotion.glide(),
+                            fadeOutSpec = QuestionMotion.itemOut(),
+                        )
+                    } else {
+                        Modifier
+                    },
+                )
             }
             if (!limitReached) {
                 item(key = "add-reminder") {
-                    AddReminderChip(onClick = { pickerOpen = !pickerOpen })
+                    AddReminderChip(
+                        onClick = { pickerOpen = !pickerOpen },
+                        open = pickerOpen,
+                        animationsEnabled = animationsEnabled,
+                    )
                 }
             }
         }
@@ -114,12 +138,15 @@ internal fun QuestionReminderEditor(
         AnimatedVisibility(
             visible = pickerOpen,
             enter = if (animationsEnabled) {
-                expandVertically(expandFrom = Alignment.Top) + fadeIn()
+                // 面板是整块面积：展开用 soft 弹簧，透明度仍用 tween。
+                expandVertically(expandFrom = Alignment.Top, animationSpec = QuestionMotion.soft()) +
+                    fadeIn(animationSpec = QuestionMotion.itemIn())
             } else {
                 EnterTransition.None
             },
             exit = if (animationsEnabled) {
-                shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut()
+                shrinkVertically(shrinkTowards = Alignment.Top, animationSpec = QuestionMotion.soft()) +
+                    fadeOut(animationSpec = QuestionMotion.itemOut())
             } else {
                 ExitTransition.None
             },
@@ -140,14 +167,22 @@ internal fun QuestionReminderEditor(
 private fun ReminderChip(
     row: ReminderRow,
     onRemove: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val removeLabel = stringResource(R.string.question_reminder_remove)
+    // 提醒是「之后要发生的事」：待生效的 chip 落在 tertiary 上，和问题（primary）、
+    // 回答（secondary）都不是同一个色相。过期的不再是安排，退回中性灰，不占色相。
+    val container = if (row.expired) {
+        MaterialTheme.colorScheme.surfaceContainerHigh
+    } else {
+        MaterialTheme.colorScheme.tertiaryContainer
+    }
     val contentColor = if (row.expired) {
         MaterialTheme.colorScheme.onSurfaceVariant
     } else {
-        MaterialTheme.colorScheme.onSurface
+        MaterialTheme.colorScheme.onTertiaryContainer
     }
-    Surface(shape = ChipShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+    Surface(modifier = modifier, shape = ChipShape, color = container, contentColor = contentColor) {
         Row(
             modifier = Modifier
                 .height(CHIP_HEIGHT.dp)
@@ -164,7 +199,7 @@ private fun ReminderChip(
                 Text(
                     text = stringResource(R.string.question_reminder_expired),
                     fontSize = 10.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = contentColor,
                 )
             }
             Box(
@@ -174,24 +209,46 @@ private fun ReminderChip(
                     .semantics { contentDescription = removeLabel },
                 contentAlignment = Alignment.Center,
             ) {
-                CrossGlyph(
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                CrossGlyph(tint = contentColor)
             }
         }
     }
 }
 
 @Composable
-private fun AddReminderChip(onClick: () -> Unit) {
-    val tint = MaterialTheme.colorScheme.primary
+private fun AddReminderChip(
+    onClick: () -> Unit,
+    open: Boolean,
+    animationsEnabled: Boolean,
+) {
+    // 「加一条」和它展开出来的时间选择器是同一件事，所以同色相（tertiary）。
+    // 面板开着时整块 chip 变成填充态：颜色过渡用 tween（state()），过冲会像渲染错误。
+    val container by animateColorAsState(
+        targetValue = if (open) {
+            MaterialTheme.colorScheme.tertiaryContainer
+        } else {
+            MaterialTheme.colorScheme.surface
+        },
+        animationSpec = if (animationsEnabled) QuestionMotion.state() else snap(),
+        label = "questionAddReminderContainer",
+    )
+    val border by animateColorAsState(
+        targetValue = if (open) {
+            MaterialTheme.colorScheme.tertiary
+        } else {
+            MaterialTheme.colorScheme.tertiary.copy(alpha = 0.45f)
+        },
+        animationSpec = if (animationsEnabled) QuestionMotion.state() else snap(),
+        label = "questionAddReminderBorder",
+    )
+    val tint = MaterialTheme.colorScheme.tertiary
     Surface(
         modifier = Modifier
             .height(CHIP_HEIGHT.dp)
             .clickable(onClick = onClick),
         shape = ChipShape,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        color = container,
+        border = BorderStroke(1.dp, border),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp),

@@ -783,7 +783,58 @@ v0.4 交付的是基于纯 Compose 的 Markdown 实现，将来换第三方富�
 - `LocalDynamicColorEnabled`（默认 `false`）——只有 Material You 壁纸色真正生效时才为 `true`；
   手绘纸张渐变的地方要检查它。
 
-颜色定义在 `MeteorTheme.kt` 的 `MeteorDark` / `MeteorLight`，形状在 `MeteorShapes`。
+此外还有两个与配色相关的 local：
+
+- `LocalAccents`——当前配色的六个强调色角色（`sky` / `teal` / `sage` / `amber` /
+  `coral` / `iris`）。**要给"某个类别"上色时读它，不要拿 `colorScheme.tertiary` 顶替。**
+  每个角色是 `Accent(base, container, onContainer)`：`base` 画图标与小色块，
+  `container` 做底色，`onContainer` 是画在底色上的文字。
+- `LocalPaletteId`——当前配色的 id，只有配色选择器需要读。
+
+### §15.1.1 配色注册表
+
+配色定义在 `MeteorPalettes.kt`，形状在 `MeteorTheme.kt` 的 `MeteorShapes`。
+
+| 类型 | 作用 |
+|---|---|
+| `Accent` | 一个强调色角色：色相 + 柔和底色 + 底色上的墨色 |
+| `MeteorAccents` | 六个强调色角色，按冷→暖排列；`at(index)` 会回绕 |
+| `MeteorPalette` | 一套完整配色：明暗两个 `ColorScheme` + 两组强调色 |
+| `MeteorPaletteId` | 注册表；`id.palette` 解析成 `MeteorPalette` |
+
+**配色是数据，主题只负责解析。** 屏幕不写死任何色值，也不判断"当前是哪套配色"——
+它只读 `MaterialTheme.colorScheme` 与 `LocalAccents`，所以切换配色不需要改任何屏幕。
+
+**色值由求解器生成，不是手调的。** 每套配色都满足：强调色在浅色与深色表面上 ≥ 4.5:1，
+`onContainer` 与正文墨色 ≥ 7:1。改配色时**必须重新求解并复算对比度**，
+手改单个色值会让该配色的保证失效。
+
+`feature-*` 模块**不能**读这些类型（§3.1，R1）。feature 里要上色就用
+`MaterialTheme.colorScheme` 的角色——每套配色的 `primary` / `secondary` / `tertiary`
+本身就是三个不同色相，足够区分语义。
+
+### §15.1.2 共享骨架组件
+
+`ui/components/MeteorComponents.kt` 是全应用共用的视觉词汇：
+`MeteorPage`、`MeteorCard`、`MeteorSectionHeader`、`MeteorChip`、`MeteorIconTile`、
+`MeteorEmptyState`、`MeteorHeaderWash`、`MeteorReveal`、`MeteorProgress`，
+以及 `MeteorRadii` / `MeteorSpacing` 两个刻度。
+
+**新屏幕从这些组件拼起来，不要自己写卡片圆角、间距或空状态。**
+改这里等于给全应用换肤。
+
+### §15.1.3 装饰层
+
+`ui/decor/MeteorBackdrop.kt` 提供五种装饰背景：极光、函数曲线、几何、轨道、绽放。
+
+三条纪律：
+
+1. **装饰不承载信息**——不是控件、不是标签、不是状态指示，因此**不加语义节点**。
+2. **颜色来自 `LocalAccents`**——装饰跟随配色与动态取色，调用方不必分支。
+3. **永不画不透明色**——填充保持低透明度，文字对比度由表面决定，不由装饰决定。
+
+`MeteorRoot` 已铺一层全局极光；页面内**不要**再叠一层全屏极光。
+要页面级装饰就用另外四种，且只做局部。
 
 ### §15.2 动效 token
 
@@ -798,6 +849,12 @@ v0.4 交付的是基于纯 Compose 的 Markdown 实现，将来换第三方富�
 | `slide()` | 300 ms, EmphasizedDecelerate | 设置详情页横滑 |
 | `state()` | 200 ms, Standard | 留在屏上的控件改高度/颜色/偏移 |
 | `item()` | 250 ms, Decelerate | 列表项增删移 |
+| `bouncy()` | 弹簧，中阻尼 + 中低刚度 | 小元素对点击的反应：胶囊、勾选、图标 |
+| `glide()` | 弹簧，临界阻尼 + 中低刚度 | **会位移的值的默认选择**：指示器、进度、卡片抬起 |
+| `soft()` | 弹簧，临界阻尼 + 低刚度 | 大面积：底部面板、整宽卡片、页面级容器 |
+
+**透明度与颜色用 tween，会动或会缩放的用弹簧。** tween 规格一旦过冲，看起来就是渲染错误；
+而位移的"落定"过程才让元素显得有质量。弹簧只有这三档，**不要在调用点自建**。
 
 `MotionTokens` 在 `:app`，feature 模块**不能反向依赖**（§3.1）。
 feature 内需要同样的时长时，用同值常量并在注释里说明来源，不要 import。

@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -41,11 +42,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.meteor.memory.R
+import com.meteor.memory.ui.theme.LocalAccents
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -105,6 +109,7 @@ internal fun BirthDatePicker(
     val today = remember { LocalDate.now() }
     val calendar = remember { ChineseLunarCalendar() }
     val locale = LocalLocale.current.platformLocale
+    val accents = LocalAccents.current
     val dateFormatter = remember(locale) {
         DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withLocale(locale)
     }
@@ -233,17 +238,37 @@ internal fun BirthDatePicker(
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (!useLunar) {
-                Button(onClick = {}) {
+                Button(
+                    onClick = {},
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = accents.iris.base,
+                        contentColor = Color.White,
+                    ),
+                ) {
                     Text(text = stringResource(R.string.birth_solar_calendar))
                 }
-                OutlinedButton(onClick = { useLunar = true }) {
+                OutlinedButton(
+                    onClick = { useLunar = true },
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = accents.iris.base),
+                    border = BorderStroke(1.dp, accents.iris.base.copy(alpha = 0.45f)),
+                ) {
                     Text(text = stringResource(R.string.birth_lunar_calendar))
                 }
             } else {
-                OutlinedButton(onClick = { useLunar = false }) {
+                OutlinedButton(
+                    onClick = { useLunar = false },
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = accents.iris.base),
+                    border = BorderStroke(1.dp, accents.iris.base.copy(alpha = 0.45f)),
+                ) {
                     Text(text = stringResource(R.string.birth_solar_calendar))
                 }
-                Button(onClick = {}) {
+                Button(
+                    onClick = {},
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = accents.iris.base,
+                        contentColor = Color.White,
+                    ),
+                ) {
                     Text(text = stringResource(R.string.birth_lunar_calendar))
                 }
             }
@@ -269,6 +294,8 @@ internal fun BirthDatePicker(
             onClick = { pickerExpanded = !pickerExpanded },
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(18.dp),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = accents.iris.base),
+            border = BorderStroke(1.dp, accents.iris.base.copy(alpha = 0.45f)),
         ) {
             Text(text = selectedDateLabel, maxLines = 1)
         }
@@ -406,11 +433,15 @@ internal fun BirthDatePicker(
 
 @Composable
 private fun DateWheelPanel(content: @Composable RowScope.() -> Unit) {
+    val accents = LocalAccents.current
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        // The panel sits inside the picker's iris-tinted card, so it takes the
+        // same hue for its hairline and a faint wash of it for the fill. A
+        // neutral grey panel under an iris card read as a hole in the page.
+        color = accents.iris.container.copy(alpha = 0.35f),
+        border = BorderStroke(1.dp, accents.iris.base.copy(alpha = 0.22f)),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(10.dp),
@@ -433,6 +464,7 @@ private fun <T> DateWheelColumn(
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val accents = LocalAccents.current
     val centerOffsetPx = with(LocalDensity.current) { DateWheelCenterPadding.roundToPx() }
     val settledIndex = selectedIndex.coerceIn(0, (options.size - 1).coerceAtLeast(0))
     fun restOffset(index: Int): Int = if (index == 0) 0 else -centerOffsetPx
@@ -468,7 +500,7 @@ private fun <T> DateWheelColumn(
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = accents.iris.base,
         )
         LazyColumn(
             modifier = Modifier.fillMaxWidth().height(144.dp),
@@ -493,9 +525,9 @@ private fun <T> DateWheelColumn(
                             .clip(RoundedCornerShape(12.dp))
                             .background(
                                 if (selected) {
-                                    MaterialTheme.colorScheme.primaryContainer
+                                    accents.iris.container
                                 } else {
-                                    MaterialTheme.colorScheme.surface
+                                    MaterialTheme.colorScheme.surface.copy(alpha = 0.6f)
                                 },
                             )
                             .clickable {
@@ -505,8 +537,9 @@ private fun <T> DateWheelColumn(
                     ) {
                         Text(
                             text = optionLabel(option),
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                             color = if (selected) {
-                                MaterialTheme.colorScheme.onPrimaryContainer
+                                accents.iris.onContainer
                             } else {
                                 MaterialTheme.colorScheme.onSurface
                             },
