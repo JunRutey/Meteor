@@ -117,7 +117,7 @@ class UpdateService(
                     _state.value = UpdateState.UpToDate
                     return@launch
                 }
-                if (!offers(release, channel)) {
+                if (!offers(candidate = release, current = currentVersion, channel = channel)) {
                     appLog.info(TAG, "up to date, latest=${release.version}")
                     _state.value = UpdateState.UpToDate
                     return@launch
