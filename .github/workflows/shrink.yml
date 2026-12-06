@@ -115,9 +115,13 @@ jobs:
             # See ADR-080: the base is the NEXT stable version, i.e. the
             # committed version bumped by one patch (1.8.1 -> 1.8.2).
             #
-            # The committed version must still be the last *published* stable
-            # one for this to be right; §18.1 bumps it in a dedicated commit
-            # right before a release, and the guard below refuses anything else.
+            # ADR-083 caps that bump at the committed version: once the release
+            # bump has landed — the release pull request carries it (§18.1 does
+            # it in a dedicated commit right before the tag) — this batch IS
+            # the release being prepared, so the base is the committed version
+            # itself. Bumping anyway is what named 1.9.0's own candidate
+            # `1.9.1-rc.93.x`: it outranked 1.9.0 and dodged the post-release
+            # cleanup, because 1.9.1 > 1.9.0.
             LATEST_STABLE="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" \
               --jq '.tag_name' 2>/dev/null | sed 's/^v//' || true)"
             if [ -n "$LATEST_STABLE" ] && [ "$LATEST_STABLE" != "$BASE" ]; then
@@ -127,8 +131,26 @@ jobs:
               echo "::warning::已发布的正式版是 ${LATEST_STABLE}，但仓库里写的是 ${BASE}；预发行基线将按 ${BASE} 计算"
             fi
 
+            # Per-segment numeric comparison, not string comparison: 1.10.0
+            # must count as newer than 1.9.0. Only consulted while
+            # LATEST_STABLE is known; on an empty value the +1 patch guess
+            # stays in charge, which is ADR-080's safe direction (a baseline
+            # that overshoots by one only leaks past cleanup — an inverted one
+            # would break the preview channel).
+            newer3() {
+              local a1 a2 a3 b1 b2 b3
+              IFS=. read -r a1 a2 a3 <<< "$1"
+              IFS=. read -r b1 b2 b3 <<< "$2"
+              if [ "$a1" -ne "$b1" ]; then [ "$a1" -gt "$b1" ]; return; fi
+              if [ "$a2" -ne "$b2" ]; then [ "$a2" -gt "$b2" ]; return; fi
+              [ "$a3" -gt "$b3" ]
+            }
             NEXT="$(printf '%s' "$BASE" | awk -F. '{printf "%s.%s.%d", $1, $2, $3 + 1}')"
-            VERSION="${NEXT}-rc.${PR}.${SHA7}"
+            BASELINE="$NEXT"
+            if [ -n "$LATEST_STABLE" ] && newer3 "$BASE" "$LATEST_STABLE"; then
+              BASELINE="$BASE"
+            fi
+            VERSION="${BASELINE}-rc.${PR}.${SHA7}"
             CHANNEL="prerelease"
           else
             PR="0"
