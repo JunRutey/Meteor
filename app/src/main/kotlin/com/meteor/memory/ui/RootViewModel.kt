@@ -217,7 +217,13 @@ class RootViewModel @Inject constructor(
             updateService.state.collect { state ->
                 when (state) {
                     is UpdateState.Available ->
-                        askAboutUpdate(state.versionName, state.manual, state.notes, state.channel)
+                        askAboutUpdate(
+                            versionName = state.versionName,
+                            manual = state.manual,
+                            notes = state.notes,
+                            channel = state.channel,
+                            isRollback = state.isRollback,
+                        )
                     is UpdateState.Downloading -> updateDownloadProgress(state)
                     is UpdateState.ReadyToInstall -> finishForegroundDownload(state.versionName)
                     is UpdateState.Failed -> {
@@ -520,6 +526,7 @@ class RootViewModel @Inject constructor(
         manual: Boolean,
         notes: String,
         channel: UpdateChannel,
+        isRollback: Boolean,
     ) {
         // The automatic launch check asks once per process; a manual 「检查更新」
         // must be able to bring the dialog back after 「稍后再说」, otherwise the
@@ -531,8 +538,11 @@ class RootViewModel @Inject constructor(
             appLog.info(UPDATE_TAG, "version $versionName is skipped, no prompt")
             return
         }
-        appLog.info(UPDATE_TAG, "asking about update $versionName (manual=$manual channel=$channel)")
-        _updatePrompt.value = UpdatePrompt(versionName, notes, channel)
+        appLog.info(
+            UPDATE_TAG,
+            "asking about update $versionName (manual=$manual channel=$channel rollback=$isRollback)",
+        )
+        _updatePrompt.value = UpdatePrompt(versionName, notes, channel, isRollback)
     }
 
     /** 「立即更新」: keeps the dialog open as a foreground progress bar. */
@@ -696,6 +706,12 @@ data class UpdatePrompt(
      * replaces the installed stable app, so the dialog warns about it.
      */
     val channel: UpdateChannel = UpdateChannel.STABLE,
+    /**
+     * True when accepting this prompt steps *back* to the stable series
+     * (ADR-081). The dialog says 「退回」 and explains why, instead of promising
+     * an upgrade that is really a downgrade.
+     */
+    val isRollback: Boolean = false,
 )
 
 /**

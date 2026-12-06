@@ -69,6 +69,19 @@ internal sealed interface UpdateState {
          * warning when installing it replaces an existing stable build.
          */
         val channel: UpdateChannel = UpdateChannel.STABLE,
+        /**
+         * True when this release is **older** than the installed build, i.e. the
+         * person is deliberately stepping back to the stable series after
+         * running a prerelease (ADR-081).
+         *
+         * Such a step is offered by the stable channel on purpose: a prerelease
+         * is named after the version it will land in (`1.8.2-rc.x`), so it sorts
+         * above the current stable `1.8.1` and the stable channel would
+         * otherwise answer 「已是最新」 to someone who just switched back and
+         * wanted out. The UI says 「退回」 instead of 「更新」, and the install is
+         * still a plain overwrite because every build shares one `versionCode`.
+         */
+        val isRollback: Boolean = false,
     ) : UpdateState
 
     /**
@@ -162,6 +175,31 @@ internal fun parseReleaseMetadata(
  */
 internal fun isPrereleaseVersionName(versionName: String): Boolean =
     ReleaseVersion.parse(versionName)?.isPrerelease == true
+
+/**
+ * Whether the updater should offer [candidate] to an install running
+ * [current] while following [channel] (ADR-081).
+ *
+ * The two channels answer a subtly different question, and conflating them is
+ * what made the stable channel refuse to let a prerelease user leave:
+ *
+ * - **Prerelease channel — "is there something newer?"** The candidate must
+ *   outrank the installed build. This is what keeps a person on `1.8.2-rc.88`
+ *   from being re-prompted about that very build, and from being walked
+ *   backwards through the series.
+ * - **Stable channel — "what is the newest stable, if I am not on it?"** An
+ *   ordinary ordering test is wrong here. A prerelease is named after the
+ *   version it will land in (`1.8.2-rc.x` above stable `1.8.1`), so someone on a
+ *   prerelease would be told 「已是最新」 forever and could never step back.
+ *   Switching to the stable channel *is* the request to be on the stable
+ *   release, so any stable build other than the running one is offered — and
+ *   going backwards is labelled a rollback by the caller.
+ */
+internal fun offers(candidate: ReleaseMetadata, current: ReleaseVersion, channel: UpdateChannel): Boolean =
+    when (channel) {
+        UpdateChannel.PRERELEASE -> candidate.version > current
+        UpdateChannel.STABLE -> candidate.version != current
+    }
 
 /**
  * Picks the release a [channel] install may move to from GitHub's `/releases`
