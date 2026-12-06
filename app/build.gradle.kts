@@ -30,7 +30,7 @@ val presetVersionName = providers.gradleProperty("meteor.versionName").orNull
  * Kotlin, and a silently empty read there would tag a prerelease with a stable
  * version number. Renaming this val means updating `.github/workflows/ci.yml`.
  */
-val COMMITTED_VERSION_NAME = "1.8.2"
+val COMMITTED_VERSION_NAME = "1.9.0"
 
 /**
  * Shapes a version name may take (ADR-079): a plain semantic version, optionally
@@ -61,7 +61,7 @@ android {
         applicationId = "com.meteor.memory"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 48
+        versionCode = 49
         versionName = presetVersionName ?: COMMITTED_VERSION_NAME
     }
 
