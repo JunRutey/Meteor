@@ -40,10 +40,11 @@ Meteor 是本地优先的个人记忆档案。以下不变量**任何改动都�
 `gradle/` 下只有 `libs.versions.toml`，**没有** `gradlew`、`gradlew.bat`、`gradle/wrapper/`。
 这是有意的：CI 通过 `gradle/actions/setup-gradle` 注入固定版本。
 
-- CI 使用的 Gradle 版本：**9.6.0**（`.github/workflows/` 下 `ci.yml`、`codeql.yml`、
-  `release.yml`、`dependency-submission.yml` 四处一致）。
+- CI 使用的 Gradle 版本：**9.6.0**（`.github/workflows/` 下 `ci.yml`、`shrink.yml`、
+  `codeql.yml`、`release.yml`、`dependency-submission.yml` 五处一致；
+  `prerelease.yml` 不含 Gradle）。
 - AGP 9.5.x 的最低要求是 Gradle 9.6.0（升级记录见 [ADR-077](adr/ADR-077-agp9-build-chain-upgrade.md)），
-  升级 AGP 时必须同步核对这四个 workflow。
+  升级 AGP 时必须同步核对这五个 workflow。
 - 本地想构建的话，自行安装 ≥9.6.0 的 Gradle 并直接执行 `gradle <task>`。
 
 ### §2.2 验证以 CI 为准
@@ -60,38 +61,92 @@ gh run view <run-id> --log-failed
 - 维护者本机（JDK 17 / 仅 android-35）与 CI 环境不一致，因此**在那台机器上不启动 Gradle**；
   这条是个人环境限制，不是仓库级规范，其他开发者可自由本地构建。
 
-### §2.3 CI 做什么
+### §2.3 六个工作流分别做什么
 
-`CI` 工作流三个 job：
+Actions 页面上看到的就是这六个（外加 `Dependabot Updates`，它由
+`.github/dependabot.yml` 驱动，不是我们写的工作流）。工作流的显示名都带中文后缀，
+这样列表里不用点进去就能看懂：
 
-1. `module-graph` — 只跑 `tools/check-module-graph.sh`，不启动 Gradle。校验 §3 的依赖边。
-2. `verify`（显示名 `Build / Test / Lint`）— 一条 Gradle 命令，`needs: module-graph`：
+| 工作流（显示名） | 一句话用途 | 什么时候跑 | 产出 |
+| --- | --- | --- | --- |
+| `CI · 快速校验` | 开发期快速反馈 | 任意分支推送、PR、手动 | 调试包 + 测试/lint 报告 |
+| `Shrink · R8 收缩与签名` | 真正的发包前验证 | **仅** PR（含草稿）、`main` 推送、手动 | R8 签名包 + `build-info.json` |
+| `Prerelease · 预发行发布` | 把 Prerelease 发出去 | `Shrink` 成功后自动 | 一条 `prerelease: true` 的 Release |
+| `Release · 正式版发布` | 发正式版 | 推 `v<major>.<minor>.<patch>` tag、手动 | 正式 Release（累积保留） |
+| `CodeQL · 安全扫描` | 静态安全扫描 | 推 `main`、PR、每周定时、手动 | CodeQL 告警 |
+| `Dependency submission · 依赖图提交` | 给 Dependabot 喂材料 | 推 `main`、每周定时、手动 | 提交到依赖图 |
+
+下面三节是各自的细节。为什么 R8 不放在 `CI` 里，见 §2.5。
+
+#### `CI · 快速校验` 的三个 job（[ADR-079](adr/ADR-079-branch-ci-and-prerelease-channels.md)）
+
+1. `module-graph`（显示名 `Module graph`）— 只跑 `tools/check-module-graph.sh`，不启动 Gradle。
+   校验 §3 的依赖边。
+2. `workflow-lint`（显示名 `Workflow lint`）— 用 `actionlint` 检查 `.github/workflows/` 自身。
+   一个写错的 `if:`/`needs:` 以前表现为「作业被静默跳过」，现在会红。
+3. `verify`（显示名 `Build / Test / Lint`）— 一条 Gradle 命令，`needs: module-graph`：
 
 ```bash
 gradle :app:assembleDebug testDebugUnitTest :app:lintDebug --stacktrace --no-daemon
 ```
 
-3. `shrink`（显示名 `Release shrink (R8)`）— 同样 `needs: module-graph`，与 `verify` **并行**：
+R8 那条线在**另一个工作流** `Shrink · R8 收缩与签名` 里（[ADR-079](adr/ADR-079-branch-ci-and-prerelease-channels.md) §二.2）：
+
+`release-shrink`（显示名 `Release shrink (R8)`）— **只在 PR、`main` 推送与手动派发时触发**，
+开发分支推送根本不启动这个工作流：
 
 ```bash
-gradle :app:assembleRelease --stacktrace --no-daemon
+gradle :app:assembleRelease -Pmeteor.versionName=<预发行或正式版版本号> --stacktrace --no-daemon
 ```
 
-随后校验 `app/proguard-rules.pro` 仍保留 `-keepclassmembers enum *`（§8.3）。
+随后依次校验：`app/proguard-rules.pro` 仍保留 `-keepclassmembers enum *`（§8.3）、
+APK 里读回的 `versionName` 与注入值一致、`main` 上必须已签名；
+最后把 APK 与 `build-info.json` 作为 `meteor-release-apk` 构件上传。
 
-**为什么拆成两个 job**：`:app:assembleRelease` 必须在 CI 里跑 —— release 变体开了 R8 + 资源压缩，
-只在发 tag 时才第一次执行收缩规则的话，规则写错会表现为"发版失败"而不是"PR 失败"。
-但 R8 加资源收缩在这个 16 模块工程里单独就要 3 分钟以上，原先它与 debug 构建串在同一条命令里，
-等于让每个 PR 都等收缩器跑完才出结论。拆开后收缩覆盖面一点没少，却不再占评审关键路径。
+`Prerelease · 预发行发布` 依赖的是 `Shrink` 的成功（不是 `CI`）：它要的就是那个 R8 构件，
+而「`Shrink` 绿」本身就等价于「R8 在这个 commit 上跑通了」。
+改名时必须同步改 `prerelease.yml` 里的 `on.workflow_run.workflows`，否则预发行会静默停摆。
 
-> 仓库当前**没有**配置 `main` 的分支保护，所以 job 名目前只出现在 checks 列表里。
-> 将来若把 `Module graph`、`Build / Test / Lint`、`Release shrink (R8)` 设为必选检查，
-> 改这三处 `name:` 之前必须先改保护规则，否则 `main` 会直接推不上去。
+### §2.4 分支、PR 与门禁
 
-`CodeQL` 工作流用同一 Gradle 版本做手动构建追踪。`Release` 工作流只在推 `v*` 标签时触发（§18）。
-`Dependency submission` 工作流把 Gradle 依赖图提交给 GitHub（§8.4）。
+`main` 受分支保护（[ADR-079](adr/ADR-079-branch-ci-and-prerelease-channels.md)）：
 
-### §2.4 配置缓存的取舍
+- 只能经 PR 合入，且 **PR 必须与 `main` 同步**（`required_status_checks.strict`）。
+  这条由平台强制，意味着「基于最新 main 再过一遍 CI」不需要靠自觉。
+- 必选检查：`Module graph`、`Build / Test / Lint`、`Release shrink (R8)`。
+  **改这三处 `name:` 之前必须先改保护规则**，否则 `main` 会直接推不上去。
+- 管理员可绕过（`enforce_admins: false`），仅供 CI 自身故障时救火。
+- 不允许强推、不允许删除 `main`。
+
+功能分支（`feat/<name>`）的流程：
+
+1. 推分支 → 只跑 `CI · 快速校验`（`Module graph` + `Workflow lint` + `Build / Test / Lint`），不等 R8；
+2. 开 **草稿** PR → `Shrink · R8 收缩与签名` 照常跑 R8（草稿不发预发行，但要验证收缩规则）；
+3. 转**正式** PR → `Prerelease · 预发行发布` 在 `Shrink` 绿了之后自动生成一条预发行（§18.4）；
+4. 合并后 `main` 上再跑一次全量（含 R8），且必须签名。
+
+### §2.5 为什么 R8 必须是独立工作流
+
+这一节记的是**实测踩到的坑**，不是设计偏好。
+
+第一版把 R8 写成 `ci.yml` 里带 `if:` 的作业（草稿、分支推送都跳过）。实测结果是：
+**被 `if:` 跳过的作业仍然会发布一条 check run，而 GitHub 把 `skipped` 算作必选检查通过。**
+于是同一个 commit 上同时出现了 `Release shrink (R8)` 的 `skipped`（来自分支推送）
+和 `success`（来自 PR）两条记录——门槛可以被那条跳过记录满足。
+
+因此 `Release shrink (R8)` 挪进「分支推送根本不触发」的 `shrink.yml`：
+这个检查名只可能由一次真实的 R8 运行产生。
+
+同一条语义还决定了两处细节：
+
+- **PR 触发不设 `paths-ignore`**：被路径过滤掉的 PR 会让必选检查**从未上报**，
+  停在 `Expected` 一直卡住合并。`skipped` 算通过、`Expected` 算卡住，两个都不能用。
+- **草稿 PR 也跑 R8**：草稿跳过一次，就会在同一个 SHA 上留下可被利用的记录。
+
+> 推论：以后新增必选检查时，先确认它在**每一条能合入的路径**上都会产生一条
+> 真实结论，而不是靠 `if:` 跳过。
+
+### §2.6 配置缓存的取舍
 
 `gradle.properties` 里 `org.gradle.configuration-cache=true`，并用
 `org.gradle.configuration-cache.problems=warn` 兜底：配置缓存是优化项，不是正确性要求，
@@ -872,10 +927,13 @@ feature 内需要同样的时长时，用同值常量并在注释里说明来源
 ### §18.1 流程
 
 1. 功能合进 `main`，CI 全绿。
-2. **单独一次提交**改 `app/build.gradle.kts` 的 `versionCode` 与 `versionName`。
+2. **单独一次提交**改 `app/build.gradle.kts` 的 `versionCode` 与 `versionName`
+   （tag 是 `v1.8.2`、`versionName` 是 `1.8.2`，两者只差前缀 `v`；
+   发布时由 tag 推导 `versionName`，所以这一步与实际发出去的版本号必须一致）。
 3. **单独一次提交**写 `docs/releases/<tag>.md`，并同步 `app/src/main/assets/changelog.md`。
 4. 推 `main`，确认 CI 绿灯。
 5. 打附注标签并推送，触发 `Release`。
+6. 标签必须指向 `main` 上的提交，否则 `Release` 直接失败。
 
 ```bash
 git tag -a v1.6.0 -m "v1.6.0: 一句话概括"
@@ -891,8 +949,81 @@ git push origin v1.6.0
 
 ### §18.3 Release 工作流还做了什么
 
-校验四个签名 secret 存在 → 解码 keystore → `:app:assembleRelease` →
-**核对 APK 签名证书 SHA-256**（必须等于仓库内硬编码的期望值）→ 读发布说明 → 交叉校验更新日志。
+按顺序：
+
+1. **标签形状守卫** — 必须是 `v<major>.<minor>.<patch>`，预发行标签直接失败；
+2. **标签必须在 `main` 上** — `git merge-base --is-ancestor`，杜绝从功能分支发正式版；
+3. 校验四个签名 secret 存在 → 解码 keystore；
+4. `:app:assembleRelease -Pmeteor.versionName=<tag 去掉 v>`，
+   并从 APK 读回 `versionName` 断言一致（防止 `-P` 被静默忽略）；
+5. **核对 APK 签名证书 SHA-256**，期望值来自 `tools/expected-signer.sha256`，
+   与预发行通道共用一份；
+6. 读发布说明 → 交叉校验更新日志 → 发布（`prerelease: false`、`make_latest: true`）。
+
+### §18.4 预发行（开发预览版）
+
+**不需要发版动作**：转正式 PR、`Shrink` 绿了之后 `Prerelease · 预发行发布` 自动发布
+（[ADR-079](adr/ADR-079-branch-ci-and-prerelease-channels.md)）。
+
+| 项目 | 正式版 | 预发行 |
+| --- | --- | --- |
+| tag | `v1.8.2` | `v1.8.2-rc.82.ec8c49e` |
+| `versionName` | `1.8.2` | `1.8.2-rc.82.ec8c49e` |
+| `versionCode` | `app/build.gradle.kts` 里的值 | **同一个值**（不单独递增） |
+| 数量 | 累积保留 | 每个 PR 只留最新；被正式版取代、PR 关闭都清理 |
+| 发布说明 | 必须手写 `docs/releases/<tag>.md` | 工作流用中文模板生成（提交标题列表） |
+| 应用内可见 | 两个渠道都能看到 | 只有「开发预览版」渠道 |
+
+**预发行的基线是「下一个正式版号」**，不是仓库里当前写着的那个版本
+（[ADR-080](adr/ADR-080-prerelease-baseline-must-outrank-stable.md)）。
+仓库里 `versionName = "1.8.1"` 时，预发行叫 `1.8.2-rc.87.<sha>`：
+它是要进 1.8.2 的那批改动。
+
+> 这一点搞错的后果很具体：`1.8.1-rc.87.x` 在语义化排序里**低于** 1.8.1，
+> 于是装了正式版 1.8.1 的人切到「开发预览版」渠道，检查结果是「已是最新」，
+> 永远收不到自己的构建——渠道看起来像坏了，其实是版本号算错了。
+
+**正式版发布会清理预发行**：`Release · 正式版发布` 在发布成功后，删除所有
+「基线 ≤ 本次 tag」的预发行（例如发 `v1.8.2` 会删掉 `v1.8.1-rc.*` 与 `v1.8.2-rc.*`），
+基线更高的（正在开发的 `v1.8.3-rc.*`）保留。判定按**版本号**而不是提交祖先关系：
+本仓库用 squash 合并，PR 的提交不是 `main` 的祖先，按祖先判断会一个都删不掉。
+
+门控（任一不满足就跳过，不是失败）：上游 `Shrink` 必须成功、必须是 PR 触发、
+**PR 必须来自本仓库（fork 永不签名发布）**、PR 必须 open/ready/基于 `main`、
+那次运行必须跑的是 PR 当前 head、提交信息没写 `[skip prerelease]`。
+
+> **一次性引导**：`workflow_run` 只对默认分支上已存在的工作流触发。引入该工作流的那次
+> PR 不会产出预发行，合并到 `main` 之后才生效。实测确认：合并后 `main` 的 `Shrink`
+> 成功会触发一次 `Prerelease`，并因为「不是 PR 事件」被正常跳过——那是门控在工作，
+> 不是故障。
+
+**两条硬约束**：
+
+1. **功能分支禁止改 `versionCode` / `versionName`**。改了会让预发行与正式版的
+   `versionCode` 不再相等，装机顺序就只剩一个方向——装了预发行装不回正式版，
+   Android 会以「降级」拒绝安装。
+2. **预发行与正式版同包名，不能同时安装**。安装预发行会覆盖同名的正式版；
+   想回稳定版，在「设置 → 应用更新 → 更新渠道」切回正式版，等下一条正式发布即可。
+
+> **回退是靠安装、不是靠"检查更新"**。预发行基线改成「下一个正式版号」之后
+> （ADR-080），`1.8.2-rc.88` 在排序上高于 `1.8.1`。所以**正式渠道对预发行不按版本号比较**：
+> 切回正式版渠道后点「检查更新」，会直接提供最新正式版（`1.8.1`），弹窗写的是「退回」而不是
+> 「更新」（[ADR-081](adr/ADR-081-stable-channel-offers-rollback.md)）。
+>
+> 两个渠道回答的是不同的问题：预览渠道问「有没有更新的」，正式渠道问「我是不是不在最新正式版上」。
+> 混用会把切回渠道的人永远困在预览版里——这正是最初那个 bug 的另一半。
+
+**预览渠道还要认「毕业」**（[ADR-082](adr/ADR-082-prerelease-channel-prefers-shipped-stable.md)）。
+已装的是预发行、且某个**正式版**比它高时，那批改动已经出货：手上这个构建成了死候选。
+排名会把更新的 `1.8.3-rc.x` 排在 `1.8.2` 前面，于是人从一批已完成的改动跳到另一批评审中的
+改动，永远登不上正式版。所以 `isStableGraduation` 的候选**压过排名结果**，弹窗写
+「正式版 1.8.2 已发布」——它既不是「更新」也不是「退回」，是第三个方向。
+
+两点容易被改坏：
+
+1. 「忽略此版本」只抑制**毕业偏好**，不抑制排名（`graduation?.takeIf { 版本 != skipVersion } ?: best`）。
+   否则一条 skip 记录会让预览渠道永久闭嘴，连真正更新的预发行都收不到。
+2. 毕业**不是渠道切换**：设置里的「开发预览版」保持不变，装成正式版后仍能继续收预发行。
 
 ---
 
@@ -1090,7 +1221,7 @@ feature 的 Composable 一律通过参数接收状态、通过回调向上报告
 
 | 模块 | 关键导出 | 宿主必须提供 |
 |---|---|---|
-| `feature-settings` | `SettingsRepository`、`AppSettings`、`DarkMode`/`FontScale`/`MediaPickerMode`、`SettingsScreen` | `DataStore<Preferences>`；调用三个 `migrate*` 与 `seedPeopleTags` |
+| `feature-settings` | `SettingsRepository`、`AppSettings`、`DarkMode`/`FontScale`/`MediaPickerMode`/`UpdateChannel`、`SettingsScreen` | `DataStore<Preferences>`；调用三个 `migrate*` 与 `seedPeopleTags` |
 | `feature-calendar` | `CalendarScreen`、`CalendarHeader`、`Mood.emoji()` | 全部状态（month/today/moods/…）与所有意图的持久化 |
 | `feature-editor` | `EditorModule`、`MarkdownEditorModule`、`MarkdownField`、`MarkdownPreview`、`MarkdownEditing`、`MarkdownStyles`、`MarkdownReferences`/`LineReference`、`MediaBlockState` | 插入/删除/图片解析回调；`LocalMediaHost` |
 | `feature-media` | `MediaHost`、`ProvideMediaHost`、`MediaThumb`、`VideoPlayerCard`、`AudioPlayerCard`、`MediaPickerScreen`、`MediaStreamDataSource`、`MediaGlyph`/`MediaGlyphKind`、`formatMediaDuration` | 一个 `MediaHost` 实例并包住整棵树 |

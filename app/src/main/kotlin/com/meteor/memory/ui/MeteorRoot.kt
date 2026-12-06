@@ -38,6 +38,7 @@ import com.meteor.memory.R
 import com.meteor.memory.feature.media.ProvideMediaHost
 import com.meteor.memory.feature.settings.DarkMode
 import com.meteor.memory.feature.settings.FontScale
+import com.meteor.memory.feature.settings.UpdateChannel
 import com.meteor.memory.ui.life.OnboardingFlowScreen
 import com.meteor.memory.ui.life.OnboardingLoadFailureScreen
 import com.meteor.memory.ui.decor.BackdropVariant
@@ -215,6 +216,9 @@ fun MeteorRoot(versionName: String, onContentReady: () -> Unit = {}) {
                                 UpdatePromptDialog(
                                     versionName = prompt.versionName,
                                     notes = prompt.notes,
+                                    isPrerelease = prompt.channel == UpdateChannel.PRERELEASE,
+                                    isRollback = prompt.isRollback,
+                                    isGraduation = prompt.isGraduation,
                                     onDownload = viewModel::acceptUpdatePrompt,
                                     onLater = viewModel::dismissUpdatePrompt,
                                     onSkip = viewModel::skipUpdatePrompt,

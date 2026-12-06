@@ -50,4 +50,23 @@ class ShareImageFileTest {
     fun `page index out of range is rejected`() {
         ShareImageFile.suggestedName(date, 2, 2)
     }
+
+    @Test
+    fun `unique name keeps an unused name untouched`() {
+        assertEquals("a.png", ShareImageFile.uniqueName("a.png") { false })
+    }
+
+    @Test
+    fun `unique name appends an index when the name is taken`() {
+        val taken = setOf("a.png", "a-1.png")
+        assertEquals("a-2.png", ShareImageFile.uniqueName("a.png") { it in taken })
+    }
+
+    @Test
+    fun `unique name splits at the last dot`() {
+        assertEquals(
+            "Meteor-2025-03-14-1.png",
+            ShareImageFile.uniqueName("Meteor-2025-03-14.png") { it == "Meteor-2025-03-14.png" },
+        )
+    }
 }

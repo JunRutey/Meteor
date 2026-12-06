@@ -1,0 +1,257 @@
+name: Shrink · R8 收缩与签名
+
+# The R8 gate, deliberately its own workflow (ADR-079).
+#
+# 【这个工作流做什么】发正式包之前的「真包」验证。只在三种情况下触发：
+#   1. 面向 main 的 PR（草稿也算）—— 评审门槛；
+#   2. 合并进 main —— 并且这里必须能签名，缺 secret 直接失败；
+#   3. 手动派发 —— 救火用。
+# 开发分支推送**不会**触发它，因为被 `if:` 跳过的作业仍会发布 check run，
+# 而 GitHub 把「跳过」算作必选检查通过，门槛会被一条跳过记录糊弄过去。
+# 做的事：注入版本号 → assembleRelease（R8 + 资源压缩）→ 校验枚举不被改名 →
+# 从 APK 读回版本号确认注入生效 → 签了名就验签 → 产出一个可发布的 APK。
+# 产物：meteor-release-apk（APK + build-info.json），由 Prerelease 拿去发布。
+#
+# Why not a job in `CI`: a job excluded by an `if:` still publishes a check run,
+# and GitHub counts a *skipped* required check as passing. A development-branch
+# push would therefore leave a `Release shrink (R8) = skipped` record on the very
+# commit a pull request is later opened from — and a pull request could satisfy
+# branch protection with R8 never having run on that commit. Keeping the gate in
+# a workflow that a branch push does not trigger removes the ambiguity entirely:
+# the only thing that can ever report this check name is a real R8 run.
+#
+# It also produces the artifact `Prerelease` publishes, so a pull request is
+# still compiled exactly once: debug for feedback, release here for the gate.
+
+on:
+  pull_request:
+    branches: [ main ]
+    types: [ opened, synchronize, reopened, ready_for_review ]
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+concurrency:
+  group: shrink-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  release-shrink:
+    name: Release shrink (R8)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle 9.6.0
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '9.6.0'
+
+      # Fork pull requests get no secrets at all, so this is a plain "is the
+      # material available" probe: false means "shrink only, do not sign".
+      # Resolved into a step output because a step-level `if:` cannot read
+      # `secrets` directly, and every signing step has to agree on the answer.
+      - name: Detect signing material
+        id: signing
+        run: |
+          if [ -n "${SIGNING_KEYSTORE_BASE64:-}" ]; then
+            echo "has_keystore=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_keystore=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::没有签名材料，本次只验证 R8 收缩，不签名"
+          fi
+        env:
+          SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+
+      # The APK's versionName is the build channel's identity (ADR-079):
+      #   pull request -> <next version>-rc.<PR>.<sha7>   e.g. 1.8.2-rc.82.ec8c49e
+      #   main / manual -> the version committed in app/build.gradle.kts
+      # The versionCode is never derived from the build: it stays the committed
+      # integer, which keeps a prerelease installable-over and upgradable to the
+      # stable build that shares its base version.
+      - name: Compute build version
+        id: version
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PUSH_SHA: ${{ github.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # `COMMITTED_VERSION_NAME` is a one-line val in app/build.gradle.kts on
+          # purpose: reading it with sed beats parsing `presetVersionName ?: "…"`.
+          BASE="$(sed -n 's/^[[:space:]]*val[[:space:]]*COMMITTED_VERSION_NAME[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n1)"
+          CODE="$(sed -n 's/^[[:space:]]*versionCode[[:space:]]*=[[:space:]]*\([0-9][0-9]*\).*/\1/p' app/build.gradle.kts | head -n1)"
+          if [ -z "$BASE" ] || [ -z "$CODE" ]; then
+            echo "::error::无法从 app/build.gradle.kts 读出版本号（COMMITTED_VERSION_NAME=${BASE:-空} versionCode=${CODE:-空}）"
+            exit 1
+          fi
+
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            PR="$PR_NUMBER"
+            # The pull-request *head* commit, not the merge commit: the
+            # prerelease tag has to name the code the pull request actually
+            # carries, and Prerelease re-checks it against the pull request.
+            # Taking the prefix avoids needing that object in this shallow
+            # clone; a 7-character prefix is what the tag wants anyway.
+            SHA7="$(printf '%s' "$HEAD_SHA" | cut -c1-7)"
+
+            # A prerelease must sort ABOVE the stable release it is built on,
+            # not below it. `1.8.1-rc.87.x` is semver-lower than `1.8.1`, so a
+            # tester on the prerelease channel who already had 1.8.1 installed
+            # was told "up to date" and could never receive the build — the
+            # channel looked broken because the version arithmetic was wrong.
+            # See ADR-080: the base is the NEXT stable version, i.e. the
+            # committed version bumped by one patch (1.8.1 -> 1.8.2).
+            #
+            # The committed version must still be the last *published* stable
+            # one for this to be right; §18.1 bumps it in a dedicated commit
+            # right before a release, and the guard below refuses anything else.
+            LATEST_STABLE="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" \
+              --jq '.tag_name' 2>/dev/null | sed 's/^v//' || true)"
+            if [ -n "$LATEST_STABLE" ] && [ "$LATEST_STABLE" != "$BASE" ]; then
+              # Not fatal: a branch may legitimately bump the version early. It
+              # is worth a loud warning because the ordering guarantee depends
+              # on it, and a silent mismatch is what made this bug invisible.
+              echo "::warning::已发布的正式版是 ${LATEST_STABLE}，但仓库里写的是 ${BASE}；预发行基线将按 ${BASE} 计算"
+            fi
+
+            NEXT="$(printf '%s' "$BASE" | awk -F. '{printf "%s.%s.%d", $1, $2, $3 + 1}')"
+            VERSION="${NEXT}-rc.${PR}.${SHA7}"
+            CHANNEL="prerelease"
+          else
+            PR="0"
+            HEAD_SHA="$PUSH_SHA"
+            VERSION="$BASE"
+            CHANNEL="stable"
+          fi
+
+          {
+            echo "version_name=$VERSION"
+            echo "version_code=$CODE"
+            echo "channel=$CHANNEL"
+            echo "pr=$PR"
+            echo "head_sha=$HEAD_SHA"
+          } >> "$GITHUB_OUTPUT"
+          echo "构建版本：$VERSION（versionCode=$CODE，渠道=$CHANNEL）"
+
+      # Secret names are shared by every app I ship; the material for this one
+      # lives under meteor/ in the private repo JunRutey/android-signing-keys.
+      - name: Decode keystore
+        if: steps.signing.outputs.has_keystore == 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/keystore"
+          printf '%s' "$SIGNING_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/keystore/meteor-release.p12"
+          echo "SIGNING_KEYSTORE_PATH=$RUNNER_TEMP/keystore/meteor-release.p12" >> "$GITHUB_ENV"
+        env:
+          SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+
+      - name: Build minified release variant
+        run: >-
+          gradle :app:assembleRelease
+          "-Pmeteor.versionName=${{ steps.version.outputs.version_name }}"
+          --stacktrace --no-daemon
+        env:
+          # Empty on fork pull requests, which is exactly what makes AGP skip
+          # signing there: app/build.gradle.kts only creates the config when
+          # SIGNING_KEYSTORE_PATH is set, and that is written by the step above.
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+
+      # main is the only branch whose artifact can become a release, so an
+      # unsigned build there is a configuration error, not a tolerable state.
+      - name: Require a signed build on main
+        if: >-
+          github.event_name == 'push' &&
+          github.ref == 'refs/heads/main' &&
+          steps.signing.outputs.has_keystore != 'true'
+        run: |
+          echo "::error::main 上的构建必须签名，但 SIGNING_* secrets 缺失"
+          exit 1
+
+      # proguard-rules.pro must keep `-keepclassmembers enum *`: MediaKind,
+      # DarkMode and friends are persisted by valueOf(name), so R8 renaming them
+      # silently makes old archives unreadable (archive §8). ADR-079 adds
+      # UpdateChannel to that list.
+      - name: Verify enum members survive shrinking
+        run: |
+          set -euo pipefail
+          RULES="app/proguard-rules.pro"
+          if ! grep -Eq '^[[:space:]]*-keepclassmembers[[:space:]]+enum[[:space:]]+\*' "$RULES"; then
+            echo "::error::$RULES 缺少 -keepclassmembers enum *，R8 会改名枚举并让旧档案读不回来"
+            exit 1
+          fi
+          echo "$RULES 保留了枚举成员名"
+
+      # `-Pmeteor.versionName` must actually reach defaultConfig: a silently
+      # ignored property would publish a prerelease whose versionName equals the
+      # stable one, and the updater would then treat them as the same release.
+      - name: Verify the injected version reached the APK
+        run: |
+          set -euo pipefail
+          EXPECTED="${{ steps.version.outputs.version_name }}"
+          APK="$(find app/build/outputs/apk/release -name '*.apk' | head -n1)"
+          if [ -z "$APK" ]; then echo "::error::没有产出 release APK"; exit 1; fi
+
+          # `find` rather than `ls`: the SDK path may contain spaces.
+          AAPT2="$(find "$ANDROID_HOME/build-tools" -maxdepth 2 -name aapt2 -type f 2>/dev/null | sort -V | tail -n1)"
+          if [ -z "$AAPT2" ]; then echo "::error::找不到 aapt2"; exit 1; fi
+          ACTUAL="$("$AAPT2" dump badging "$APK" | sed -n "s/^package:.*versionName='\([^']*\)'.*/\1/p" | head -n1)"
+          echo "expected=$EXPECTED"
+          echo "actual  =$ACTUAL"
+          if [ "$ACTUAL" != "$EXPECTED" ]; then
+            echo "::error::APK 的 versionName 与注入值不一致（-Pmeteor.versionName 可能被忽略）"
+            exit 1
+          fi
+
+      - name: Verify the APK is signed
+        if: steps.signing.outputs.has_keystore == 'true'
+        run: |
+          set -euo pipefail
+          APK="$(find app/build/outputs/apk/release -name '*.apk' | head -n1)"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -maxdepth 2 -name apksigner -type f 2>/dev/null | sort -V | tail -n1)"
+          if [ -z "$APKSIGNER" ]; then echo "::error::找不到 apksigner"; exit 1; fi
+          "$APKSIGNER" verify "$APK"
+          echo "release APK 已签名"
+
+      - name: Collect artifact
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          find app/build/outputs/apk/release -name '*.apk' -exec cp {} dist/ \;
+          APK="$(find dist -name '*.apk' | head -n1)"
+          mv "$APK" "dist/meteor-${{ steps.version.outputs.version_name }}.apk"
+          cat > dist/build-info.json <<EOF
+          {
+            "versionName": "${{ steps.version.outputs.version_name }}",
+            "versionCode": ${{ steps.version.outputs.version_code }},
+            "channel": "${{ steps.version.outputs.channel }}",
+            "pr": ${{ steps.version.outputs.pr }},
+            "headSha": "${{ steps.version.outputs.head_sha }}",
+            "sha": "${{ github.sha }}"
+          }
+          EOF
+          ls -l dist
+
+      # `Prerelease` downloads exactly this artifact; the retained 14 days match
+      # the other artifacts and comfortably cover a pull request's review time.
+      - name: Upload release artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: meteor-release-apk
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14

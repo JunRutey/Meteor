@@ -1,22 +1,52 @@
-name: CI
+name: CI · 快速校验
+
+# One build, one purpose (ADR-079).
+#
+# 【这个工作流做什么】开发期的快速校验。每个分支推送、每个 PR 都会跑：
+#   1. Module graph      —— 不启 Gradle，只校验模块依赖方向（R1）；
+#   2. Workflow lint     —— 用 actionlint 检查 .github/workflows/ 自身写错没有；
+#   3. Build / Test / Lint —— debug 构建 + 单元测试 + lint，一条 Gradle 命令。
+# 它刻意**不**跑 R8 收缩：那件事在 shrink.yml 里，原因见那个文件开头。
+# 产物：meteor-debug-apk（可安装的调试包）、meteor-reports（测试与 lint 报告）。
+#
+# This workflow is the *fast feedback* loop: module graph, debug build, unit
+# tests, lint, plus a lint of the workflow files themselves. Every branch push,
+# every pull request and manual dispatch.
+#
+# The R8 + resource-shrunk release build deliberately lives in `shrink.yml`
+# instead of here. A job excluded by an `if:` still reports a check run, and
+# GitHub counts a *skipped* required check as passing — so a development-branch
+# push would leave `Release shrink (R8) = skipped` on the commit a pull request
+# is later opened from, and that pull request could merge without R8 ever having
+# run on it. Keeping the gate in a workflow a branch push does not trigger makes
+# that impossible: only a real R8 run can report that check name.
 
 on:
   push:
-    branches: [ main ]
+    # Every branch, not just main: a feature branch has to be verified before a
+    # pull request is opened, not only after (AGENTS.md §6).
+    branches: [ '**' ]
     # Docs-only changes never change the APK; skip the expensive jobs.
     paths-ignore:
       - 'docs/**'
       - '**/*.md'
       - 'LICENSE'
   pull_request:
-    paths-ignore:
-      - 'docs/**'
-      - '**/*.md'
-      - 'LICENSE'
+    # Deliberately no paths-ignore here: `Build / Test / Lint` is a required
+    # status check, and a filtered-out pull request would leave it "Expected"
+    # forever, blocking the very merge it is meant to gate.
+    branches: [ main ]
+    # `ready_for_review` is not in the default set. It matters because turning a
+    # draft into a ready pull request does not change the head SHA, so without
+    # this event nothing would re-run on that commit.
+    types: [ opened, synchronize, reopened, ready_for_review ]
   workflow_dispatch:
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # Bucketed by event on purpose: a push to a branch that also has a pull
+  # request must not cancel the pull-request run, or a required check could be
+  # cancelled away and the pull request would wait for it forever.
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -34,10 +64,19 @@ jobs:
       - name: Verify module dependency graph
         run: bash tools/check-module-graph.sh
 
-  # Feedback job: everything a reviewer waits on. Deliberately excludes the
-  # minified release build — R8 plus resource shrinking costs ~3.5 minutes on its
-  # own and does not depend on the debug variant, so keeping it here made every
-  # PR wait for the shrinker before it could show a green tick.
+  # Lints the workflow files themselves. A typo in an `if:` or a `needs:` used
+  # to surface as a silently skipped job rather than an error; this makes a
+  # broken workflow definition fail on the pull request that broke it.
+  workflow-lint:
+    name: Workflow lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Lint GitHub Actions workflows
+        uses: raven-actions/actionlint@v2
+
+  # Everything a reviewer waits on, minus the shrinker.
   verify:
     name: Build / Test / Lint
     runs-on: ubuntu-latest
@@ -60,7 +99,7 @@ jobs:
           gradle-version: '9.6.0'
 
       # One invocation instead of three: the tasks share the same configuration
-      # and daemon round trip. See the `shrink` job for assembleRelease.
+      # and daemon round trip.
       - name: Build, test and lint
         run: >-
           gradle :app:assembleDebug testDebugUnitTest :app:lintDebug
@@ -87,45 +126,3 @@ jobs:
             **/build/reports/lint-results-*.txt
           if-no-files-found: ignore
           retention-days: 14
-
-  # `:app:assembleRelease` must stay part of CI on purpose:
-  # app/build.gradle.kts enables R8 + resource shrinking for release, and
-  # without this job the shrinker rules were only ever exercised for the first
-  # time on a release tag — a broken rule would have surfaced as a failed publish
-  # rather than a failed PR. It runs in parallel with `verify` so the shrinker is
-  # no longer on the review critical path; the release build is unsigned here
-  # (SIGNING_* is unset), which is fine because R8 runs regardless.
-  shrink:
-    name: Release shrink (R8)
-    runs-on: ubuntu-latest
-    needs: module-graph
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: '17'
-
-      - name: Set up Gradle 9.6.0
-        uses: gradle/actions/setup-gradle@v6
-        with:
-          gradle-version: '9.6.0'
-
-      - name: Build minified release variant
-        run: gradle :app:assembleRelease --stacktrace --no-daemon
-
-      # proguard-rules.pro must keep `-keepclassmembers enum *`: MediaKind,
-      # DarkMode and friends are persisted by valueOf(name), so R8 renaming them
-      # silently makes old archives unreadable (archive §8).
-      - name: Verify enum members survive shrinking
-        run: |
-          set -euo pipefail
-          RULES="app/proguard-rules.pro"
-          if ! grep -Eq '^[[:space:]]*-keepclassmembers[[:space:]]+enum[[:space:]]+\*' "$RULES"; then
-            echo "::error::$RULES 缺少 -keepclassmembers enum *，R8 会改名枚举并让旧档案读不回来"
-            exit 1
-          fi
-          echo "$RULES 保留了枚举成员名"

@@ -45,6 +45,11 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
             autoBackupEnabled = prefs[KEY_AUTO_BACKUP] ?: true,
             backupRetention = prefs[KEY_BACKUP_RETENTION] ?: AppSettings.DEFAULT_BACKUP_RETENTION,
             autoCheckForUpdates = prefs[KEY_AUTO_CHECK_FOR_UPDATES] ?: true,
+            // An unknown name means a stored value from a build that knew more
+            // channels than this one; fall back rather than crash.
+            updateChannel = prefs[KEY_UPDATE_CHANNEL]
+                ?.let { runCatching { UpdateChannel.valueOf(it) }.getOrNull() }
+                ?: UpdateChannel.STABLE,
             // ADR-039: the old daily-reminder switch is the migration source for
             // the new master switch. Once the master key exists it always wins.
             notificationsEnabled = prefs[KEY_NOTIFICATIONS_ENABLED]
@@ -114,6 +119,10 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
 
     suspend fun setAutoCheckForUpdates(enabled: Boolean) =
         store.edit { it[KEY_AUTO_CHECK_FOR_UPDATES] = enabled }
+
+    /** Chooses the release series the updater follows (ADR-079). */
+    suspend fun setUpdateChannel(channel: UpdateChannel) =
+        store.edit { it[KEY_UPDATE_CHANNEL] = channel.name }
 
     suspend fun setNotificationsEnabled(enabled: Boolean) =
         store.edit { it[KEY_NOTIFICATIONS_ENABLED] = enabled }
@@ -332,6 +341,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         prefs[KEY_AUTO_BACKUP] = snapshot.autoBackupEnabled
         prefs[KEY_BACKUP_RETENTION] = snapshot.backupRetention.coerceIn(1, 30)
         prefs[KEY_AUTO_CHECK_FOR_UPDATES] = snapshot.autoCheckForUpdates
+        prefs[KEY_UPDATE_CHANNEL] = snapshot.updateChannel.name
         prefs[KEY_NOTIFICATIONS_ENABLED] = snapshot.notificationsEnabled
         prefs[KEY_DIARY_REMINDER_SWITCH] = snapshot.diaryReminderEnabled
         prefs[KEY_QUESTION_REMINDER_ENABLED] = snapshot.questionReminderEnabled
@@ -376,6 +386,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         val KEY_AUTO_BACKUP = booleanPreferencesKey("auto_backup_enabled")
         val KEY_BACKUP_RETENTION = intPreferencesKey("backup_retention")
         val KEY_AUTO_CHECK_FOR_UPDATES = booleanPreferencesKey("auto_check_for_updates")
+        val KEY_UPDATE_CHANNEL = stringPreferencesKey("update_channel")
         val KEY_DIARY_REMINDER_ENABLED = booleanPreferencesKey("diary_reminder_enabled")
         /** 1.7.3 sub-switch; distinct from the legacy [KEY_DIARY_REMINDER_ENABLED]. */
         val KEY_DIARY_REMINDER_SWITCH = booleanPreferencesKey("diary_reminder_switch_enabled")

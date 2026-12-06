@@ -104,6 +104,7 @@ fun SettingsScreen(
     onOpenDonate: () -> Unit,
     onOpenBirthDate: () -> Unit,
     onAutoCheckForUpdatesChanged: (Boolean) -> Unit,
+    onUpdateChannelChanged: (UpdateChannel) -> Unit,
     updateStatusText: String,
     updateBusy: Boolean,
     /** Version shown by the install row: the pending release, or the current one when none. */
@@ -303,6 +304,26 @@ fun SettingsScreen(
                     onCheckedChange = onAutoCheckForUpdatesChanged,
                     hue = SettingsHue.PRIMARY,
                     animationsEnabled = animationsEnabled,
+                )
+                Hairline()
+                // The channel sits above the manual check: it decides what that
+                // button is even asking GitHub for (ADR-079).
+                SettingsChoiceRow(
+                    title = stringResource(R.string.settings_update_channel),
+                    options = listOf(
+                        ChoiceOption(
+                            value = UpdateChannel.STABLE,
+                            label = stringResource(R.string.settings_update_channel_stable),
+                            description = stringResource(R.string.settings_update_channel_stable_desc),
+                        ),
+                        ChoiceOption(
+                            value = UpdateChannel.PRERELEASE,
+                            label = stringResource(R.string.settings_update_channel_prerelease),
+                            description = stringResource(R.string.settings_update_channel_prerelease_desc),
+                        ),
+                    ),
+                    selected = settings.updateChannel,
+                    onSelect = onUpdateChannelChanged,
                 )
                 Hairline()
                 SettingsRow {

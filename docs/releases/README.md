@@ -2,6 +2,10 @@
 
 本目录存放**正式发布**的中文发布说明。Release 工作流把它们作为 GitHub Release 正文。
 
+> **预发行不写在这里。** `v1.8.1-rc.82.ec8c49e` 这类预发行由
+> [`Prerelease`](../../.github/workflows/prerelease.yml) 工作流自动发布，正文是 CI 生成的中文
+> 模板（提交列表），不对应本目录下的文件。见 [ADR-079](../adr/ADR-079-branch-ci-and-prerelease-channels.md)。
+
 ## 约定
 
 1. **文件名必须等于 git tag**：`v0.7.0.md` ↔ tag `v0.7.0`。
@@ -16,11 +20,13 @@
 
 ## 发布流程
 
-1. 功能分支合进 `main`，CI 三项全绿。
+1. 功能分支开 PR，转正式后 CI 三项全绿（草稿 PR 不跑 R8，无法合并）。
 2. 单独一次提交改 `app/build.gradle.kts` 的 `versionCode` 与 `versionName`。
 3. 单独一次提交写 `docs/releases/<tag>.md`，并同步 `assets/changelog.md`。
 4. 推 `main`，确认 CI 绿灯（`AGENTS.md` §2：CI 未绿不得视为完成）。
 5. 打附注标签（`git tag -a v0.x.y -m "v0.x.y: 一句话概括"`）并推送标签，触发 Release。
+   标签必须指向 `main` 上的提交，且形状必须是 `v<major>.<minor>.<patch>`——
+   预发行形状的标签会被 `Release` 直接拒绝。
 
 ## 例外：v0.6.0 / v0.6.1 / v0.6.2
 

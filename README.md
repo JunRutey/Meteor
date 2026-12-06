@@ -58,12 +58,25 @@
 
 所有编译、单元测试、Lint 与 APK 产物均由 GitHub Actions 产出：
 
-- 每次推送到 `main` 或提交 PR → 触发 [`CI`](.github/workflows/ci.yml)
+- 推送到**任意分支**或提交 PR → 触发 [`CI · 快速校验`](.github/workflows/ci.yml)
 - 在 Actions 页面下载 `meteor-debug-apk` 构件即可安装
-- 打 `v*` 标签 → 触发 [`Release`](.github/workflows/release.yml)，生成签名 APK 并发布
+- **PR 上 R8 绿了**（草稿也跑）→ [`Shrink · R8 收缩与签名`](.github/workflows/shrink.yml)
+  产出 R8 签名包；转正式后 [`Prerelease · 预发行发布`](.github/workflows/prerelease.yml)
+  直接把那个包发布出去，不重新构建
+- 打 `v<major>.<minor>.<patch>` 标签 → 触发 [`Release · 正式版发布`](.github/workflows/release.yml)，
+  从该 tag 独立重建、验签并发布正式版
 
-CI 固定使用 Gradle 9.6.0，并且**同时构建 debug 与 release 变体**——release 才跑 R8
-与资源压缩，只在发 tag 时才第一次执行收缩规则的话，规则写错会表现为发版失败而不是 PR 失败。
+CI 固定使用 Gradle 9.6.0。R8 与资源压缩在独立的 `Shrink` 工作流里，
+只在 **PR（含草稿）、合并到 `main`、手动派发**时触发；开发分支推送只跑 debug 构建、单测与 lint——
+日常迭代不必为收缩器排队，而收缩规则写错仍然会拦在 PR 上。
+
+另有 [`CodeQL · 安全扫描`](.github/workflows/codeql.yml) 与
+[`Dependency submission · 依赖图提交`](.github/workflows/dependency-submission.yml)
+两个后台工作流，分别负责安全告警与给 Dependabot 喂依赖图。六个工作流的分工见
+[开发手册 §2.3](docs/DEVELOPMENT.md#23-六个工作流分别做什么)。
+
+预发行与正式版**同包名**，不能同时安装；应用内「设置 → 应用更新 → 更新渠道」
+可以在两者之间切换。详见 [ADR-079](docs/adr/ADR-079-branch-ci-and-prerelease-channels.md)。
 
 本地想构建的话自行安装 ≥9.6.0 的 Gradle；验证仍以 CI 为准。
 详见 [开发手册 §2](docs/DEVELOPMENT.md#2-环境与验证闭环) 与 [AGENTS.md](AGENTS.md)。

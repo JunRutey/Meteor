@@ -11,6 +11,7 @@ import com.meteor.memory.feature.settings.DarkMode
 import com.meteor.memory.feature.settings.FontScale
 import com.meteor.memory.feature.settings.MediaPickerMode
 import com.meteor.memory.feature.settings.SettingsRepository
+import com.meteor.memory.feature.settings.UpdateChannel
 import com.meteor.memory.system.NotificationFeature
 import com.meteor.memory.ui.ai.AiSettingsReader
 import com.meteor.memory.update.UpdateService
@@ -21,6 +22,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -276,12 +278,39 @@ class SettingsViewModel @Inject constructor(
     }
 
     /**
-     * Manual check (ADR-072): asks GitHub which release is newest and shows
-     * the download dialog at the shell level; nothing downloads from here.
+     * Chooses the release series the updater follows (ADR-079).
+     *
+     * A release the previous channel already found stays parked: it is a
+     * correctly signed build, and discarding it would only make the person
+     * download it again. The next check reads the new channel.
+     */
+    fun setUpdateChannel(channel: UpdateChannel) {
+        viewModelScope.launch {
+            repository.setUpdateChannel(channel)
+            appLog.info(TAG, "update channel=${channel.name}")
+        }
+    }
+
+    /**
+     * Manual check (ADR-072): asks GitHub which release is newest on the
+     * currently selected channel (ADR-079) and shows the download dialog at the
+     * shell level; nothing downloads from here.
      */
     fun checkForUpdates() {
-        appLog.info(TAG, "manual update check")
-        updateService.checkForUpdate(manual = true)
+        viewModelScope.launch {
+            val channel = runCatching { repository.settings.first().updateChannel }
+                .getOrDefault(UpdateChannel.STABLE)
+            // The skipped version only steers how the prerelease channel ranks a
+            // graduation (ADR-082), so it has to travel with the check rather
+            // than stay a launch-time concern.
+            val skipped = runCatching { repository.skippedUpdateVersion() }.getOrNull()
+            appLog.info(TAG, "manual update check, channel=$channel skipped=$skipped")
+            updateService.checkForUpdate(
+                manual = true,
+                channel = channel,
+                skipVersion = skipped,
+            )
+        }
     }
 
     fun installUpdate() {

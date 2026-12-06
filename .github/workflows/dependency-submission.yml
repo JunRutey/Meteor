@@ -1,5 +1,12 @@
-name: Dependency submission
+name: Dependency submission · 依赖图提交
 
+# 【这个工作流做什么】把 Gradle 解析出的完整依赖图提交给 GitHub 的
+# Dependency Submission API，让 Dependabot 有比对材料，能给 libs.versions.toml
+# 里的依赖报安全告警。推 main、每周一次定时、手动派发时运行。
+# 为什么单独一个工作流、并且只在 main 上跑：它需要 contents: write，
+# 而 PR 触发的工作流文件取自 PR 自身——把写权限作业放进 PR 可编辑的文件会破坏
+# 「PR 改得动的工作流没有写权限」这条边界。
+#
 # CodeQL covers source-level issues, but nothing was ever feeding GitHub's
 # dependency graph for this project: the SBOM held only GitHub Actions and the
 # repository itself, so Dependabot had no materials to compare against
