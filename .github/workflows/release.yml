@@ -265,6 +265,9 @@ jobs:
           prerelease: false
           make_latest: 'true'
           files: dist/*.apk
+          # A release whose APK did not get attached is worse than no release:
+          # the updater would see a "latest" tag with no downloadable asset.
+          fail_on_unmatched_files: true
 
       # Every prerelease this stable release supersedes is finished: the stable
       # version outranks it forever, so it can never be the newest thing again,
@@ -332,4 +335,3 @@ jobs:
             echo "删除 ${deleted} 个被 ${TAG} 取代的预发行，保留 ${kept} 个。"
           } >> "$GITHUB_STEP_SUMMARY"
           echo "删除 ${deleted} 个，保留 ${kept} 个"
-          fail_on_unmatched_files: true
