@@ -25,6 +25,13 @@
 
 ### 二.1 三条构建通道，职责单一
 
+> 本文用短名（`CI`/`Shrink`/`Prerelease`/`Release`/`CodeQL`/`Dependency submission`）指代工作流；
+> 它们在 Actions 页面上的显示名带中文后缀，便于不点进去就能看懂：
+> `CI · 快速校验`、`Shrink · R8 收缩与签名`、`Prerelease · 预发行发布`、
+> `Release · 正式版发布`、`CodeQL · 安全扫描`、`Dependency submission · 依赖图提交`。
+> 分支保护用的是 **job** 级显示名（`Module graph` 等），与工作流名无关，改名不影响门禁；
+> 但 `prerelease.yml` 的 `on.workflow_run.workflows` 必须与 `shrink.yml` 的 `name:` 逐字一致。
+
 | 工作流 | 触发 | 产物 | 会不会发布 |
 | --- | --- | --- | --- |
 | `CI` | 任意分支 push、PR → main、手动 | debug APK、测试与 lint 报告 | 否 |

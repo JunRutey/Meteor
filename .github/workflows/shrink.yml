@@ -1,6 +1,16 @@
-name: Shrink
+name: Shrink · R8 收缩与签名
 
 # The R8 gate, deliberately its own workflow (ADR-079).
+#
+# 【这个工作流做什么】发正式包之前的「真包」验证。只在三种情况下触发：
+#   1. 面向 main 的 PR（草稿也算）—— 评审门槛；
+#   2. 合并进 main —— 并且这里必须能签名，缺 secret 直接失败；
+#   3. 手动派发 —— 救火用。
+# 开发分支推送**不会**触发它，因为被 `if:` 跳过的作业仍会发布 check run，
+# 而 GitHub 把「跳过」算作必选检查通过，门槛会被一条跳过记录糊弄过去。
+# 做的事：注入版本号 → assembleRelease（R8 + 资源压缩）→ 校验枚举不被改名 →
+# 从 APK 读回版本号确认注入生效 → 签了名就验签 → 产出一个可发布的 APK。
+# 产物：meteor-release-apk（APK + build-info.json），由 Prerelease 拿去发布。
 #
 # Why not a job in `CI`: a job excluded by an `if:` still publishes a check run,
 # and GitHub counts a *skipped* required check as passing. A development-branch

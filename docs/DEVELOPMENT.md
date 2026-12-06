@@ -40,10 +40,11 @@ Meteor 是本地优先的个人记忆档案。以下不变量**任何改动都�
 `gradle/` 下只有 `libs.versions.toml`，**没有** `gradlew`、`gradlew.bat`、`gradle/wrapper/`。
 这是有意的：CI 通过 `gradle/actions/setup-gradle` 注入固定版本。
 
-- CI 使用的 Gradle 版本：**9.6.0**（`.github/workflows/` 下 `ci.yml`、`codeql.yml`、
-  `release.yml`、`dependency-submission.yml` 四处一致）。
+- CI 使用的 Gradle 版本：**9.6.0**（`.github/workflows/` 下 `ci.yml`、`shrink.yml`、
+  `codeql.yml`、`release.yml`、`dependency-submission.yml` 五处一致；
+  `prerelease.yml` 不含 Gradle）。
 - AGP 9.5.x 的最低要求是 Gradle 9.6.0（升级记录见 [ADR-077](adr/ADR-077-agp9-build-chain-upgrade.md)），
-  升级 AGP 时必须同步核对这四个 workflow。
+  升级 AGP 时必须同步核对这五个 workflow。
 - 本地想构建的话，自行安装 ≥9.6.0 的 Gradle 并直接执行 `gradle <task>`。
 
 ### §2.2 验证以 CI 为准
@@ -60,9 +61,24 @@ gh run view <run-id> --log-failed
 - 维护者本机（JDK 17 / 仅 android-35）与 CI 环境不一致，因此**在那台机器上不启动 Gradle**；
   这条是个人环境限制，不是仓库级规范，其他开发者可自由本地构建。
 
-### §2.3 CI 做什么
+### §2.3 六个工作流分别做什么
 
-`CI` 工作流三个 job（[ADR-079](adr/ADR-079-branch-ci-and-prerelease-channels.md)）：
+Actions 页面上看到的就是这六个（外加 `Dependabot Updates`，它由
+`.github/dependabot.yml` 驱动，不是我们写的工作流）。工作流的显示名都带中文后缀，
+这样列表里不用点进去就能看懂：
+
+| 工作流（显示名） | 一句话用途 | 什么时候跑 | 产出 |
+| --- | --- | --- | --- |
+| `CI · 快速校验` | 开发期快速反馈 | 任意分支推送、PR、手动 | 调试包 + 测试/lint 报告 |
+| `Shrink · R8 收缩与签名` | 真正的发包前验证 | **仅** PR（含草稿）、`main` 推送、手动 | R8 签名包 + `build-info.json` |
+| `Prerelease · 预发行发布` | 把 Prerelease 发出去 | `Shrink` 成功后自动 | 一条 `prerelease: true` 的 Release |
+| `Release · 正式版发布` | 发正式版 | 推 `v<major>.<minor>.<patch>` tag、手动 | 正式 Release（累积保留） |
+| `CodeQL · 安全扫描` | 静态安全扫描 | 推 `main`、PR、每周定时、手动 | CodeQL 告警 |
+| `Dependency submission · 依赖图提交` | 给 Dependabot 喂材料 | 推 `main`、每周定时、手动 | 提交到依赖图 |
+
+下面三节是各自的细节。为什么 R8 不放在 `CI` 里，见 §2.5。
+
+#### `CI · 快速校验` 的三个 job（[ADR-079](adr/ADR-079-branch-ci-and-prerelease-channels.md)）
 
 1. `module-graph`（显示名 `Module graph`）— 只跑 `tools/check-module-graph.sh`，不启动 Gradle。
    校验 §3 的依赖边。
@@ -74,7 +90,7 @@ gh run view <run-id> --log-failed
 gradle :app:assembleDebug testDebugUnitTest :app:lintDebug --stacktrace --no-daemon
 ```
 
-R8 那条线在**另一个工作流** `Shrink` 里（[ADR-079](adr/ADR-079-branch-ci-and-prerelease-channels.md) §二.2）：
+R8 那条线在**另一个工作流** `Shrink · R8 收缩与签名` 里（[ADR-079](adr/ADR-079-branch-ci-and-prerelease-channels.md) §二.2）：
 
 `release-shrink`（显示名 `Release shrink (R8)`）— **只在 PR、`main` 推送与手动派发时触发**，
 开发分支推送根本不启动这个工作流：
@@ -87,13 +103,9 @@ gradle :app:assembleRelease -Pmeteor.versionName=<预发行或正式版版本号
 APK 里读回的 `versionName` 与注入值一致、`main` 上必须已签名；
 最后把 APK 与 `build-info.json` 作为 `meteor-release-apk` 构件上传。
 
-**为什么 R8 单独成一个工作流，而不是 `CI` 里带 `if:` 的作业**：被 `if:` 跳过的作业
-仍会发布一条 check run，而 GitHub 把 skipped 算作必选检查通过——于是「推分支时跳过」
-会在那个 commit 上留下一条 `Release shrink (R8) = skipped`，之后基于同一 commit 的 PR
-就可能凭它合入。独立工作流不会被分支推送触发，这个检查名也就只可能来自一次真实的 R8 运行。
-
-`Prerelease` 依赖的是 `Shrink` 的成功（不是 `CI`）：它要的就是那个 R8 构件，
+`Prerelease · 预发行发布` 依赖的是 `Shrink` 的成功（不是 `CI`）：它要的就是那个 R8 构件，
 而「`Shrink` 绿」本身就等价于「R8 在这个 commit 上跑通了」。
+改名时必须同步改 `prerelease.yml` 里的 `on.workflow_run.workflows`，否则预发行会静默停摆。
 
 ### §2.4 分支、PR 与门禁
 
@@ -108,21 +120,33 @@ APK 里读回的 `versionName` 与注入值一致、`main` 上必须已签名；
 
 功能分支（`feat/<name>`）的流程：
 
-1. 推分支 → CI 只跑 light（`Module graph` + `Workflow lint` + `Build / Test / Lint`），不等 R8；
-2. 开 **草稿** PR → `Shrink` 照常跑 R8（草稿不发预发行，但要验证收缩规则）；
-3. 转**正式** PR → `Prerelease` 在 `Shrink` 绿了之后自动生成一条预发行（§18.4）；
+1. 推分支 → 只跑 `CI · 快速校验`（`Module graph` + `Workflow lint` + `Build / Test / Lint`），不等 R8；
+2. 开 **草稿** PR → `Shrink · R8 收缩与签名` 照常跑 R8（草稿不发预发行，但要验证收缩规则）；
+3. 转**正式** PR → `Prerelease · 预发行发布` 在 `Shrink` 绿了之后自动生成一条预发行（§18.4）；
 4. 合并后 `main` 上再跑一次全量（含 R8），且必须签名。
 
-> **为什么 R8 不在 `CI` 里做条件跳过**：被 `if:` 跳过的作业仍会发布 check run，
-> 而 GitHub 把 skipped 算作必选检查通过。`Release shrink (R8)` 因此必须待在
-> 「分支推送不会触发」的独立工作流里，否则门槛可以被一条 skipped 记录满足。
->
-> **为什么 `ci.yml` 的 `pull_request` 不设 `paths-ignore`**：GitHub 把 `skipped`
-> 也算作必选检查通过，但**从未上报**（`Expected`/`pending`）会一直卡住合并。
-> 被路径过滤掉的 PR 正好属于后者。所以「跳过某类 PR」只能靠不让工作流触发以外的手段，
-> 而不是加过滤条件——那要么放行，要么卡死，两种都不是想要的。
+### §2.5 为什么 R8 必须是独立工作流
 
-### §2.5 配置缓存的取舍
+这一节记的是**实测踩到的坑**，不是设计偏好。
+
+第一版把 R8 写成 `ci.yml` 里带 `if:` 的作业（草稿、分支推送都跳过）。实测结果是：
+**被 `if:` 跳过的作业仍然会发布一条 check run，而 GitHub 把 `skipped` 算作必选检查通过。**
+于是同一个 commit 上同时出现了 `Release shrink (R8)` 的 `skipped`（来自分支推送）
+和 `success`（来自 PR）两条记录——门槛可以被那条跳过记录满足。
+
+因此 `Release shrink (R8)` 挪进「分支推送根本不触发」的 `shrink.yml`：
+这个检查名只可能由一次真实的 R8 运行产生。
+
+同一条语义还决定了两处细节：
+
+- **PR 触发不设 `paths-ignore`**：被路径过滤掉的 PR 会让必选检查**从未上报**，
+  停在 `Expected` 一直卡住合并。`skipped` 算通过、`Expected` 算卡住，两个都不能用。
+- **草稿 PR 也跑 R8**：草稿跳过一次，就会在同一个 SHA 上留下可被利用的记录。
+
+> 推论：以后新增必选检查时，先确认它在**每一条能合入的路径**上都会产生一条
+> 真实结论，而不是靠 `if:` 跳过。
+
+### §2.6 配置缓存的取舍
 
 `gradle.properties` 里 `org.gradle.configuration-cache=true`，并用
 `org.gradle.configuration-cache.problems=warn` 兜底：配置缓存是优化项，不是正确性要求，
@@ -881,7 +905,7 @@ git push origin v1.6.0
 
 ### §18.4 预发行（开发预览版）
 
-**不需要发版动作**：转正式 PR、CI 绿了之后 `Prerelease` 工作流自动发布
+**不需要发版动作**：转正式 PR、`Shrink` 绿了之后 `Prerelease · 预发行发布` 自动发布
 （[ADR-079](adr/ADR-079-branch-ci-and-prerelease-channels.md)）。
 
 | 项目 | 正式版 | 预发行 |
@@ -890,15 +914,17 @@ git push origin v1.6.0
 | `versionName` | `1.8.2` | `1.8.1-rc.82.ec8c49e` |
 | `versionCode` | `app/build.gradle.kts` 里的值 | **同一个值**（不单独递增） |
 | 数量 | 累积保留 | 每个 PR 只留最新，关闭 PR 后清理 |
-| 发布说明 | 必须手写 `docs/releases/<tag>.md` | CI 用中文模板生成（提交标题列表） |
+| 发布说明 | 必须手写 `docs/releases/<tag>.md` | 工作流用中文模板生成（提交标题列表） |
 | 应用内可见 | 两个渠道都能看到 | 只有「开发预览版」渠道 |
 
-门控（任一不满足就跳过，不是失败）：CI 必须成功、必须是 PR 触发、
+门控（任一不满足就跳过，不是失败）：上游 `Shrink` 必须成功、必须是 PR 触发、
 **PR 必须来自本仓库（fork 永不签名发布）**、PR 必须 open/ready/基于 `main`、
-那次 CI 必须跑的是 PR 当前 head、提交信息没写 `[skip prerelease]`。
+那次运行必须跑的是 PR 当前 head、提交信息没写 `[skip prerelease]`。
 
-> **一次性引导**：`workflow_run` 只对默认分支上已存在的工作流触发。引入 `Prerelease`
-> 的那次 PR 不会产出预发行，合并到 `main` 之后才生效。
+> **一次性引导**：`workflow_run` 只对默认分支上已存在的工作流触发。引入该工作流的那次
+> PR 不会产出预发行，合并到 `main` 之后才生效。实测确认：合并后 `main` 的 `Shrink`
+> 成功会触发一次 `Prerelease`，并因为「不是 PR 事件」被正常跳过——那是门控在工作，
+> 不是故障。
 
 **两条硬约束**：
 

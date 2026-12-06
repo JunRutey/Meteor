@@ -1,9 +1,19 @@
-name: Release
+name: Release · 正式版发布
 
 # The stable channel (ADR-079). Two ways in, both narrow:
 #
 #   * pushing a stable tag — `v1.8.2`, nothing else
 #   * manual dispatch  — re-publish an existing tag after a bad artifact
+#
+# 【这个工作流做什么】发正式版。触发只有两条路：
+#   1. 推送一个形状为 v<major>.<minor>.<patch> 的 tag；
+#   2. 手动派发并填一个已存在的 tag（用来重发坏包）。
+# 硬校验的顺序：tag 形状 → tag 必须指向 main 上的提交 → 四个签名 secret →
+# 从 tag 推导 versionName 并注入构建 → 从 APK 读回版本号确认一致 →
+# 核对签名证书指纹（与预发行共用 tools/expected-signer.sha256）→
+# 要求 docs/releases/<tag>.md 中文手写说明存在 → 交叉校验应用内 changelog。
+# 发布参数：prerelease: false、make_latest: true（正式版才会成为「最新版」）。
+# 与预发行的区别：正式版是**累积**的，不删旧 tag；预发行是每个 PR 只留最新。
 #
 # Prereleases are published by `prerelease.yml` and never reach here: the tag
 # guard below rejects anything that is not `v<major>.<minor>.<patch>`.
