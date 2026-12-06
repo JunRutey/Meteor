@@ -165,18 +165,54 @@ class ReleaseMetadataTest {
 
     @Test
     fun `a stable release outranks its own prerelease`() {
-        // This is what makes rolling back safe: an install on 1.8.1-rc.82 is
-        // offered 1.8.1, and an install on 1.8.1 is never offered the rc again.
+        // Rolling back is safe: an install on 1.8.2-rc.82 is offered 1.8.2.
+        // The converse does NOT hold and must not be assumed — see the test
+        // below, which is the bug ADR-080 fixed.
         val best = selectBestRelease(
             releaseListJson(
-                releaseListEntry("v1.8.1-rc.82.ec8c49e", prerelease = true),
+                releaseListEntry("v1.8.2-rc.82.ec8c49e", prerelease = true),
+                releaseListEntry("v1.8.2"),
+            ),
+            UpdateChannel.PRERELEASE,
+        )
+
+        assertEquals("1.8.2", best?.version.toString())
+        assertEquals(UpdateChannel.STABLE, best?.channel)
+    }
+
+    @Test
+    fun `a prerelease built on the next version outranks the current stable`() {
+        // ADR-080. Prereleases are named after the version they will land in
+        // (1.8.2-rc.x while 1.8.1 is the published stable), which is what lets
+        // an install on 1.8.1 actually receive them. Naming them 1.8.1-rc.x
+        // instead sorted below 1.8.1 and made the prerelease channel dead.
+        val best = selectBestRelease(
+            releaseListJson(
+                releaseListEntry("v1.8.1-rc.87.c3de359", prerelease = true),
+                releaseListEntry("v1.8.2-rc.88.da3da8e", prerelease = true),
                 releaseListEntry("v1.8.1"),
             ),
             UpdateChannel.PRERELEASE,
         )
 
-        assertEquals("1.8.1", best?.version.toString())
-        assertEquals(UpdateChannel.STABLE, best?.channel)
+        assertEquals("1.8.2-rc.88.da3da8e", best?.version.toString())
+        assertEquals(UpdateChannel.PRERELEASE, best?.channel)
+    }
+
+    @Test
+    fun `an install on the published stable still sees the stable channel as up to date`() {
+        // The other half of the fix: raising the prerelease above the stable
+        // must not leak it into the stable channel.
+        val stable = selectBestRelease(
+            releaseListJson(
+                releaseListEntry("v1.8.2-rc.88.da3da8e", prerelease = true),
+                releaseListEntry("v1.8.1"),
+            ),
+            UpdateChannel.STABLE,
+        )
+
+        assertEquals("1.8.1", stable?.version.toString())
+        assertEquals(UpdateChannel.STABLE, stable?.channel)
     }
 
     @Test

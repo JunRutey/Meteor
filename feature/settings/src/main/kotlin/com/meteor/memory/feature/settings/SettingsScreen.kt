@@ -250,19 +250,6 @@ fun SettingsScreen(
                 )
                 Hairline()
                 SettingsRow {
-                    // A hint rather than a row: switching channels never
-                    // interrupts an already accepted download, which is the one
-                    // thing about this switch people will wonder about.
-                    Text(
-                        text = stringResource(R.string.settings_update_channel_note),
-                        modifier = Modifier.weight(1f),
-                        fontSize = 13.sp,
-                        lineHeight = 18.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Hairline()
-                SettingsRow {
                     TitleBlock(
                         title = updateStatusText,
                         subtitle = stringResource(R.string.settings_update_install_note),

@@ -265,4 +265,71 @@ jobs:
           prerelease: false
           make_latest: 'true'
           files: dist/*.apk
+
+      # Every prerelease this stable release supersedes is finished: the stable
+      # version outranks it forever, so it can never be the newest thing again,
+      # and leaving them on the releases page only buries the real releases.
+      #
+      # Decided by VERSION, not by commit ancestry. This repository squash-merges
+      # pull requests, so a PR's commits are not ancestors of main and an
+      # ancestry check would report "not contained" for every prerelease —
+      # i.e. it would silently never delete anything. A prerelease is named
+      # `<base>-rc.<PR>.<sha>` where `<base>` is the *next* stable version it was
+      # built towards, so `base <= tag` is exactly "this release supersedes it".
+      #
+      # Runs *after* publishing on purpose: if the publish above fails, nothing
+      # is deleted, so a broken release never costs the builds it was meant to
+      # supersede.
+      - name: Delete prereleases superseded by this release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          TAGVER="${TAG#v}"
+          echo "清理被 ${TAG}（${TAGVER}）取代的预发行"
+
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq '.[] | select(.prerelease) | .tag_name' > pr-tags.txt || true
+
+          deleted=0
+          kept=0
+
+          while IFS= read -r pre; do
+            [ -n "$pre" ] || continue
+            base="$(printf '%s' "$pre" | sed -e 's/^v//' -e 's/-rc\..*$//')"
+
+            # Numeric per-segment comparison, not string comparison: 1.8.10 must
+            # count as newer than 1.8.2.
+            superseded=0
+            IFS=. read -r p1 p2 p3 <<< "$base"
+            IFS=. read -r t1 t2 t3 <<< "$TAGVER"
+            if [ "$p1" -lt "$t1" ]; then
+              superseded=1
+            elif [ "$p1" -eq "$t1" ] && [ "$p2" -lt "$t2" ]; then
+              superseded=1
+            elif [ "$p1" -eq "$t1" ] && [ "$p2" -eq "$t2" ] && [ "$p3" -le "$t3" ]; then
+              superseded=1
+            fi
+
+            if [ "$superseded" -eq 1 ]; then
+              echo "删除 ${pre}（基线 ${base} 已被 ${TAGVER} 覆盖）"
+              if gh release delete "$pre" --yes --cleanup-tag; then
+                deleted=$((deleted + 1))
+              else
+                echo "::warning::删除 ${pre} 失败，继续"
+                kept=$((kept + 1))
+              fi
+            else
+              echo "保留 ${pre}（基线 ${base} 高于 ${TAGVER}，仍是最新候选）"
+              kept=$((kept + 1))
+            fi
+          done < pr-tags.txt
+
+          {
+            echo "### 预发行清理"
+            echo ""
+            echo "删除 ${deleted} 个被 ${TAG} 取代的预发行，保留 ${kept} 个。"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "删除 ${deleted} 个，保留 ${kept} 个"
           fail_on_unmatched_files: true

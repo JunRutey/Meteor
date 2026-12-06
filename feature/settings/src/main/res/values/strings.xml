@@ -31,7 +31,6 @@
     <string name="settings_update_channel_prerelease_desc">额外接收拉取请求构建的预览版本，可能不稳定</string>
     <string name="settings_update_channel_prerelease_suffix">开发预览版</string>
     <string name="settings_update_prerelease_version">%1$s（%2$s）</string>
-    <string name="settings_update_channel_note">切换渠道后，下次检查更新会按新渠道选取版本；已下载的版本仍可安装。</string>
     <string name="settings_check_updates">检查更新</string>
     <string name="settings_install_update">安装更新</string>
     <string name="settings_update_install_note">安装时需允许 Meteor 安装未知来源应用</string>

@@ -31,6 +31,10 @@
 > `Release · 正式版发布`、`CodeQL · 安全扫描`、`Dependency submission · 依赖图提交`。
 > 分支保护用的是 **job** 级显示名（`Module graph` 等），与工作流名无关，改名不影响门禁；
 > 但 `prerelease.yml` 的 `on.workflow_run.workflows` 必须与 `shrink.yml` 的 `name:` 逐字一致。
+>
+> **§二.3 与 §二.6 的版本号基线已被 [ADR-080](ADR-080-prerelease-baseline-must-outrank-stable.md) 修正**：
+> 预发行改用「下一个正式版号」作基线（`1.8.2-rc.87.x` 而不是 `1.8.1-rc.87.x`），
+> 因为后者让预览渠道永远收不到自己的构建。本文其余结论仍然有效。
 
 | 工作流 | 触发 | 产物 | 会不会发布 |
 | --- | --- | --- | --- |
@@ -88,11 +92,13 @@ R8 运行产生**，不存在歧义。代价是多一个 workflow 文件，换�
 | 通道 | tag | `versionName` | `versionCode` |
 | --- | --- | --- | --- |
 | 开发分支 | 无 | 文件中的值 | 文件中的值 |
-| 预发行 | `v1.8.1-rc.82.ec8c49e` | `1.8.1-rc.82.ec8c49e` | 文件中的值（47） |
+| 预发行 | `v1.8.2-rc.82.ec8c49e` | `1.8.2-rc.82.ec8c49e` | 文件中的值（47） |
 | 正式版 | `v1.8.2` | `1.8.2` | 文件中的值（48） |
 
-- `base` 取构建时文件里的 `versionName`，`rc.<PR 号>.<sha 前 7 位>` 由 CI 计算，
-  写进 `build-info.json` 后由 `Prerelease` **重算并比对**，两边算错都会红。
+- `base` 取构建时文件里的 `versionName` **再加一个 patch**（`1.8.1` → `1.8.2`，
+  见 [ADR-080](ADR-080-prerelease-baseline-must-outrank-stable.md)），
+  `rc.<PR 号>.<sha 前 7 位>` 由 CI 计算，写进 `build-info.json` 后由 `Prerelease`
+  **重算并比对**，两边算错都会红。
 - **`versionCode` 不用「提交数」。** 参考实现用 `git rev-list --count HEAD`，但这个仓库有
   多条功能分支：`main` 上的提交数与分支上的提交数不可比，合并、rebase 会让它**回退**，
   而 Android 拒绝降级安装。手写递增与 §18 的纪律一致，也没有这些问题。
@@ -145,11 +151,15 @@ enum class UpdateChannel { STABLE, PRERELEASE }   // feature-settings
 - 该枚举按 `name` 持久化，因此依赖 `app/proguard-rules.pro` 的 `-keepclassmembers enum *`
   （§8.3 已在 CI 里校验）。`UpdateChannel` 是这条规则的第二个真实使用者。
 
-**排序安全性**（`1.8.1-rc.82.x` < `1.8.1` < `1.8.2-rc.3.y` < `1.8.2`）：
+**排序**（`1.8.1` < `1.8.2-rc.82.x` < `1.8.2`）：
 
-- 正式版用户不会被推荐自己的预发行；
-- 装了 `1.8.1-rc.82` 的人会收到 `1.8.1`（同一个 `versionCode`，可覆盖安装）；
-- 想回稳定版，切渠道即可，不必等新版本。
+- 「正式版用户不会被推荐预发行」由**渠道过滤**保证，不靠排序；
+- 装了 `1.8.1` 的人切到预览渠道会收到 `1.8.2-rc.82`（这正是他要的）；
+- 装了 `1.8.2-rc.82` 的人会收到 `1.8.2` 正式版（同一个 `versionCode`，可覆盖安装）。
+
+> 最初这里写的是 `1.8.1-rc.82.x < 1.8.1`，并声称这是「有意的安全性」。
+> 实测发现它同时让**预览渠道收不到自己的构建**——见
+> [ADR-080](ADR-080-prerelease-baseline-must-outrank-stable.md)。
 
 ### 二.7 分支保护
 
