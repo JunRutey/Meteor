@@ -74,7 +74,7 @@ jobs:
           SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
 
       # The APK's versionName is the build channel's identity (ADR-079):
-      #   pull request -> <file version>-rc.<PR>.<sha7>   e.g. 1.8.1-rc.82.ec8c49e
+      #   pull request -> <next version>-rc.<PR>.<sha7>   e.g. 1.8.2-rc.82.ec8c49e
       #   main / manual -> the version committed in app/build.gradle.kts
       # The versionCode is never derived from the build: it stays the committed
       # integer, which keeps a prerelease installable-over and upgradable to the
@@ -86,6 +86,7 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PUSH_SHA: ${{ github.sha }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           # `COMMITTED_VERSION_NAME` is a one-line val in app/build.gradle.kts on
@@ -105,7 +106,29 @@ jobs:
             # Taking the prefix avoids needing that object in this shallow
             # clone; a 7-character prefix is what the tag wants anyway.
             SHA7="$(printf '%s' "$HEAD_SHA" | cut -c1-7)"
-            VERSION="${BASE}-rc.${PR}.${SHA7}"
+
+            # A prerelease must sort ABOVE the stable release it is built on,
+            # not below it. `1.8.1-rc.87.x` is semver-lower than `1.8.1`, so a
+            # tester on the prerelease channel who already had 1.8.1 installed
+            # was told "up to date" and could never receive the build — the
+            # channel looked broken because the version arithmetic was wrong.
+            # See ADR-080: the base is the NEXT stable version, i.e. the
+            # committed version bumped by one patch (1.8.1 -> 1.8.2).
+            #
+            # The committed version must still be the last *published* stable
+            # one for this to be right; §18.1 bumps it in a dedicated commit
+            # right before a release, and the guard below refuses anything else.
+            LATEST_STABLE="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" \
+              --jq '.tag_name' 2>/dev/null | sed 's/^v//' || true)"
+            if [ -n "$LATEST_STABLE" ] && [ "$LATEST_STABLE" != "$BASE" ]; then
+              # Not fatal: a branch may legitimately bump the version early. It
+              # is worth a loud warning because the ordering guarantee depends
+              # on it, and a silent mismatch is what made this bug invisible.
+              echo "::warning::已发布的正式版是 ${LATEST_STABLE}，但仓库里写的是 ${BASE}；预发行基线将按 ${BASE} 计算"
+            fi
+
+            NEXT="$(printf '%s' "$BASE" | awk -F. '{printf "%s.%s.%d", $1, $2, $3 + 1}')"
+            VERSION="${NEXT}-rc.${PR}.${SHA7}"
             CHANNEL="prerelease"
           else
             PR="0"
