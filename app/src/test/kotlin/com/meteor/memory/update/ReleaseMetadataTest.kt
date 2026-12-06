@@ -2,6 +2,7 @@ package com.meteor.memory.update
 
 import com.meteor.memory.feature.settings.UpdateChannel
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -213,6 +214,40 @@ class ReleaseMetadataTest {
 
         assertEquals("1.8.1", stable?.version.toString())
         assertEquals(UpdateChannel.STABLE, stable?.channel)
+    }
+
+    // --- ADR-081: the stable channel offers a way back ----------------------
+
+    private val rc88 = requireNotNull(ReleaseVersion.parse("1.8.2-rc.88.da3da8e"))
+    private val stable181 = requireNotNull(ReleaseVersion.parse("1.8.1"))
+
+    private fun metadata(version: String) = parseReleaseMetadata(
+        releaseJson(tag = "v$version"),
+        UpdateChannel.PRERELEASE,
+    )
+
+    @Test
+    fun `the stable channel offers an older stable to an install on a prerelease`() {
+        // Someone running 1.8.2-rc.88 switches the channel back to stable. The
+        // newest stable is 1.8.1 — older, but that is exactly the request. A
+        // plain `candidate > current` test answered 「已是最新」 and trapped them
+        // on the prerelease forever.
+        assertTrue(offers(metadata("1.8.1"), rc88, UpdateChannel.STABLE))
+    }
+
+    @Test
+    fun `the stable channel stays quiet when the install already is that stable`() {
+        assertFalse(offers(metadata("1.8.1"), stable181, UpdateChannel.STABLE))
+    }
+
+    @Test
+    fun `the prerelease channel never offers the same prerelease twice`() {
+        // On the prerelease channel the ordinary ordering rule still applies,
+        // so a person on 1.8.2-rc.88 is not re-prompted about 1.8.2-rc.88 and
+        // is not walked backwards through the series.
+        assertFalse(offers(metadata("1.8.2-rc.88.da3da8e"), rc88, UpdateChannel.PRERELEASE))
+        assertFalse(offers(metadata("1.8.1"), rc88, UpdateChannel.PRERELEASE))
+        assertTrue(offers(metadata("1.8.2-rc.89.eeeeeee"), rc88, UpdateChannel.PRERELEASE))
     }
 
     @Test

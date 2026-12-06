@@ -112,16 +112,35 @@ class UpdateService(
                 pendingRelease = null
                 appLog.info(TAG, "update check started, current=$currentVersion channel=$channel")
                 val release = withContext(Dispatchers.IO) { fetchLatestRelease(channel) }
-                if (release == null || release.version <= currentVersion) {
-                    appLog.info(TAG, "up to date, latest=${release?.version}")
+                if (release == null) {
+                    appLog.info(TAG, "up to date, channel $channel offers nothing")
                     _state.value = UpdateState.UpToDate
                     return@launch
                 }
+                if (!offers(release, channel)) {
+                    appLog.info(TAG, "up to date, latest=${release.version}")
+                    _state.value = UpdateState.UpToDate
+                    return@launch
+                }
+                // Running ahead of a stable candidate means the person is on a
+                // prerelease and has switched back to the stable series. That is
+                // a deliberate rollback, not a downgrade they stumbled into.
+                val isRollback = release.version < currentVersion
+                appLog.info(
+                    TAG,
+                    "offering ${release.version} (rollback=$isRollback channel=$channel)",
+                )
                 pendingRelease = release
 
                 val versionName = release.version.toString()
                 appLog.info(TAG, "update available: $versionName (manual=$manual channel=$channel)")
-                _state.value = UpdateState.Available(versionName, manual, release.notes, release.channel)
+                _state.value = UpdateState.Available(
+                    versionName = versionName,
+                    manual = manual,
+                    notes = release.notes,
+                    channel = release.channel,
+                    isRollback = isRollback,
+                )
             } catch (failure: UpdateException) {
                 appLog.warn(TAG, "update check failed: ${failure.reason}", failure.cause ?: failure)
                 notificationFeature.hideUpdateNotification()

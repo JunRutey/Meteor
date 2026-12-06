@@ -253,10 +253,14 @@ private fun updateStatusText(state: UpdateState): String = when (state) {
     UpdateState.Checking -> stringResource(SettingsR.string.settings_update_checking)
     UpdateState.UpToDate -> stringResource(SettingsR.string.settings_update_current)
     is UpdateState.Available ->
-        stringResource(
-            SettingsR.string.settings_update_available_body,
-            versionLabel(state.versionName, state.channel == UpdateChannel.PRERELEASE),
-        )
+        if (state.isRollback) {
+            stringResource(SettingsR.string.settings_update_rollback_body, state.versionName)
+        } else {
+            stringResource(
+                SettingsR.string.settings_update_available_body,
+                versionLabel(state.versionName, state.channel == UpdateChannel.PRERELEASE),
+            )
+        }
     is UpdateState.Downloading ->
         stringResource(
             SettingsR.string.settings_update_downloading,

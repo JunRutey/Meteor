@@ -35,16 +35,31 @@ internal fun UpdatePromptDialog(
     versionName: String,
     notes: String,
     isPrerelease: Boolean,
+    isRollback: Boolean,
     onDownload: () -> Unit,
     onLater: () -> Unit,
     onSkip: () -> Unit,
 ) {
     AlertDialog(
         onDismissRequest = onLater,
-        title = { Text(text = stringResource(R.string.update_prompt_title, versionName)) },
+        title = {
+            Text(
+                text = if (isRollback) {
+                    stringResource(R.string.update_prompt_rollback_title, versionName)
+                } else {
+                    stringResource(R.string.update_prompt_title, versionName)
+                },
+            )
+        },
         text = {
             Column {
-                Text(text = stringResource(R.string.update_prompt_body, versionName))
+                Text(
+                    text = if (isRollback) {
+                        stringResource(R.string.update_prompt_rollback_body, versionName)
+                    } else {
+                        stringResource(R.string.update_prompt_body, versionName)
+                    },
+                )
                 // A prerelease build replaces the installed stable app under the
                 // same package name (ADR-079). Saying so before the download is
                 // the difference between "trying a build" and "silently opting
