@@ -1,6 +1,13 @@
-name: CI
+name: CI · 快速校验
 
 # One build, one purpose (ADR-079).
+#
+# 【这个工作流做什么】开发期的快速校验。每个分支推送、每个 PR 都会跑：
+#   1. Module graph      —— 不启 Gradle，只校验模块依赖方向（R1）；
+#   2. Workflow lint     —— 用 actionlint 检查 .github/workflows/ 自身写错没有；
+#   3. Build / Test / Lint —— debug 构建 + 单元测试 + lint，一条 Gradle 命令。
+# 它刻意**不**跑 R8 收缩：那件事在 shrink.yml 里，原因见那个文件开头。
+# 产物：meteor-debug-apk（可安装的调试包）、meteor-reports（测试与 lint 报告）。
 #
 # This workflow is the *fast feedback* loop: module graph, debug build, unit
 # tests, lint, plus a lint of the workflow files themselves. Every branch push,

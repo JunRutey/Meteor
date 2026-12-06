@@ -1,5 +1,11 @@
-name: CodeQL
+name: CodeQL · 安全扫描
 
+# 【这个工作流做什么】静态安全扫描（GitHub CodeQL）。推 main、PR、
+# 每周一次定时、以及手动派发时运行。草稿 PR 跳过——它的构建无法复用 CI 构件
+# （CodeQL 要追踪自己的编译），草稿也就不值得先付一次全量 clean 构建。
+# 扫两种语言：actions（工作流文件自身）与 java-kotlin（全部模块源码）。
+# 注意：它不是分支保护的必选检查，所以这里的「跳过」不会影响合并门禁。
+#
 # Advanced setup: the repository intentionally ships no Gradle wrapper
 # (see AGENTS.md and ci.yml), so CodeQL's default-setup autobuild used to
 # download its own Gradle 8.6 wrapper and fail: AGP 9.5.x requires Gradle

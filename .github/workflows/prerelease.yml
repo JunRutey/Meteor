@@ -1,8 +1,20 @@
-name: Prerelease
+name: Prerelease · 预发行发布
 
 # Publishes the artifact that `Shrink` already built and signed for a *ready*
 # pull request (ADR-079). It never builds anything: the APK comes from the run
 # that produced it, so a pull request is compiled exactly once.
+#
+# 【这个工作流做什么】把「转正式 PR 且 R8 绿了」的那次构建，直接发成一条预发行。
+# 它**不编译任何东西**，只是搬运并校验别人的产物，所以一个 PR 只编一次包。
+# 门控（任一不满足就跳过，不是失败）：
+#   1. 上游是 Shrink 且成功 —— 保证 R8 真的在这个 commit 上跑绿了；
+#   2. 任务来自 PR —— main 的 push 不发预发行；
+#   3. PR 来自本仓库 —— fork 的代码永不签名、永不发布；
+#   4. PR 是 open、非草稿、基于 main —— 草稿还不是候选版本；
+#   5. 那次运行跑的就是 PR 当前 head —— 防止发一个过期的包；
+#   6. 提交信息里没有 [skip prerelease] —— 逃生开关。
+# 发布策略：每个 PR 只留最新一个预发行（新包先删同 PR 旧 tag），
+# 并顺带清理已关闭 PR 的预发行；正式版 tag 因为形状不同，永远不会被误删。
 #
 # The upstream workflow is `Shrink`, not `CI`, because that is where the R8
 # artifact comes from — and because its success already means "R8 ran green on
@@ -24,7 +36,10 @@ name: Prerelease
 
 on:
   workflow_run:
-    workflows: [ 'Shrink' ]
+    # Must match the *workflow* `name:` in shrink.yml exactly, including the
+    # Chinese half. Renaming that workflow without changing this line silently
+    # stops every prerelease, so the two are updated together.
+    workflows: [ 'Shrink · R8 收缩与签名' ]
     types: [ completed ]
 
 permissions:

@@ -96,7 +96,7 @@ compileSdk、media3、Compose BOM、构建优化、文档仍然各自成提交�
 | 内置 Kotlin + K2（KGP 2.2.10） | 随 AGP 9 自动生效 | 少一层 kotlin-android 插件适配与兼容垫片；AGP 官方称部分场景更快；Kotlin 2.x 仅剩 K2 编译器 |
 | KSP2（2.3.14） | 随 AGP 9 强制切换 | KSP1 停止维护线；KSP2 增量与并行处理更好，Hilt 处理器自 Dagger 2.54 起兼容 KSP2 |
 | 新一代 R8 | 随 AGP 9.5.3 自动生效 | 资源缩减并入 R8 编译器（旧实现已删除）；`android.r8.optimizedResourceShrinking` 默认开启，类+资源联合缩减能删掉更多资源 |
-| `org.gradle.configuration-cache.parallel=true` | 显式开启（Gradle 9.6） | 配置缓存条目并行存取；沿用 §2.4 的「缓存是优化项」哲学，配 `problems=warn` 兜底 |
+| `org.gradle.configuration-cache.parallel=true` | 显式开启（Gradle 9.6） | 配置缓存条目并行存取；沿用开发手册 §2.6 的「缓存是优化项」哲学，配 `problems=warn` 兜底 |
 | `org.gradle.tooling.parallel=true` | 显式开启（Gradle 9.4+） | Tooling API 动作（IDE sync）并行化；不影响 CLI 构建，纯收益 |
 | Gradle 8.11.1 → 9.6.0 | 生效 | Gradle 9 系列把配置缓存作为首选执行模式，任务执行与内存管理持续优化 |
 | **Isolated Projects** | **不启用** | Gradle 9.6 文档标注仍为 experimental（尚未 incubating），违规是硬失败；`problems=warn` 虽能降级为警告，但并发异常仍可能炸构建。无人值守 CI 不适合首发，启用需另写 ADR |
