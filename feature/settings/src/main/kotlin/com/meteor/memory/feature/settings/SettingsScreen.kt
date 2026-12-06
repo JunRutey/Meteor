@@ -324,6 +324,8 @@ fun SettingsScreen(
                     ),
                     selected = settings.updateChannel,
                     onSelect = onUpdateChannelChanged,
+                    hue = SettingsHue.PRIMARY,
+                    animationsEnabled = animationsEnabled,
                 )
                 Hairline()
                 SettingsRow {
