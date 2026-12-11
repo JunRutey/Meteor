@@ -89,8 +89,6 @@ fun HomeTabsScreen(
     drawerOrder: List<String> = DEFAULT_DRAWER_ORDER,
     drawerVisibleItems: Set<String> = DEFAULT_DRAWER_VISIBLE_ITEMS,
     drawerFullscreen: Boolean = false,
-    /** 悬浮底栏: the tab bar detaches from every screen edge (see [HomeTabBar]). */
-    floatingTabBar: Boolean = false,
     onDrawerConfigChanged: (order: List<String>, visibleItems: Set<String>) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
@@ -159,7 +157,6 @@ fun HomeTabsScreen(
             HomeTabBar(
                 selectedTab = selectedTab,
                 onSelect = onSelectTab,
-                floating = floatingTabBar,
                 animationsEnabled = animationsEnabled,
             )
         }
@@ -266,16 +263,15 @@ private fun HomeHeader(
  * `outlineVariant` hairline, `surface` fill) and the divider is gone — the
  * hairline already separates the bar from the page.
  *
- * [floating] detaches the bar from the screen edges as well, so it hangs over
- * the backdrop like the cards do. Docked, only its top edge is rounded; the
- * bar still sits below the content rather than on top of it, so nothing has to
- * be padded out of its way in either mode.
+ * The bar hangs clear of the screen edges, so it reads as one more card resting
+ * on the page rather than as a strip welded to the bottom. It still sits below
+ * the content instead of on top of it, so nothing has to be padded out of its
+ * way.
  */
 @Composable
 private fun HomeTabBar(
     selectedTab: Int,
     onSelect: (Int) -> Unit,
-    floating: Boolean,
     animationsEnabled: Boolean,
 ) {
     val accents = LocalAccents.current
@@ -284,24 +280,14 @@ private fun HomeTabBar(
         TabSpec(stringResource(R.string.home_tab_life), accents.sky, star = true),
         TabSpec(stringResource(R.string.home_tab_diary), accents.coral, star = false),
     )
-    val shape = if (floating) {
-        RoundedCornerShape(MeteorRadii.sheet)
-    } else {
-        RoundedCornerShape(topStart = MeteorRadii.sheet, topEnd = MeteorRadii.sheet)
-    }
+    val shape = RoundedCornerShape(MeteorRadii.sheet)
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .then(
-                if (floating) {
-                    Modifier.padding(
-                        start = MeteorSpacing.lg,
-                        end = MeteorSpacing.lg,
-                        bottom = MeteorSpacing.md,
-                    )
-                } else {
-                    Modifier
-                },
+            .padding(
+                start = MeteorSpacing.lg,
+                end = MeteorSpacing.lg,
+                bottom = MeteorSpacing.md,
             )
             .clip(shape)
             .background(scheme.surface)
@@ -389,6 +375,15 @@ private fun HomeTabItem(
         modifier = modifier
             .selectable(
                 selected = selected,
+                // No press wash on the tab bar. `selectable` defaults to the
+                // global `MeteorPress`, whose wash fills the control's own
+                // bounds — and half the bar is a large rounded rectangle, so the
+                // feedback showed as a big grey slab taking over the selected
+                // side of the bar rather than as a tap on a tab. The pill and
+                // the glyph already answer the tap (colour, then scale), so the
+                // selection change is the feedback here.
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
                 onClick = onClick,
                 role = Role.Tab,
             )

@@ -34,7 +34,6 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
             fontScale = prefs[KEY_FONT_SCALE]?.let { runCatching { FontScale.valueOf(it) }.getOrNull() }
                 ?: FontScale.SYSTEM,
             hideStatusBar = prefs[KEY_HIDE_STATUS_BAR] ?: false,
-            floatingTabBar = prefs[KEY_FLOATING_TAB_BAR] ?: false,
             appLockEnabled = appLockEnabled,
             // The app lock used to enable screen protection as a side effect.
             // Until the independent switch is set explicitly, keep that
@@ -110,9 +109,6 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
     suspend fun setFontScale(scale: FontScale) = store.edit { it[KEY_FONT_SCALE] = scale.name }
 
     suspend fun setHideStatusBar(enabled: Boolean) = store.edit { it[KEY_HIDE_STATUS_BAR] = enabled }
-
-    /** Chooses between the docked and the floating home tab bar. */
-    suspend fun setFloatingTabBar(enabled: Boolean) = store.edit { it[KEY_FLOATING_TAB_BAR] = enabled }
 
     suspend fun setAppLockEnabled(enabled: Boolean) = store.edit { it[KEY_APP_LOCK] = enabled }
 
@@ -341,7 +337,6 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         prefs[KEY_ANIMATIONS] = snapshot.animationsEnabled
         prefs[KEY_FONT_SCALE] = snapshot.fontScale.name
         prefs[KEY_HIDE_STATUS_BAR] = snapshot.hideStatusBar
-        prefs[KEY_FLOATING_TAB_BAR] = snapshot.floatingTabBar
         prefs[KEY_VERBOSE_LOGGING] = snapshot.verboseLogging
         prefs[KEY_AUTO_BACKUP] = snapshot.autoBackupEnabled
         prefs[KEY_BACKUP_RETENTION] = snapshot.backupRetention.coerceIn(1, 30)
@@ -385,7 +380,6 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         val KEY_ANIMATIONS = booleanPreferencesKey("animations_enabled")
         val KEY_FONT_SCALE = stringPreferencesKey("font_scale")
         val KEY_HIDE_STATUS_BAR = booleanPreferencesKey("hide_status_bar")
-        val KEY_FLOATING_TAB_BAR = booleanPreferencesKey("floating_tab_bar")
         val KEY_APP_LOCK = booleanPreferencesKey("app_lock_enabled")
         val KEY_SCREENSHOT_PROTECTION = booleanPreferencesKey("screenshot_protection_enabled")
         val KEY_VERBOSE_LOGGING = booleanPreferencesKey("verbose_logging")

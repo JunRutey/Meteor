@@ -18,7 +18,6 @@ class SettingsSnapshotCodecTest {
         animationsEnabled = false,
         fontScale = FontScale.LARGE,
         hideStatusBar = true,
-        floatingTabBar = true,
         verboseLogging = true,
         autoBackupEnabled = false,
         backupRetention = 12,
@@ -84,13 +83,15 @@ class SettingsSnapshotCodecTest {
     }
 
     @Test
-    fun `a snapshot without the tab bar choice restores the docked bar`() {
-        // The choice is additive: a backup written before the switch existed must
-        // not silently move the bar on the importing device.
-        val decoded = SettingsSnapshotCodec.decode("""{"version":1,"hideStatusBar":true}""")
+    fun `a snapshot still carrying the retired tab bar choice loads its other fields`() {
+        // The floating tab bar is no longer a preference: the bar is always
+        // floating. A backup written while the switch existed still carries the
+        // key, and restoring must ignore it rather than fail.
+        val decoded = SettingsSnapshotCodec.decode(
+            """{"version":1,"hideStatusBar":true,"floatingTabBar":false}""",
+        )
 
         assertTrue(decoded.hideStatusBar)
-        assertFalse(decoded.floatingTabBar)
     }
 
     @Test
