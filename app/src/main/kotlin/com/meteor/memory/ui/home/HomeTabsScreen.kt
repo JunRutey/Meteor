@@ -332,6 +332,9 @@ private fun HomeTabBar(
 /** One bottom-navigation tab: its label, its accent and which glyph it draws. */
 private data class TabSpec(val label: String, val accent: Accent, val star: Boolean)
 
+/** The box each tab glyph is drawn in; both paths are normalised to it. */
+private val TabGlyphSize = 22.dp
+
 @Composable
 private fun HomeTabItem(
     label: String,
@@ -369,6 +372,19 @@ private fun HomeTabItem(
         animationSpec = if (animationsEnabled) MotionTokens.bouncy() else snap(),
         label = "tab-glyph-scale",
     )
+    // The glyph outline depends only on its box, so it is built once per density
+    // instead of once per draw. Building it inside the draw lambda allocated two
+    // `Path`s on every frame for the whole ~200 ms the pill and the glyph are
+    // animating — the one moment this bar is redrawing at the display rate.
+    val density = LocalDensity.current
+    val glyphPath = remember(star, density) {
+        val side = with(density) { TabGlyphSize.toPx() }
+        if (star) starPath(side, side) else notebookPath(side, side)
+    }
+    // A `Stroke` is immutable, so it only has to be rebuilt when the density does.
+    val glyphStroke = remember(density) {
+        Stroke(width = with(density) { 1.8.dp.toPx() }, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    }
     Column(
         modifier = modifier
             .selectable(
@@ -393,26 +409,13 @@ private fun HomeTabItem(
         ) {
             Canvas(
                 Modifier
-                    .size(22.dp)
+                    .size(TabGlyphSize)
                     .graphicsLayer {
                         scaleX = glyphScale
                         scaleY = glyphScale
                     },
             ) {
-                val path = if (star) {
-                    starPath(size.width, size.height)
-                } else {
-                    notebookPath(size.width, size.height)
-                }
-                drawPath(
-                    path = path,
-                    color = tint,
-                    style = Stroke(
-                        width = 1.8.dp.toPx(),
-                        cap = StrokeCap.Round,
-                        join = StrokeJoin.Round,
-                    ),
-                )
+                drawPath(path = glyphPath, color = tint, style = glyphStroke)
             }
         }
         Text(
