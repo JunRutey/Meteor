@@ -347,6 +347,8 @@ fun MeteorNavHost(
     onDrawerConfigChanged: (order: List<String>, visibleItems: Set<String>) -> Unit = { _, _ -> },
     /** Drawer covers the hidden status-bar area while the home header stays inset. */
     drawerFullscreen: Boolean = false,
+    /** 悬浮底栏: the home tab bar hangs over the content instead of spanning the bottom edge. */
+    floatingTabBar: Boolean = false,
     onSystemScreenOpened: () -> Unit = {},
 ) {
     val navController = rememberNavController()
@@ -462,6 +464,7 @@ fun MeteorNavHost(
                 drawerVisibleItems = drawerVisibleItems,
                 onDrawerConfigChanged = onDrawerConfigChanged,
                 drawerFullscreen = drawerFullscreen,
+                floatingTabBar = floatingTabBar,
                 lifeContent = {
                     LifeTab(
                         viewModel = lifeViewModel,
@@ -1222,6 +1225,7 @@ fun MeteorNavHost(
                 onDynamicColorChanged = viewModel::setDynamicColor,
                 onAnimationsChanged = viewModel::setAnimationsEnabled,
                 onHideStatusBarChanged = viewModel::setHideStatusBar,
+                onFloatingTabBarChanged = viewModel::setFloatingTabBar,
                 paletteOptions = rememberPaletteOptions(),
                 onPaletteChanged = viewModel::setPaletteIdAndDisableDynamicColor,
                 onDynamicFlowChanged = viewModel::setDynamicFlowEnabled,

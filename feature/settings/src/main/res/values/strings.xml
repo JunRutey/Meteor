@@ -87,6 +87,8 @@
     <string name="settings_hide_status_bar_desc">全屏显示内容，隐藏顶部的时间、电量与通知图标；从屏幕顶部下滑可临时查看。</string>
     <string name="settings_animations">界面动画</string>
     <string name="settings_animations_desc">页面切换、图库选择等过渡动画</string>
+    <string name="settings_floating_tab_bar">悬浮底栏</string>
+    <string name="settings_floating_tab_bar_desc">首页底栏脱离屏幕边缘，像卡片一样浮在内容上方</string>
 
     <string name="settings_palette">配色方案</string>
     <string name="settings_palette_desc">选择应用的整体色调，每套配色都包含浅色与深色两套界面</string>

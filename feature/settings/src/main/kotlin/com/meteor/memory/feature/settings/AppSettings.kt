@@ -38,6 +38,15 @@ data class AppSettings(
      * the bar can still be revealed temporarily with a swipe from the top.
      */
     val hideStatusBar: Boolean = false,
+    /**
+     * 悬浮底栏: the home tab bar detaches from the screen edges and hangs over
+     * the backdrop as a rounded card, instead of spanning the bottom edge.
+     *
+     * Off by default so an upgrade keeps the bar where it always was; it is a
+     * matter of taste, not a fix, and the docked bar is what the rest of the
+     * app's chrome was laid out around.
+     */
+    val floatingTabBar: Boolean = false,
     val appLockEnabled: Boolean = false,
     /**
      * Blocks system screenshots and screen recording with `FLAG_SECURE`; the

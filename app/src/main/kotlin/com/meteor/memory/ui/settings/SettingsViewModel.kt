@@ -171,6 +171,13 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun setFloatingTabBar(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.setFloatingTabBar(enabled)
+            appLog.info(TAG, "floating tab bar=$enabled")
+        }
+    }
+
     /**
      * Never persists "on" when the system has nothing to verify the person
      * against: the next cold start would otherwise sit at a gate nobody can

@@ -209,6 +209,7 @@ fun MeteorRoot(versionName: String, onContentReady: () -> Unit = {}) {
                                     drawerVisibleItems = settings.drawerVisibleItems,
                                     onDrawerConfigChanged = viewModel::setDrawerConfig,
                                     drawerFullscreen = settings.hideStatusBar,
+                                    floatingTabBar = settings.floatingTabBar,
                                     onSystemScreenOpened = viewModel::beginSystemTransition,
                                 )
                             }
