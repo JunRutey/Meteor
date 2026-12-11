@@ -13,6 +13,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -84,7 +85,7 @@ fun MeteorBackdrop(
         Canvas(modifier) { drawMeteorShower(accents.all, shower, intensity) }
         return
     }
-    val phase by rememberDecorPhase(variant.cycleMillis)
+    val phase by rememberDecorPhase(variant)
     Canvas(modifier) {
         when (variant) {
             BackdropVariant.Aurora -> drawAurora(accents.all, phase, intensity)
@@ -98,22 +99,59 @@ fun MeteorBackdrop(
     }
 }
 
-/** The compositions [MeteorBackdrop] can draw, and how long one cycle takes. */
-enum class BackdropVariant(val cycleMillis: Int) {
-    /** Three slowly drifting soft colour blobs. */
-    Aurora(26_000),
+/**
+ * The compositions [MeteorBackdrop] can draw, how long one cycle takes, and how
+ * often it actually needs to repaint.
+ *
+ * **Why [redrawHz] is per variant.** A soft gradient covering most of the window
+ * can move a couple of pixels a second and look unchanged, because nothing in it
+ * has an edge to compare against. A hairline stroke cannot: the eye tracks a line
+ * directly, so it has to be redrawn for every frame of its travel. Judging each
+ * painter by how far one of its features moves per step, the soft fields can
+ * drop to 12 Hz and the line-art ones cannot.
+ *
+ * The one that matters in practice is [Aurora]: it is the only variant drawn
+ * behind the *whole* app, so it is the only one whose cost is paid on every
+ * screen at once, including while two home tabs are being crossfaded.
+ */
+enum class BackdropVariant(val cycleMillis: Int, val redrawHz: Int) {
+    /**
+     * Three slowly drifting soft colour blobs.
+     *
+     * Each blob is a radial gradient ~1.2× the long side of the window whose
+     * centre drifts about 18 px/s on a 1080 px screen. At 12 Hz one step moves it
+     * ~1.5 px — and what moves is the *centre of a gradient* that wide, not an
+     * edge: the colour at any given pixel changes by a fraction of one 8-bit
+     * step. The 60 Hz redraws were drawing the same picture.
+     */
+    Aurora(26_000, redrawHz = 12),
 
-    /** Overlapping function curves, each moving at its own rate. */
-    Curves(22_000),
+    /**
+     * Overlapping function curves. These are hairline strokes sampling a
+     * hundred points, sweeping ~170 px/s on a phone — a 12 Hz step would jump
+     * each line 14 px at a time, so they keep the display rate.
+     */
+    Curves(22_000, redrawHz = 60),
 
-    /** A scattered field of geometric shapes, slowly rotating. */
-    Geometry(30_000),
+    /**
+     * A scattered field of geometric shapes, slowly rotating and drifting by a
+     * few px/s. Shapes are tinted at low alpha with soft radial fills, so a
+     * sub-pixel step is invisible.
+     */
+    Geometry(30_000, redrawHz = 12),
 
-    /** Concentric rings with orbiting dots. */
-    Orbit(24_000),
+    /**
+     * Concentric rings with orbiting dots. The satellites travel the ring's
+     * circumference in one 24 s cycle with no easing, so they are the fastest
+     * thing in this file — a low rate would show them stepping around the orbit.
+     */
+    Orbit(24_000, redrawHz = 60),
 
-    /** A centred soft burst with slowly turning rays. */
-    Bloom(28_000),
+    /**
+     * A centred soft burst with slowly turning rays. The rays are gradient lines
+     * (transparent at both ends), not strokes, so they qualify as a soft field.
+     */
+    Bloom(28_000, redrawHz = 12),
 
     /**
      * Sparse shooting stars: one soft head, one fading tail, one random accent
@@ -123,7 +161,7 @@ enum class BackdropVariant(val cycleMillis: Int) {
      * [MeteorShowerState]'s own clock and spawns a new star every 2–6 s, so
      * [cycleMillis] is only a nominal spacing kept for the enum's shape.
      */
-    Meteor(20_000),
+    Meteor(20_000, redrawHz = 60),
     ;
 
     companion object {
@@ -251,24 +289,57 @@ private fun rememberDecorRunning(): Boolean {
  * animating behind a locked screen or in the background. The infinite
  * transition itself is only *composed* while running, so a stopped backdrop
  * has no animation clock at all.
+ *
+ * **Quantised on purpose.** These cycles run for 20–30 seconds, so a phase that
+ * moves a whole frame's worth every frame repaints the canvas at the display
+ * rate in order to move a shape by a fraction of a pixel. The phase is therefore
+ * stepped at the variant's own [BackdropVariant.redrawHz] and handed over
+ * through [derivedStateOf], which is what keeps the canvas from being
+ * invalidated on the frames in between. [DynamicFlow] uses the same trick for
+ * the same reason.
+ *
+ * The phase is read during composition (`val phase by …`), so an unquantised
+ * phase did both kinds of work on every frame: it recomposed this composable to
+ * hand the draw lambda a new value, and then redrew the whole canvas — three
+ * full-screen radial gradients built and filled each time for [Aurora], on top
+ * of everything else on screen. During a home-tab crossfade two full-screen
+ * layers are already being composited at once, so this tax landed exactly when
+ * the frame budget was tightest.
  */
 @Composable
-private fun rememberDecorPhase(cycleMillis: Int): State<Float> {
+private fun rememberDecorPhase(variant: BackdropVariant): State<Float> {
     // Returning early *before* the transition is composed is what removes the
     // animation clock entirely while the backdrop is stopped.
     val frozen = remember { mutableFloatStateOf(0f) }
     if (!rememberDecorRunning()) return frozen
 
     val transition = rememberInfiniteTransition(label = "decor")
-    return transition.animateFloat(
+    val raw = transition.animateFloat(
         initialValue = 0f,
         targetValue = (2f * PI).toFloat(),
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = cycleMillis, easing = LinearEasing),
+            animation = tween(durationMillis = variant.cycleMillis, easing = LinearEasing),
             repeatMode = RepeatMode.Restart,
         ),
         label = "decor-phase",
     )
+    // Steps over the whole cycle, so the refresh rate is what the variant asked
+    // for regardless of how long the cycle is.
+    //
+    // Quantising is applied uniformly, never skipped: a conditional `remember`
+    // would give this call site two different slot layouts, and a caller that
+    // resolves its variant from a route (`BackdropVariant.forKey`) can change it
+    // in place. A variant that asks for the display rate is not special-cased
+    // either — its step works out to almost exactly one frame's worth of the
+    // cycle, so the quantisation is a no-op it pays nothing for.
+    val steps = (variant.cycleMillis / 1_000f * variant.redrawHz).toInt().coerceAtLeast(1)
+    val stepSize = (2f * PI).toFloat() / steps
+    // `derivedStateOf` is what makes the quantisation pay: the value it publishes
+    // only changes when a step boundary is crossed, so the frames in between do
+    // not invalidate the canvas at all.
+    return remember(raw, stepSize) {
+        derivedStateOf { (raw.value / stepSize).toInt() * stepSize }
+    }
 }
 
 // --- variant painters -------------------------------------------------------
@@ -664,7 +735,17 @@ private class MeteorShowerState(seed: Int) {
 
     private val random = Random(seed)
 
-    /** Milliseconds of motion since the shower last started. */
+    /**
+     * Milliseconds of motion since the shower last started.
+     *
+     * A plain field rather than snapshot state: this is the spawn schedule's
+     * clock, and a schedule that published itself on every frame invalidated
+     * the canvas even on frames with nothing to draw. [elapsedMillis] is the
+     * published copy, written only when the picture can actually change.
+     */
+    private var clock = 0L
+
+    /** Milliseconds of motion as of the last published frame. */
     var elapsedMillis by mutableLongStateOf(0L)
         private set
 
@@ -675,10 +756,22 @@ private class MeteorShowerState(seed: Int) {
     private var lastFrame = NoFrameYet
     private var untilNextSpawn = random.nextLong(MinGapMillis / 2, MinGapMillis)
 
+    /**
+     * Scratch list for the surviving stars.
+     *
+     * Reused rather than allocated per frame: a star is in flight for 1.5–2.8 s
+     * out of every 2–6 s, so most frames have an empty sky and would otherwise
+     * allocate a list in order to keep nothing. The list is only ever copied out
+     * when the picture changes.
+     */
+    private val alive = mutableListOf<Meteor>()
+
     /** Drops every star and rewinds the schedule, for a stop or a restart. */
     fun clear() {
+        clock = 0L
         elapsedMillis = 0L
         meteors = emptyList()
+        alive.clear()
         lastFrame = NoFrameYet
         untilNextSpawn = random.nextLong(MinGapMillis / 2, MinGapMillis)
     }
@@ -691,20 +784,31 @@ private class MeteorShowerState(seed: Int) {
         }
         val delta = (frameMillis - lastFrame).coerceIn(0L, MaxFrameDeltaMillis)
         lastFrame = frameMillis
-        val now = elapsedMillis + delta
-        elapsedMillis = now
+        clock += delta
         untilNextSpawn -= delta
 
         // Drop what has landed before deciding whether there is room for one
         // more, so the cap counts stars that are actually on screen.
-        val alive = meteors.filterTo(mutableListOf()) { now - it.startedAt < it.durationMillis }
+        alive.clear()
+        meteors.filterTo(alive) { clock - it.startedAt < it.durationMillis }
         if (untilNextSpawn <= 0L) {
-            if (alive.size < MaxMeteors) alive += spawn(now)
+            if (alive.size < MaxMeteors) alive += spawn(clock)
             untilNextSpawn = random.nextLong(MinGapMillis, MaxGapMillis)
         }
-        // Reassigning every frame is what invalidates the canvas; the list is
-        // at most three elements, so there is nothing to reuse here.
-        meteors = alive
+        // Publish only a real change. While a star is in flight its progress
+        // differs every frame, so both fields are written every frame and the
+        // canvas redraws — that is the shower actually moving. Between stars
+        // nothing is written at all, so an idle backdrop costs one frame
+        // callback and no drawing; writing the clock unconditionally kept a
+        // full-screen layer repainting in order to draw nothing.
+        //
+        // `alive.size != meteors.size` is the case where the last star lands:
+        // the list has to be republished empty or it would stay frozen on
+        // screen.
+        if (alive.isNotEmpty() || alive.size != meteors.size) {
+            elapsedMillis = clock
+            meteors = alive.toList()
+        }
     }
 
     private fun spawn(now: Long): Meteor {

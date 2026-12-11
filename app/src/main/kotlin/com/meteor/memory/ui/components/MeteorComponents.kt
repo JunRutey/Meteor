@@ -461,6 +461,17 @@ private fun animateColorAsStateCompat(
  * it darkens the page instead of carrying the accent's hue. This replaces it
  * with a blurred copy of the control's own outline in [accent].
  *
+ * **A halo is drawn outside the control's bounds, so its edge is the thing to
+ * check.** The radial falloff reaches zero at `maxOf(width, height) / 2` from
+ * the control's centre, but the expanded outline is a *rectangle*: on a wide
+ * control — a 56×28dp tab pill, say — the gradient has already faded out along
+ * the short axis while the long axis is still mid-falloff, so what survives is
+ * a box whose corners are visibly darker than its edges. Keep the reach small
+ * relative to the control's shorter side, or use it only on near-square
+ * controls. The home tab bar no longer uses this at all; its selection is a
+ * flat [accent] container, which is what the rest of the app's selected states
+ * look like.
+ *
  * **Why not `Modifier.shadow`.** Two reasons. `shadow` only honours
  * `ambientColor` / `spotColor` from API 28, and this app's `minSdk` is 26, so
  * on older devices a tinted shadow silently degrades to black — exactly the
