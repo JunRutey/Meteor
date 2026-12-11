@@ -823,6 +823,24 @@ v0.4 交付的是基于纯 Compose 的 Markdown 实现，将来换第三方富�
 **新屏幕从这些组件拼起来，不要自己写卡片圆角、间距或空状态。**
 改这里等于给全应用换肤。
 
+### §15.1.4 按压反馈
+
+`ui/theme/MeteorPress.kt` 是全应用唯一的按压反馈，在 `MeteorTheme` 里通过
+`LocalIndication` 提供。**不要在调用点自己写 `indication = ripple(...)`。**
+
+Material 默认涟漪的状态层用 `clipRect` 裁到控件的**矩形**，在圆角控件上会露出带直角的
+灰块，颜色也偏黑；`MeteorPress` 画的是控件自身墨色的一层淡罩，圆角半径取控件短边的一半
+（方形控件上是圆，宽控件上是胶囊），所以永远内切于控件画出的任何圆角形状。
+它受 `LocalAnimationsEnabled` 约束：关掉动画时直接落到终值。
+
+两条推论：
+
+1. **画了形状却没 `clip` 的控件要自己补 `clip`**，否则淡罩的角会戳出控件轮廓。
+   顺序是 `clip(shape) → background → clickable`。
+2. **Material 内部写死涟漪的组件读不到这个 local**：`IconButton`、`Button`、
+   `Switch` 内部先 `clip` 了，无需处理；`DropdownMenuItem` 不 clip，必须传
+   `modifier = Modifier.clip(...)`，否则菜单项的按压反馈仍是矩形。
+
 ### §15.1.3 装饰层
 
 `ui/decor/MeteorBackdrop.kt` 提供五种装饰背景：极光、函数曲线、几何、轨道、绽放。

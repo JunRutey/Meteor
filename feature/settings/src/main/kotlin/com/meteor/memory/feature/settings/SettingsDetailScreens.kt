@@ -52,6 +52,7 @@ fun AppearanceSettingsScreen(
     onDynamicColorChanged: (Boolean) -> Unit,
     onAnimationsChanged: (Boolean) -> Unit,
     onHideStatusBarChanged: (Boolean) -> Unit,
+    onFloatingTabBarChanged: (Boolean) -> Unit = {},
     /** The palettes to offer, with the swatches to preview each one. */
     paletteOptions: List<PaletteOption> = emptyList(),
     onPaletteChanged: (String) -> Unit = {},
@@ -114,6 +115,13 @@ fun AppearanceSettingsScreen(
                     subtitle = stringResource(R.string.settings_hide_status_bar_desc),
                     checked = settings.hideStatusBar,
                     onCheckedChange = onHideStatusBarChanged,
+                )
+                Hairline()
+                ToggleRow(
+                    title = stringResource(R.string.settings_floating_tab_bar),
+                    subtitle = stringResource(R.string.settings_floating_tab_bar_desc),
+                    checked = settings.floatingTabBar,
+                    onCheckedChange = onFloatingTabBarChanged,
                 )
             }
         }
@@ -331,6 +339,11 @@ private fun PaletteChoiceRow(
                 ) {
                     options.forEach { option ->
                         DropdownMenuItem(
+                            // `DropdownMenuItem` hard-codes a bounded ripple and
+                            // does not clip, so its press feedback is a rectangle.
+                            // Clipping to the same shape the menu uses keeps it
+                            // inside the panel.
+                            modifier = Modifier.clip(RoundedCornerShape(14.dp)),
                             text = {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     PaletteSwatches(option, swatchSize = 20.dp)
