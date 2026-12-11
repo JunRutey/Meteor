@@ -85,22 +85,34 @@ fun AboutScreen(
         modifier = modifier,
     ) {
         item {
-            MeteorCard(accent = accents.sky, contentPadding = MeteorSpacing.lg) {
-                // The app name stands on its own: an icon tile in front of it
-                // repeated the launcher icon the page has already been reached
-                // through, and pushed the version line off the visual centre.
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = stringResource(R.string.app_name),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Text(
-                        text = stringResource(R.string.about_version, versionName),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+            // The app name stands on its own: an icon tile in front of it
+            // repeated the launcher icon the page has already been reached
+            // through, and pushed the version line off the visual centre.
+            //
+            // No card either. This block is identity, not a list of entries, so
+            // a surface around it only cut it off from the page — the same rule
+            // DiaryScreenHeader follows for a page header. Without a Surface
+            // there is no LocalContentColor to inherit, so both lines take
+            // their colour explicitly.
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    // Matches the supporting line of a diary header: 20dp from
+                    // the screen edge on top of the list's own 16dp inset.
+                    .padding(horizontal = MeteorSpacing.xs),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.app_name),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = stringResource(R.string.about_version, versionName),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
         item {
