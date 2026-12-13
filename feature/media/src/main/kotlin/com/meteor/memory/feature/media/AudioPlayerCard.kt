@@ -36,6 +36,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -123,7 +125,20 @@ fun AudioPlayerCard(
                     .setMimeType(media.mimeType)
                     .build(),
             )
-        val built = ExoPlayer.Builder(context).build()
+        val built = ExoPlayer.Builder(context)
+            // Same two guarantees as [VideoPlayerCard], and they matter more here:
+            // this card plays voice recordings, so a call taking audio focus has
+            // to pause it and unplugging headphones must not move a private
+            // recording to the speaker. Both are privacy behaviour, not polish.
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(C.USAGE_MEDIA)
+                    .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH)
+                    .build(),
+                /* handleAudioFocus = */ true,
+            )
+            .setHandleAudioBecomingNoisy(true)
+            .build()
         built.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
                 // Rewind so the next tap starts from the top instead of sitting
