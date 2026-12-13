@@ -7,12 +7,15 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -30,7 +33,6 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,6 +43,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -62,10 +65,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.meteor.memory.R
 import com.meteor.memory.feature.calendar.CalendarHeader
-import com.meteor.memory.ui.components.meteorGlow
+import com.meteor.memory.ui.components.MeteorRadii
+import com.meteor.memory.ui.components.MeteorSpacing
 import com.meteor.memory.ui.theme.Accent
 import com.meteor.memory.ui.theme.LocalAccents
-import com.meteor.memory.ui.theme.LocalAnimationsEnabled
 import com.meteor.memory.ui.theme.MotionTokens
 
 @Composable
@@ -154,6 +157,7 @@ fun HomeTabsScreen(
             HomeTabBar(
                 selectedTab = selectedTab,
                 onSelect = onSelectTab,
+                animationsEnabled = animationsEnabled,
             )
         }
 
@@ -251,24 +255,48 @@ private fun HomeHeader(
  *
  * Each tab owns an accent, so the pill and the glyph inside it change hue
  * together as the selection moves; the pill itself glides rather than snapping.
+ *
+ * **Why it is a card and not a strip.** Every other surface in the app is a
+ * rounded, hairline-outlined card on the tinted backdrop; the bar used to be a
+ * full-bleed white strip with a divider line on top, which read as a different
+ * product. It now uses the same vocabulary ([MeteorRadii.sheet] corners, a
+ * `outlineVariant` hairline, `surface` fill) and the divider is gone — the
+ * hairline already separates the bar from the page.
+ *
+ * The bar hangs clear of the screen edges, so it reads as one more card resting
+ * on the page rather than as a strip welded to the bottom. It still sits below
+ * the content instead of on top of it, so nothing has to be padded out of its
+ * way.
  */
 @Composable
 private fun HomeTabBar(
     selectedTab: Int,
     onSelect: (Int) -> Unit,
+    animationsEnabled: Boolean,
 ) {
     val accents = LocalAccents.current
+    val scheme = MaterialTheme.colorScheme
     val tabs = listOf(
         TabSpec(stringResource(R.string.home_tab_life), accents.sky, star = true),
         TabSpec(stringResource(R.string.home_tab_diary), accents.coral, star = false),
     )
-    Column {
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    val shape = RoundedCornerShape(MeteorRadii.sheet)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(
+                start = MeteorSpacing.lg,
+                end = MeteorSpacing.lg,
+                bottom = MeteorSpacing.md,
+            )
+            .clip(shape)
+            .background(scheme.surface)
+            .border(BorderStroke(1.dp, scheme.outlineVariant), shape),
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(72.dp)
-                .background(MaterialTheme.colorScheme.surface),
+                .height(72.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -279,6 +307,7 @@ private fun HomeTabBar(
                     accent = tab.accent,
                     star = tab.star,
                     onClick = { onSelect(index) },
+                    animationsEnabled = animationsEnabled,
                     modifier = Modifier.weight(1f).fillMaxHeight(),
                 )
             }
@@ -289,6 +318,9 @@ private fun HomeTabBar(
 /** One bottom-navigation tab: its label, its accent and which glyph it draws. */
 private data class TabSpec(val label: String, val accent: Accent, val star: Boolean)
 
+/** The box each tab glyph is drawn in; both paths are normalised to it. */
+private val TabGlyphSize = 22.dp
+
 @Composable
 private fun HomeTabItem(
     label: String,
@@ -296,6 +328,7 @@ private fun HomeTabItem(
     accent: Accent,
     star: Boolean,
     onClick: () -> Unit,
+    animationsEnabled: Boolean,
     modifier: Modifier = Modifier,
 ) {
     // The pill's colour and the glyph's tint read the same spec, so the glyph
@@ -306,7 +339,7 @@ private fun HomeTabItem(
         } else {
             MaterialTheme.colorScheme.onSurfaceVariant
         },
-        animationSpec = MotionTokens.state(),
+        animationSpec = if (animationsEnabled) MotionTokens.state() else snap(),
         label = "tab-tint",
     )
     val pillColor by animateColorAsState(
@@ -315,20 +348,42 @@ private fun HomeTabItem(
         } else {
             Color.Transparent
         },
-        animationSpec = MotionTokens.state(),
+        animationSpec = if (animationsEnabled) MotionTokens.state() else snap(),
         label = "tab-pill",
     )
     // The selected glyph is drawn a little larger: colour alone would leave the
     // state invisible to anyone who cannot distinguish the two hues.
     val glyphScale by animateFloatAsState(
         targetValue = if (selected) 1.14f else 1f,
-        animationSpec = MotionTokens.bouncy(),
+        animationSpec = if (animationsEnabled) MotionTokens.bouncy() else snap(),
         label = "tab-glyph-scale",
     )
+    // The glyph outline depends only on its box, so it is built once per density
+    // instead of once per draw. Building it inside the draw lambda allocated two
+    // `Path`s on every frame for the whole ~200 ms the pill and the glyph are
+    // animating — the one moment this bar is redrawing at the display rate.
+    val density = LocalDensity.current
+    val glyphPath = remember(star, density) {
+        val side = with(density) { TabGlyphSize.toPx() }
+        if (star) starPath(side, side) else notebookPath(side, side)
+    }
+    // A `Stroke` is immutable, so it only has to be rebuilt when the density does.
+    val glyphStroke = remember(density) {
+        Stroke(width = with(density) { 1.8.dp.toPx() }, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    }
     Column(
         modifier = modifier
             .selectable(
                 selected = selected,
+                // No press wash on the tab bar. `selectable` defaults to the
+                // global `MeteorPress`, whose wash fills the control's own
+                // bounds — and half the bar is a large rounded rectangle, so the
+                // feedback showed as a big grey slab taking over the selected
+                // side of the bar rather than as a tap on a tab. The pill and
+                // the glyph already answer the tap (colour, then scale), so the
+                // selection change is the feedback here.
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
                 onClick = onClick,
                 role = Role.Tab,
             )
@@ -340,16 +395,7 @@ private fun HomeTabItem(
             Modifier
                 .padding(bottom = 4.dp)
                 .size(width = 56.dp, height = 28.dp)
-                // A round, accent-tinted halo instead of the platform shadow:
-                // the pill's corners stay soft and the glow carries the tab's
-                // hue rather than darkening the bar.
-                .meteorGlow(
-                    accent = accent,
-                    selected = selected,
-                    shape = RoundedCornerShape(14.dp),
-                    radius = 10.dp,
-                    strength = 0.45f,
-                )
+                .clip(RoundedCornerShape(14.dp))
                 .background(
                     color = pillColor,
                     shape = RoundedCornerShape(14.dp),
@@ -358,26 +404,13 @@ private fun HomeTabItem(
         ) {
             Canvas(
                 Modifier
-                    .size(22.dp)
+                    .size(TabGlyphSize)
                     .graphicsLayer {
                         scaleX = glyphScale
                         scaleY = glyphScale
                     },
             ) {
-                val path = if (star) {
-                    starPath(size.width, size.height)
-                } else {
-                    notebookPath(size.width, size.height)
-                }
-                drawPath(
-                    path = path,
-                    color = tint,
-                    style = Stroke(
-                        width = 1.8.dp.toPx(),
-                        cap = StrokeCap.Round,
-                        join = StrokeJoin.Round,
-                    ),
-                )
+                drawPath(path = glyphPath, color = tint, style = glyphStroke)
             }
         }
         Text(

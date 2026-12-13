@@ -286,6 +286,10 @@ internal fun QuestionOverflowMenu(
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             DropdownMenuItem(
+                // `DropdownMenuItem` hard-codes a bounded ripple and does not
+                // clip, so its press feedback is a rectangle. Clipping to the
+                // same shape the menu uses keeps it inside the panel.
+                modifier = Modifier.clip(RoundedCornerShape(14.dp)),
                 text = { Text(text = stringResource(R.string.question_delete)) },
                 onClick = {
                     expanded = false

@@ -1071,10 +1071,15 @@ private fun AiConversationRow(
             }
             DropdownMenu(expanded = menuExpanded, onDismissRequest = onMenuDismiss) {
                 DropdownMenuItem(
+                    // `DropdownMenuItem` hard-codes a bounded ripple and does not
+                    // clip, so its press feedback is a rectangle. Clipping to the
+                    // same shape the menu uses keeps it inside the panel.
+                    modifier = Modifier.clip(RoundedCornerShape(14.dp)),
                     text = { Text(stringResource(R.string.ai_session_rename)) },
                     onClick = onRename,
                 )
                 DropdownMenuItem(
+                    modifier = Modifier.clip(RoundedCornerShape(14.dp)),
                     text = {
                         Text(
                             text = stringResource(R.string.ai_session_delete),
@@ -1206,6 +1211,7 @@ internal fun AiChatSettingsSheet(
                             onDismissRequest = { personMenuExpanded = false },
                         ) {
                             DropdownMenuItem(
+                                modifier = Modifier.clip(RoundedCornerShape(14.dp)),
                                 text = { Text(stringResource(R.string.ai_scope_archive)) },
                                 onClick = {
                                     onPersonSelect(null)
@@ -1214,6 +1220,7 @@ internal fun AiChatSettingsSheet(
                             )
                             people.forEach { person ->
                                 DropdownMenuItem(
+                                    modifier = Modifier.clip(RoundedCornerShape(14.dp)),
                                     text = { Text(person.label) },
                                     onClick = {
                                         onPersonSelect(person.personId)

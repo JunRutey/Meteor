@@ -540,6 +540,10 @@ private fun GalleryHeader(
                 onDismissRequest = { sortMenuExpanded = false },
             ) {
                 DropdownMenuItem(
+                    // `DropdownMenuItem` hard-codes a bounded ripple and does not
+                    // clip, so its press feedback is a rectangle. Clipping to the
+                    // same shape the menu uses keeps it inside the panel.
+                    modifier = Modifier.clip(RoundedCornerShape(14.dp)),
                     text = {
                         Text(
                             text = stringResource(R.string.gallery_sort_source),
@@ -556,6 +560,7 @@ private fun GalleryHeader(
                     },
                 )
                 DropdownMenuItem(
+                    modifier = Modifier.clip(RoundedCornerShape(14.dp)),
                     text = {
                         Text(
                             text = stringResource(R.string.gallery_sort_import),

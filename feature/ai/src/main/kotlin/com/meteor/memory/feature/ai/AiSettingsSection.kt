@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -55,6 +56,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -198,6 +200,10 @@ fun AiSettingsSection(
                         ) {
                             models.forEach { id ->
                                 DropdownMenuItem(
+                                    // `DropdownMenuItem` hard-codes a bounded ripple
+                                    // and does not clip, so its press feedback is a
+                                    // rectangle; clip it to the menu's own radius.
+                                    modifier = Modifier.clip(RoundedCornerShape(14.dp)),
                                     text = { Text(id) },
                                     onClick = {
                                         showModels = false

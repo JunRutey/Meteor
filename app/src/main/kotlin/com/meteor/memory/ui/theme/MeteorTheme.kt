@@ -2,6 +2,7 @@ package com.meteor.memory.ui.theme
 
 import android.app.Activity
 import android.os.Build
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -144,7 +145,15 @@ fun MeteorTheme(
         MaterialTheme(
             colorScheme = colorScheme,
             shapes = MeteorShapes,
-            content = content,
-        )
+        ) {
+            // `MaterialTheme` provides the stock ripple through `LocalIndication`;
+            // providing [MeteorPress] inside it replaces that for the whole app, so
+            // every `clickable` / `selectable` / `toggleable` gets the rounded wash
+            // instead of a ripple clipped to the control's rectangle.
+            CompositionLocalProvider(
+                LocalIndication provides MeteorPress,
+                content = content,
+            )
+        }
     }
 }
