@@ -39,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -186,8 +187,9 @@ fun FeedbackScreen(
 
 /**
  * Donation page. Alipay opens the maintainer's payment page through an
- * external intent; WeChat stays a centred, width-capped appreciation code.
- * Donations never unlock features or data.
+ * external intent and also shows its own receiving code for scanning; WeChat
+ * stays a centred, width-capped appreciation code. Donations never unlock
+ * features or data.
  */
 @Composable
 fun DonateScreen(
@@ -197,7 +199,8 @@ fun DonateScreen(
 ) {
     val context = LocalContext.current
     val accents = LocalAccents.current
-    val donate = remember { readDonate(context) }
+    val alipayCode = remember { readDonateCode(context, ALIPAY_CODE_ASSET) }
+    val wechatCode = remember { readDonateCode(context, WECHAT_CODE_ASSET) }
 
     AboutPage(
         title = stringResource(R.string.about_donate),
@@ -217,6 +220,11 @@ fun DonateScreen(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     lineHeight = 22.sp,
+                )
+                Spacer(Modifier.height(14.dp))
+                DonateCode(
+                    bitmap = alipayCode,
+                    contentDescription = stringResource(R.string.about_donate_alipay_code),
                 )
                 Button(
                     onClick = onOpenAlipay,
@@ -254,25 +262,10 @@ fun DonateScreen(
                         textAlign = TextAlign.Center,
                     )
                     Spacer(Modifier.height(14.dp))
-                    if (donate != null) {
-                        Image(
-                            bitmap = donate.asImageBitmap(),
-                            contentDescription = stringResource(R.string.about_donate_wechat_code),
-                            modifier = Modifier
-                                .widthIn(max = 240.dp)
-                                .fillMaxWidth()
-                                .aspectRatio(donate.width.toFloat() / donate.height.toFloat())
-                                .clip(RoundedCornerShape(MeteorRadii.chip)),
-                            contentScale = ContentScale.Fit,
-                        )
-                    } else {
-                        Text(
-                            text = stringResource(R.string.about_donate_unavailable),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
+                    DonateCode(
+                        bitmap = wechatCode,
+                        contentDescription = stringResource(R.string.about_donate_wechat_code),
+                    )
                 }
             }
         }
@@ -287,6 +280,48 @@ fun DonateScreen(
                 textAlign = TextAlign.Center,
             )
         }
+    }
+}
+
+/**
+ * A donation code: centred, capped at 240dp so a tablet does not blow the
+ * symbol up to a full screen width, and scaled by the image's own aspect ratio.
+ * A missing or undecodable asset falls back to copy instead of a blank block.
+ *
+ * The white plate is not decoration. A QR symbol needs a light quiet zone around
+ * it to be found; the card behind it is `surface`, which is near-black in dark
+ * mode, and the asset's own margin is thinner than the four modules the spec
+ * asks for. Padding the image onto white keeps the code scannable in both
+ * themes.
+ */
+@Composable
+private fun DonateCode(
+    bitmap: Bitmap?,
+    contentDescription: String,
+) {
+    if (bitmap == null) {
+        Text(
+            text = stringResource(R.string.about_donate_unavailable),
+            modifier = Modifier.fillMaxWidth(),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+        return
+    }
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Image(
+            bitmap = bitmap.asImageBitmap(),
+            contentDescription = contentDescription,
+            modifier = Modifier
+                .widthIn(max = 240.dp)
+                .fillMaxWidth()
+                .aspectRatio(bitmap.width.toFloat() / bitmap.height.toFloat())
+                .clip(RoundedCornerShape(MeteorRadii.chip))
+                .background(Color.White)
+                .padding(12.dp),
+            contentScale = ContentScale.Fit,
+        )
     }
 }
 
@@ -449,6 +484,10 @@ internal fun readAsset(context: Context, path: String): String? = runCatching {
     context.assets.open(path).bufferedReader(Charsets.UTF_8).use { it.readText() }
 }.getOrNull()
 
-private fun readDonate(context: Context): Bitmap? = runCatching {
-    context.assets.open("donate.png").use { BitmapFactory.decodeStream(it) }
+/** Asset paths of the two donation codes; labels live in strings.xml. */
+private const val ALIPAY_CODE_ASSET = "donate_alipay.png"
+private const val WECHAT_CODE_ASSET = "donate.png"
+
+private fun readDonateCode(context: Context, path: String): Bitmap? = runCatching {
+    context.assets.open(path).use { BitmapFactory.decodeStream(it) }
 }.getOrNull()

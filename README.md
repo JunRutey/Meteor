@@ -43,8 +43,10 @@
   朗读回答、加密多会话；工具调用不设固定步数上限（单条结果仍截断）。详见
   [AI 功能与隐私](docs/AI.md)、[ADR-041](docs/adr/ADR-041-unlimited-ai-tool-calls.md)
 - **关于与反馈**：更新日志按版本两级浏览；项目仓库、讨论、GitHub 议题与邮箱反馈入口；
-  打赏页支持支付宝与微信。详见 [ADR-042](docs/adr/ADR-042-about-feedback-and-versioned-changelog.md)、
-  [ADR-043](docs/adr/ADR-043-donate-page-and-alipay.md)
+  打赏页支持支付宝与微信，两者都给出可扫的收款码与一键跳转。详见
+  [ADR-042](docs/adr/ADR-042-about-feedback-and-versioned-changelog.md)、
+  [ADR-043](docs/adr/ADR-043-donate-page-and-alipay.md)、
+  [ADR-084](docs/adr/ADR-084-donate-page-shows-alipay-code.md)
 - **备份与恢复**：明文 zip 导出，覆盖日记、心情、人物、图片、附件、AI 会话、出生日期与
   非密钥设置；按新设备密钥重新加密导入。API Key、应用锁与禁止截屏不进入备份。详见
   [加密与安全](docs/SECURITY.md)、[ADR-040](docs/adr/ADR-040-backup-coverage.md)

@@ -217,6 +217,7 @@
     <string name="about_donate">打赏</string>
     <string name="about_donate_alipay_title">支付宝</string>
     <string name="about_donate_alipay_desc">使用支付宝扫一扫或打开链接完成打赏。</string>
+    <string name="about_donate_alipay_code">支付宝收款码</string>
     <string name="about_donate_alipay_action">支付宝打赏</string>
     <string name="about_donate_wechat_title">微信</string>
     <string name="about_donate_wechat_desc">使用微信扫一扫识别赞赏码。</string>
