@@ -34,8 +34,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,6 +59,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.meteor.memory.R
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.meteor.memory.ui.components.MeteorCard
 import com.meteor.memory.ui.components.MeteorRadii
 import com.meteor.memory.ui.components.MeteorSpacing
@@ -199,8 +204,12 @@ fun DonateScreen(
 ) {
     val context = LocalContext.current
     val accents = LocalAccents.current
-    val alipayCode = remember { readDonateCode(context, ALIPAY_CODE_ASSET) }
-    val wechatCode = remember { readDonateCode(context, WECHAT_CODE_ASSET) }
+    // Both QR images are decoded off the main thread: an asset decode is disk
+    // plus a bitmap inflate, and doing it in `remember` stalled the page's first
+    // frame. Null renders as "no code" for one composition, which the layout
+    // already handles.
+    val alipayCode = rememberDonateCode(context, ALIPAY_CODE_ASSET)
+    val wechatCode = rememberDonateCode(context, WECHAT_CODE_ASSET)
 
     AboutPage(
         title = stringResource(R.string.about_donate),
@@ -491,3 +500,13 @@ private const val WECHAT_CODE_ASSET = "donate.png"
 private fun readDonateCode(context: Context, path: String): Bitmap? = runCatching {
     context.assets.open(path).use { BitmapFactory.decodeStream(it) }
 }.getOrNull()
+
+/** [readDonateCode] off the main thread; null until the decode lands. */
+@Composable
+private fun rememberDonateCode(context: Context, path: String): Bitmap? {
+    var bitmap by remember(path) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(context, path) {
+        bitmap = withContext(Dispatchers.IO) { readDonateCode(context, path) }
+    }
+    return bitmap
+}

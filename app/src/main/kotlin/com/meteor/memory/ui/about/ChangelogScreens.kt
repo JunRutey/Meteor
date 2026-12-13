@@ -1,9 +1,14 @@
 package com.meteor.memory.ui.about
 
+import android.content.Context
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -12,6 +17,8 @@ import com.meteor.memory.ui.components.MeteorCard
 import com.meteor.memory.ui.components.MeteorEmptyState
 import com.meteor.memory.ui.components.MeteorSpacing
 import com.meteor.memory.ui.theme.LocalAccents
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Second-level changelog page: one clickable row per version, newest first as
@@ -25,9 +32,7 @@ fun ChangelogScreen(
 ) {
     val context = LocalContext.current
     val accents = LocalAccents.current
-    val versions = remember {
-        ChangelogParser.parse(readAsset(context, "changelog.md").orEmpty())
-    }
+    val versions = rememberChangelog(context)
 
     AboutPage(
         title = stringResource(R.string.about_changelog),
@@ -68,10 +73,9 @@ fun ChangelogVersionScreen(
 ) {
     val context = LocalContext.current
     val accents = LocalAccents.current
-    val version = remember(versionNumber) {
-        ChangelogParser.parse(readAsset(context, "changelog.md").orEmpty())
-            .firstOrNull { it.number == versionNumber }
-    }
+    // The whole changelog is parsed once and shared by both screens; picking one
+    // version out of the parsed list is cheap and stays on the main thread.
+    val version = rememberChangelog(context).firstOrNull { it.number == versionNumber }
 
     AboutPage(
         title = stringResource(R.string.about_changelog_version_title, versionNumber),
@@ -94,4 +98,24 @@ fun ChangelogVersionScreen(
             }
         }
     }
+}
+
+/**
+ * The parsed changelog, read and parsed off the main thread.
+ *
+ * `changelog.md` is an asset read plus a full markdown parse on every visit to
+ * either changelog screen; doing that inside `remember` stalled the first frame.
+ * Returns an empty list until the work lands, which both screens already render
+ * as their empty state for one composition.
+ */
+@Composable
+private fun rememberChangelog(context: Context): List<ChangelogVersion> {
+    var versions by remember { mutableStateOf<List<ChangelogVersion>>(emptyList()) }
+    LaunchedEffect(context) {
+        versions = withContext(Dispatchers.IO) {
+            runCatching { ChangelogParser.parse(readAsset(context, "changelog.md").orEmpty()) }
+                .getOrDefault(emptyList())
+        }
+    }
+    return versions
 }

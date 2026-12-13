@@ -193,9 +193,13 @@ class AiViewModel @Inject constructor(
 
     private fun loadLibrary() {
         viewModelScope.launch {
-            val chatSkills = runCatching { aiModule.skills() }
-                .getOrDefault(emptyList())
-                .filter { it.stage == SkillStage.CHAT }
+            // `skills()` reads and parses the three skill assets on first use, and
+            // this runs from `init` — i.e. on the main thread during the first
+            // entry into the AI screen. Every other call in this class is already
+            // wrapped in IO for the same reason.
+            val chatSkills = withContext(Dispatchers.IO) {
+                runCatching { aiModule.skills() }.getOrDefault(emptyList())
+            }.filter { it.stage == SkillStage.CHAT }
             val people = withContext(Dispatchers.IO) { personQueries.list() }
             val targetPersonId = _state.value.selectedPersonId ?: initialPersonId
             _state.update { state ->
