@@ -961,6 +961,7 @@ fun MeteorNavHost(
                 .ifEmpty { MediaKind.entries.toSet() }
             MediaPickerScreen(
                 kinds = requestedKinds,
+                animationsEnabled = animationsEnabled,
                 onConfirm = { picked ->
                     // Only the URIs go back: the host inserts placeholders and runs
                     // the import in the background, so the picker returns at once
@@ -1047,6 +1048,8 @@ fun MeteorNavHost(
                 onEditMessage = viewModel::editMessage,
                 onRegenerate = viewModel::regenerate,
                 onContinue = viewModel::continueResponse,
+                onStopGenerating = viewModel::stopGenerating,
+                animationsEnabled = animationsEnabled,
             )
         }
 

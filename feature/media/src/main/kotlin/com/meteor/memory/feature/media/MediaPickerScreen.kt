@@ -7,6 +7,8 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -20,6 +22,7 @@ import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.TweenSpec
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -95,6 +98,12 @@ fun MediaPickerScreen(
     onConfirm: (List<PickedMedia>) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    /**
+     * Global motion switch (docs/DEVELOPMENT.md §15.3). The host passes
+     * `AppSettings.animationsEnabled`; it defaults to true so a preview or a
+     * caller that predates the switch keeps the shipped behaviour.
+     */
+    animationsEnabled: Boolean = true,
 ) {
     val context = LocalContext.current
     val permissions = remember(kinds) { MediaPermissions.required(kinds) }
@@ -208,21 +217,26 @@ fun MediaPickerScreen(
                             PickerTile(
                                 item = item,
                                 selected = selection.any { it.uri == item.uri },
+                                animationsEnabled = animationsEnabled,
                                 onClick = { toggle(item) },
                                 // The key is `it.uri`, never an index. Placement is
                                 // a move, so it settles on the spring; the fades
                                 // around it stay tweens (docs §15.2).
-                                modifier = Modifier.animateItem(
-                                    fadeInSpec = tween(
-                                        durationMillis = ITEM_MS,
-                                        easing = FastOutSlowInEasing,
-                                    ),
-                                    placementSpec = glide(),
-                                    fadeOutSpec = tween(
-                                        durationMillis = EXIT_MS,
-                                        easing = FastOutLinearInEasing,
-                                    ),
-                                ),
+                                modifier = if (animationsEnabled) {
+                                    Modifier.animateItem(
+                                        fadeInSpec = tween(
+                                            durationMillis = ITEM_MS,
+                                            easing = FastOutSlowInEasing,
+                                        ),
+                                        placementSpec = glide(),
+                                        fadeOutSpec = tween(
+                                            durationMillis = EXIT_MS,
+                                            easing = FastOutLinearInEasing,
+                                        ),
+                                    )
+                                } else {
+                                    Modifier
+                                },
                             )
                         }
                         if (audio.isNotEmpty()) {
@@ -238,6 +252,7 @@ fun MediaPickerScreen(
                                         AudioPickerRow(
                                             item = track,
                                             selected = selection.any { it.uri == track.uri },
+                                            animationsEnabled = animationsEnabled,
                                             onClick = { toggle(track) },
                                         )
                                     }
@@ -255,18 +270,29 @@ fun MediaPickerScreen(
                 val barState = remember { MutableTransitionState(false).apply { targetState = true } }
                 AnimatedVisibility(
                     visibleState = barState,
-                    enter = fadeIn(tween(durationMillis = ENTER_MS, easing = FastOutSlowInEasing)) +
-                        slideInVertically(
-                            initialOffsetY = { it / 2 },
-                            // The bar travels, so its offset is a spring; only
-                            // the opacity around it stays a tween.
-                            animationSpec = soft(),
-                        ),
-                    exit = fadeOut(tween(durationMillis = EXIT_MS, easing = FastOutLinearInEasing)) +
-                        slideOutVertically(
-                            targetOffsetY = { it / 2 },
-                            animationSpec = tween(durationMillis = EXIT_MS, easing = FastOutLinearInEasing),
-                        ),
+                    enter = if (animationsEnabled) {
+                        fadeIn(tween(durationMillis = ENTER_MS, easing = FastOutSlowInEasing)) +
+                            slideInVertically(
+                                initialOffsetY = { it / 2 },
+                                // The bar travels, so its offset is a spring; only
+                                // the opacity around it stays a tween.
+                                animationSpec = soft(),
+                            )
+                    } else {
+                        EnterTransition.None
+                    },
+                    exit = if (animationsEnabled) {
+                        fadeOut(tween(durationMillis = EXIT_MS, easing = FastOutLinearInEasing)) +
+                            slideOutVertically(
+                                targetOffsetY = { it / 2 },
+                                animationSpec = tween(
+                                    durationMillis = EXIT_MS,
+                                    easing = FastOutLinearInEasing,
+                                ),
+                            )
+                    } else {
+                        ExitTransition.None
+                    },
                 ) {
                     ConfirmBar(
                         count = selection.size,
@@ -353,6 +379,7 @@ private fun MonthHeader(yearMonth: YearMonth) {
 private fun PickerTile(
     item: PickedMedia,
     selected: Boolean,
+    animationsEnabled: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -374,12 +401,12 @@ private fun PickerTile(
     // rendering bug (docs §15.2).
     val ring by animateColorAsState(
         targetValue = if (selected) role.base else Color.Transparent,
-        animationSpec = state(),
+        animationSpec = if (animationsEnabled) state() else snap(),
         label = "tileRing",
     )
     val scrim by animateColorAsState(
         targetValue = if (selected) SELECTED_SCRIM else Color.Transparent,
-        animationSpec = state(),
+        animationSpec = if (animationsEnabled) state() else snap(),
         label = "tileScrim",
     )
     Box(
@@ -424,10 +451,18 @@ private fun PickerTile(
         // end up in the wrong corner.
         AnimatedVisibility(
             visible = selected,
-            enter = fadeIn(tween(durationMillis = ENTER_MS)) +
-                scaleIn(initialScale = 0.92f, animationSpec = bouncy()),
-            exit = fadeOut(tween(durationMillis = EXIT_MS)) +
-                scaleOut(targetScale = 0.96f, animationSpec = tween(durationMillis = EXIT_MS)),
+            enter = if (animationsEnabled) {
+                fadeIn(tween(durationMillis = ENTER_MS)) +
+                    scaleIn(initialScale = 0.92f, animationSpec = bouncy())
+            } else {
+                EnterTransition.None
+            },
+            exit = if (animationsEnabled) {
+                fadeOut(tween(durationMillis = EXIT_MS)) +
+                    scaleOut(targetScale = 0.96f, animationSpec = tween(durationMillis = EXIT_MS))
+            } else {
+                ExitTransition.None
+            },
         ) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopEnd) {
                 Box(
@@ -460,6 +495,7 @@ private fun PickerTile(
 private fun AudioPickerRow(
     item: PickedMedia,
     selected: Boolean,
+    animationsEnabled: Boolean,
     onClick: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -471,7 +507,7 @@ private fun AudioPickerRow(
     val role = mediaGlyphRole(MediaGlyphKind.Audio)
     val fill by animateColorAsState(
         targetValue = if (selected) role.container else MaterialTheme.colorScheme.surfaceVariant,
-        animationSpec = state(),
+        animationSpec = if (animationsEnabled) state() else snap(),
         label = "rowFill",
     )
     Row(
@@ -524,10 +560,18 @@ private fun AudioPickerRow(
         // spring: a check mark reacting to a tap is the `bouncy()` case.
         AnimatedVisibility(
             visible = selected,
-            enter = fadeIn(tween(durationMillis = ENTER_MS)) +
-                scaleIn(initialScale = 0.92f, animationSpec = bouncy()),
-            exit = fadeOut(tween(durationMillis = EXIT_MS)) +
-                scaleOut(targetScale = 0.96f, animationSpec = tween(durationMillis = EXIT_MS)),
+            enter = if (animationsEnabled) {
+                fadeIn(tween(durationMillis = ENTER_MS)) +
+                    scaleIn(initialScale = 0.92f, animationSpec = bouncy())
+            } else {
+                EnterTransition.None
+            },
+            exit = if (animationsEnabled) {
+                fadeOut(tween(durationMillis = EXIT_MS)) +
+                    scaleOut(targetScale = 0.96f, animationSpec = tween(durationMillis = EXIT_MS))
+            } else {
+                ExitTransition.None
+            },
         ) {
             MediaGlyph(
                 kind = MediaGlyphKind.Check,

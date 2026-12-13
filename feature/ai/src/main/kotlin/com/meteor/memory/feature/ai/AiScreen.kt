@@ -1,11 +1,14 @@
 package com.meteor.memory.feature.ai
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -172,6 +175,128 @@ fun AiScreen(
     onEditMessage: (String, String) -> Unit = { _, _ -> },
     onRegenerate: (String) -> Unit = {},
     onContinue: (String, String) -> Unit = { _, _ -> },
+    /** Stops the answer that is currently streaming. */
+    onStopGenerating: () -> Unit = {},
+    modifier: Modifier = Modifier,
+    /**
+     * Global motion switch (docs/DEVELOPMENT.md §15.3).
+     *
+     * The host passes `AppSettings.animationsEnabled`; it defaults to true so a
+     * preview or a caller that predates the switch keeps the shipped behaviour.
+     * Published through [LocalAiAnimationsEnabled] rather than threaded through
+     * the two dozen composables in this file and `AiChrome`.
+     */
+    animationsEnabled: Boolean = true,
+) {
+    ProvideAiAnimationsEnabled(animationsEnabled) {
+        AiScreenBody(
+            providerLabel = providerLabel,
+            skills = skills,
+            selectedSkillId = selectedSkillId,
+            people = people,
+            selectedPersonId = selectedPersonId,
+            messages = messages,
+            busy = busy,
+            error = error,
+            blockedMessage = blockedMessage,
+            personaStatus = personaStatus,
+            sessionUsage = sessionUsage,
+            sessionElapsedMs = sessionElapsedMs,
+            streaming = streaming,
+            liveContent = liveContent,
+            liveSteps = liveSteps,
+            pendingToolApprovals = pendingToolApprovals,
+            chatMode = chatMode,
+            reasoning = reasoning,
+            usageTotals = usageTotals,
+            speechLoadingId = speechLoadingId,
+            speakingId = speakingId,
+            conversations = conversations,
+            activeConversationId = activeConversationId,
+            pendingFiles = pendingFiles,
+            fileUploading = fileUploading,
+            canUploadFiles = canUploadFiles,
+            canUseWebTools = canUseWebTools,
+            onSkillSelect = onSkillSelect,
+            onPersonSelect = onPersonSelect,
+            onSend = onSend,
+            onOpenPersona = onOpenPersona,
+            onOpenSettings = onOpenSettings,
+            onOpenAiSettings = onOpenAiSettings,
+            onOpenUsage = onOpenUsage,
+            onClear = onClear,
+            onToolApproval = onToolApproval,
+            onBack = onBack,
+            onChatModeSelect = onChatModeSelect,
+            onReasoningChange = onReasoningChange,
+            onToggleSpeech = onToggleSpeech,
+            onNewConversation = onNewConversation,
+            onSelectConversation = onSelectConversation,
+            onRenameConversation = onRenameConversation,
+            onDeleteConversation = onDeleteConversation,
+            onPickFiles = onPickFiles,
+            onRemovePendingFile = onRemovePendingFile,
+            onEditMessage = onEditMessage,
+            onRegenerate = onRegenerate,
+            onContinue = onContinue,
+            onStopGenerating = onStopGenerating,
+            modifier = modifier,
+        )
+    }
+}
+
+@Composable
+private fun AiScreenBody(
+    providerLabel: String,
+    skills: List<AiSkillChip>,
+    selectedSkillId: String?,
+    people: List<AiPersonChip>,
+    selectedPersonId: String?,
+    messages: List<AiChatBubble>,
+    busy: Boolean,
+    error: String?,
+    blockedMessage: String?,
+    personaStatus: String?,
+    sessionUsage: AiUsage = AiUsage(),
+    sessionElapsedMs: Long = 0,
+    streaming: Boolean = false,
+    liveContent: String = "",
+    liveSteps: List<AiProcessStep> = emptyList(),
+    pendingToolApprovals: List<AiToolApproval> = emptyList(),
+    chatMode: AiChatMode = AiChatMode.ARCHIVE,
+    reasoning: String = ReasoningMode.AUTO.wire,
+    usageTotals: AiUsageTotals = AiUsageTotals(),
+    speechLoadingId: String? = null,
+    speakingId: String? = null,
+    conversations: List<AiConversationItem> = emptyList(),
+    activeConversationId: String? = null,
+    pendingFiles: List<AiFileReference> = emptyList(),
+    fileUploading: Boolean = false,
+    canUploadFiles: Boolean = false,
+    canUseWebTools: Boolean = false,
+    onSkillSelect: (String) -> Unit,
+    onPersonSelect: (String?) -> Unit,
+    onSend: (String) -> Unit,
+    onOpenPersona: (String) -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenAiSettings: () -> Unit = onOpenSettings,
+    onOpenUsage: () -> Unit = onOpenAiSettings,
+    onClear: () -> Unit,
+    onToolApproval: (Boolean) -> Unit = {},
+    onBack: () -> Unit,
+    onChatModeSelect: (AiChatMode) -> Unit = {},
+    onReasoningChange: (String) -> Unit = {},
+    onToggleSpeech: (String) -> Unit = {},
+    onNewConversation: () -> Unit = {},
+    onSelectConversation: (String) -> Unit = {},
+    onRenameConversation: (String, String) -> Unit = { _, _ -> },
+    onDeleteConversation: (String) -> Unit = {},
+    onPickFiles: () -> Unit = {},
+    onRemovePendingFile: (String) -> Unit = {},
+    onEditMessage: (String, String) -> Unit = { _, _ -> },
+    onRegenerate: (String) -> Unit = {},
+    onContinue: (String, String) -> Unit = { _, _ -> },
+    onStopGenerating: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var input by remember { mutableStateOf("") }
@@ -418,11 +543,18 @@ fun AiScreen(
                                 // cannot overshoot alpha past 1 the way a bouncy spring
                                 // would. The exit stays a short tween (§15.2: an exit is
                                 // always shorter than its entrance).
-                                modifier = Modifier.animateItem(
-                                    fadeInSpec = glide(),
-                                    placementSpec = glide<IntOffset>(),
-                                    fadeOutSpec = tween(durationMillis = EXIT_MS, easing = FastOutLinearInEasing),
-                                ),
+                                modifier = if (LocalAiAnimationsEnabled.current) {
+                                    Modifier.animateItem(
+                                        fadeInSpec = glide(),
+                                        placementSpec = glide<IntOffset>(),
+                                        fadeOutSpec = tween(
+                                            durationMillis = EXIT_MS,
+                                            easing = FastOutLinearInEasing,
+                                        ),
+                                    )
+                                } else {
+                                    Modifier
+                                },
                                 bubble = bubble,
                                 enabled = canInteract,
                                 canContinue = index == messages.lastIndex,
@@ -490,6 +622,7 @@ fun AiScreen(
                 input = input,
                 onInputChange = { input = it },
                 onSend = { submit() },
+                onStop = onStopGenerating,
                 busy = busy,
                 editing = editingMessageId != null,
                 onCancelEdit = {
@@ -949,7 +1082,7 @@ private fun ProcessSteps(steps: List<AiProcessStep>, initiallyExpanded: Boolean)
     }
     val chevronRotation by animateFloatAsState(
         targetValue = if (expanded) 0f else -90f,
-        animationSpec = glide(),
+        animationSpec = if (LocalAiAnimationsEnabled.current) glide() else snap(),
         label = "processChevron",
     )
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1064,7 +1197,7 @@ private fun ReasoningStep(text: String) {
     var open by remember { mutableStateOf(false) }
     val chevronRotation by animateFloatAsState(
         targetValue = if (open) 0f else -90f,
-        animationSpec = glide(),
+        animationSpec = if (LocalAiAnimationsEnabled.current) glide() else snap(),
         label = "reasoningChevron",
     )
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -1302,11 +1435,20 @@ private fun JumpToLatestButton(
     description: String,
     onClick: () -> Unit,
 ) {
+    val animationsEnabled = LocalAiAnimationsEnabled.current
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(tween(durationMillis = ITEM_MS, easing = FastOutSlowInEasing)) +
-            scaleIn(animationSpec = bouncy(), initialScale = 0.8f),
-        exit = fadeOut(tween(durationMillis = EXIT_MS, easing = FastOutLinearInEasing)),
+        enter = if (animationsEnabled) {
+            fadeIn(tween(durationMillis = ITEM_MS, easing = FastOutSlowInEasing)) +
+                scaleIn(animationSpec = bouncy(), initialScale = 0.8f)
+        } else {
+            EnterTransition.None
+        },
+        exit = if (animationsEnabled) {
+            fadeOut(tween(durationMillis = EXIT_MS, easing = FastOutLinearInEasing))
+        } else {
+            ExitTransition.None
+        },
     ) {
         Surface(
             modifier = Modifier

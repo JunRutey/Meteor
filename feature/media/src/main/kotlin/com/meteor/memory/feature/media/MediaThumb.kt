@@ -22,8 +22,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.meteor.memory.core.storage.MediaKind
 import com.meteor.memory.core.storage.MediaRef
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.async
 
 /**
  * Async thumbnail of a stored media reference (ADR-052 §4).
@@ -61,9 +63,11 @@ fun MediaThumb(
             return@LaunchedEffect
         }
         state = ThumbState.Loading
-        val loaded = withContext(Dispatchers.IO) { loadThumbnail(host, ref) }
-        ThumbCache.put(host, ref, loaded)
-        state = loaded
+        // Shares one decrypt+decode across every tile that shows the same ref.
+        // Without this the album grid, a video cover and the detail page each ran
+        // their own Keystore decrypt for the same file whenever they composed at
+        // the same time.
+        state = ThumbCache.load(scope = this, host = host, ref = ref)
     }
 
     Box(
@@ -192,6 +196,21 @@ private object ThumbCache {
         }
     }
 
+    /**
+     * Decodes that are already running, keyed the same way as [cache].
+     *
+     * The album grid, a video cover and the detail page routinely show the same
+     * file at the same moment; each used to start its own Keystore decrypt because
+     * the cache was still empty when they all composed. Joining the in-flight
+     * deferred instead means one decrypt and one decode for the whole batch.
+     *
+     * Guarded by its own lock rather than being a `ConcurrentHashMap`: the
+     * check-then-insert has to be atomic, or two compositions could both miss and
+     * both start work.
+     */
+    private val inFlight = HashMap<String, Deferred<ThumbState>>()
+    private val inFlightLock = Any()
+
     private fun key(host: MediaHost, ref: String): String =
         "${System.identityHashCode(host)}|$ref"
 
@@ -200,6 +219,51 @@ private object ThumbCache {
 
     fun put(host: MediaHost, ref: String, state: ThumbState) {
         runCatching { cache.put(key(host, ref), state) }
+    }
+
+    /**
+     * Returns the thumbnail for [ref], starting or joining the decode.
+     *
+     * The deferred runs in [scope], which belongs to the composition that started
+     * it — so when that tile leaves the screen the work is cancelled with it, and
+     * no orphan scope outlives the UI. A joiner that is cancelled only stops
+     * waiting; the shared work continues for the others.
+     */
+    suspend fun load(
+        scope: CoroutineScope,
+        host: MediaHost,
+        ref: String,
+    ): ThumbState {
+        get(host, ref)?.let { return it }
+
+        val mapKey = key(host, ref)
+        val mine: Deferred<ThumbState>
+        val owner: Boolean
+        synchronized(inFlightLock) {
+            val existing = inFlight[mapKey]
+            if (existing != null) {
+                mine = existing
+                owner = false
+            } else {
+                // `Dispatchers.IO` explicitly: the caller's scope is a
+                // `LaunchedEffect`, which runs on Main.
+                mine = scope.async(Dispatchers.IO) {
+                    loadThumbnail(host, ref).also { put(host, ref, it) }
+                }
+                inFlight[mapKey] = mine
+                owner = true
+            }
+        }
+
+        try {
+            return mine.await()
+        } finally {
+            // Only the creator clears the slot; a joiner must not remove an entry
+            // another tile is still waiting on.
+            if (owner) {
+                synchronized(inFlightLock) { inFlight.remove(mapKey) }
+            }
+        }
     }
 
     private const val CACHE_BYTES = 16 * 1024 * 1024

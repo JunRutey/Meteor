@@ -34,6 +34,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,6 +55,8 @@ import com.meteor.memory.ui.theme.LocalAccents
 import com.meteor.memory.ui.theme.LocalAnimationsEnabled
 import com.meteor.memory.ui.theme.MotionTokens
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * 「分享日记」对话框：横向翻页预览将要生成的每一张图（长日记会切成多张，
@@ -196,7 +199,12 @@ internal fun DiaryShareDialog(
                     modifier = Modifier.fillMaxWidth(),
                 ) { pageIndex ->
                     val page = pages[pageIndex]
-                    val decoded = remember(page) { decodePreview(page) }
+                    // Decoding happens off the main thread: a share card is a
+                    // 1080 px-wide PNG up to 8192 px tall, so even at
+                    // `inSampleSize = 2` this is a ~9 MB ARGB bitmap. Doing it
+                    // inside `remember` blocked the first frame of the dialog and
+                    // again on every page swipe.
+                    val decoded = rememberPreviewBitmap(page)
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -304,6 +312,23 @@ private fun decodePreview(bytes: ByteArray): ImageBitmap? = runCatching {
     val options = BitmapFactory.Options().apply { inSampleSize = PREVIEW_SAMPLE_SIZE }
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)?.asImageBitmap()
 }.getOrNull()
+
+/**
+ * Decodes one share card off the main thread.
+ *
+ * Returns null until the decode lands, which the caller renders as an empty
+ * frame for one composition — the dialog already had a "no preview" branch, so
+ * nothing flickers. Keyed on the page's own bytes, so a swipe to a page already
+ * decoded is instant and a re-composition never re-decodes.
+ */
+@Composable
+private fun rememberPreviewBitmap(page: ByteArray): ImageBitmap? {
+    var bitmap by remember(page) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(page) {
+        bitmap = withContext(Dispatchers.Default) { decodePreview(page) }
+    }
+    return bitmap
+}
 
 private const val PREVIEW_SAMPLE_SIZE = 2
 

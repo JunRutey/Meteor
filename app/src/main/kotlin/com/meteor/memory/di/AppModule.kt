@@ -43,9 +43,12 @@ import com.meteor.memory.core.storage.PrivateDiaryQueries
 import com.meteor.memory.core.storage.PrivateMoodQueries
 import com.meteor.memory.core.storage.PrivatePersonQueries
 import com.meteor.memory.core.storage.PrivateRecordScanner
+import com.meteor.memory.core.storage.PrivateRecordStampScanner
 import com.meteor.memory.core.storage.PrivateStorageRouter
 import com.meteor.memory.core.storage.QuestionStore
+import com.meteor.memory.core.storage.RecordReader
 import com.meteor.memory.core.storage.RecordScanner
+import com.meteor.memory.core.storage.RecordStampScanner
 import com.meteor.memory.core.storage.StorageLayout
 import com.meteor.memory.core.storage.StorageRouter
 import com.meteor.memory.core.time.SystemTimeModule
@@ -385,6 +388,32 @@ object AppModule {
     ): RecordScanner = PrivateRecordScanner(
         rootDir = File(context.filesDir, StorageLayout.ROOT_NAME),
         router = storageRouter,
+    )
+
+    /**
+     * Single-file decryption for the incremental index rebuild.
+     *
+     * The same [PrivateRecordScanner] instance implements both interfaces, so
+     * this binding and [provideRecordScanner] must not be merged: Hilt binds by
+     * declared return type, and `:core-index` asks for this one specifically.
+     */
+    @Provides
+    @Singleton
+    fun provideRecordReader(
+        @ApplicationContext context: Context,
+        storageRouter: StorageRouter,
+    ): RecordReader = PrivateRecordScanner(
+        rootDir = File(context.filesDir, StorageLayout.ROOT_NAME),
+        router = storageRouter,
+    )
+
+    /** Filesystem-only view of the archive, used to skip unchanged records. */
+    @Provides
+    @Singleton
+    fun provideRecordStampScanner(
+        @ApplicationContext context: Context,
+    ): RecordStampScanner = PrivateRecordStampScanner(
+        rootDir = File(context.filesDir, StorageLayout.ROOT_NAME),
     )
 
     /** Attachments now use the unified payload format too (ADR-067). */

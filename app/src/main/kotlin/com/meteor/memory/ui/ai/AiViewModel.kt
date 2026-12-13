@@ -145,6 +145,16 @@ class AiViewModel @Inject constructor(
     private val speechPlayer = SpeechPlayer(context)
     private var speechJob: Job? = null
 
+    /**
+     * The in-flight chat turn, so the person can stop it.
+     *
+     * Cancelling this reaches `AiAgent` (which checks `ensureActive` every round),
+     * the SSE reader (which disconnects the socket on cancellation) and the tool
+     * loop. Without a handle the only way out of a streaming answer was to wait
+     * for the two-minute read timeout.
+     */
+    private var chatJob: Job? = null
+
     @Volatile
     private var toolApprovalDecision: CompletableDeferred<Boolean>? = null
 
@@ -183,9 +193,13 @@ class AiViewModel @Inject constructor(
 
     private fun loadLibrary() {
         viewModelScope.launch {
-            val chatSkills = runCatching { aiModule.skills() }
-                .getOrDefault(emptyList())
-                .filter { it.stage == SkillStage.CHAT }
+            // `skills()` reads and parses the three skill assets on first use, and
+            // this runs from `init` — i.e. on the main thread during the first
+            // entry into the AI screen. Every other call in this class is already
+            // wrapped in IO for the same reason.
+            val chatSkills = withContext(Dispatchers.IO) {
+                runCatching { aiModule.skills() }.getOrDefault(emptyList())
+            }.filter { it.stage == SkillStage.CHAT }
             val people = withContext(Dispatchers.IO) { personQueries.list() }
             val targetPersonId = _state.value.selectedPersonId ?: initialPersonId
             _state.update { state ->
@@ -405,7 +419,7 @@ class AiViewModel @Inject constructor(
                 "files=${files.size} history=${history.size}",
         )
 
-        viewModelScope.launch {
+        chatJob = viewModelScope.launch {
             val readiness = withContext(Dispatchers.IO) { runCatching { reader.read() }.getOrNull() }
             if (readiness == null || !readiness.config.isConfigured()) {
                 appLog.warn(TAG, "chat skipped: provider is not configured")
@@ -478,6 +492,17 @@ class AiViewModel @Inject constructor(
                 )
                 persistHistory()
             }.onFailure { error ->
+                // A stop is not a failure: the person asked for it. Leaving the
+                // partial answer on screen (rather than blanking `liveContent`)
+                // keeps what they had already read, and rethrowing lets the
+                // cancellation finish unwinding the coroutine.
+                if (error is CancellationException) {
+                    appLog.info(TAG, "chat cancelled by the person")
+                    _state.update {
+                        it.copy(busy = false, streaming = false, errorCode = 0, errorDetail = null)
+                    }
+                    throw error
+                }
                 appLog.warn(TAG, "chat failed", error)
                 _state.update {
                     it.copy(
@@ -891,6 +916,29 @@ class AiViewModel @Inject constructor(
 
     fun decideToolApproval(approved: Boolean) {
         toolApprovalDecision?.complete(approved)
+    }
+
+    /**
+     * Stops the answer that is currently streaming.
+     *
+     * Cancelling the turn reaches every layer that can be blocked: the agent
+     * loop (`ensureActive` per round), the tool batch between calls, and the SSE
+     * reader, which disconnects its socket so `readLine()` stops blocking
+     * immediately instead of at the read timeout.
+     *
+     * The already-streamed text stays on screen — the person stopped it, they did
+     * not discard it — and the state is cleared here rather than in the cancelled
+     * coroutine so the button feels immediate.
+     */
+    fun stopGenerating() {
+        val job = chatJob ?: return
+        if (!job.isActive) return
+        appLog.info(TAG, "stopping the streaming answer")
+        job.cancel()
+        chatJob = null
+        // A pending tool-approval prompt would otherwise hold the agent open.
+        decideToolApproval(approved = false)
+        _state.update { it.copy(busy = false, streaming = false, errorCode = 0, errorDetail = null) }
     }
 
     override fun onCleared() {

@@ -71,7 +71,6 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.TextStyle
 import java.util.Locale
-import kotlin.random.Random
 
 /**
  * 弹簧与 tween 规格，与 `:app` 的 `ui/theme/MotionTokens.kt` **同值**（开发手册 §15.2）。
@@ -149,22 +148,16 @@ private fun Modifier.moodGlow(selected: Boolean, animationsEnabled: Boolean): Mo
 }
 
 /** 可轮换的色相数：primary（蓝）/ secondary（青绿）/ tertiary（陶土）。 */
-private const val HUE_COUNT = 3
+private const val HUE_COUNT = CalendarRules.HUE_COUNT
 
 /** 日格高度（设计稿 `docs/design/home.html`）。选中指示块与格子共用这一个值。 */
 private val DAY_CELL_HEIGHT = 52.dp
 
-/** 周六 / 周日。网格按周一起始排布（见 [MonthGrid]），所以这里只看星期几。 */
-private fun LocalDate.isWeekend(): Boolean =
-    dayOfWeek == DayOfWeek.SATURDAY || dayOfWeek == DayOfWeek.SUNDAY
+/** 周六 / 周日。规则在 [CalendarRules]，那里可以单测。 */
+private fun LocalDate.isWeekend(): Boolean = CalendarRules.isWeekend(this)
 
-/**
- * 按日期在三个色相里挑一个，返回下标而不是颜色。
- *
- * 种子就是日期本身，所以同一天永远是同一个色相：重组不会闪，离开组合再回来也不会变色，
- * 换一天才换色。返回下标是为了让深色模式切换时颜色仍跟着 `colorScheme` 重新解析。
- */
-private fun LocalDate.hueIndex(): Int = Random(toEpochDay()).nextInt(HUE_COUNT)
+/** 日期 → 色相下标；种子是日期本身，同一天永远同色。见 [CalendarRules.hueIndex]。 */
+private fun LocalDate.hueIndex(): Int = CalendarRules.hueIndex(this)
 
 /** 色相下标 → container 填充色（柔和浅色），用于选中指示块。 */
 @Composable
@@ -191,15 +184,7 @@ private fun hueOnContainer(index: Int): Color = when (index) {
 }
 
 /** Emoji shown on a day cell and in the picker. Presentation only. */
-fun Mood.emoji(): String = when (this) {
-    Mood.HAPPY -> "😆"
-    Mood.CALM -> "😌"
-    Mood.EXCITED -> "🤩"
-    Mood.TIRED -> "🥱"
-    Mood.SAD -> "😵‍💫"
-    Mood.ANGRY -> "😡"
-    Mood.EMM -> "🥺"
-}
+fun Mood.emoji(): String = CalendarRules.emoji(this)
 
 /**
  * 首页「心情日历」：月份网格 + 本月统计 + 选中日卡片 + 快捷入口。

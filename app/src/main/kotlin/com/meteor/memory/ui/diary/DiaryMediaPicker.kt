@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import com.meteor.memory.core.storage.MediaKind
 import com.meteor.memory.feature.media.MediaPickerScreen
 import com.meteor.memory.feature.media.PickedMedia
+import com.meteor.memory.ui.theme.LocalAnimationsEnabled
 
 /**
  * The diary editor's half of ADR-052 §5 D: turning "the toolbar wants these kinds"
@@ -52,8 +53,13 @@ fun DiaryMediaPicker(
     onPicked: (List<PickedMedia>) -> Unit,
 ) {
     val kinds = state.kinds ?: return
+    // Read from the theme like every other app-side surface (§15.3) rather than
+    // threading a parameter through the editing screen: the picker is rendered
+    // inside that screen's Box and shares its composition.
+    val animationsEnabled = LocalAnimationsEnabled.current
     MediaPickerScreen(
         kinds = kinds,
+        animationsEnabled = animationsEnabled,
         onConfirm = { picked ->
             state.close()
             onPicked(picked)

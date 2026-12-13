@@ -8,7 +8,9 @@ import com.meteor.memory.core.index.QueryPlan
 import com.meteor.memory.core.log.AppLog
 import com.meteor.memory.core.storage.Document
 import com.meteor.memory.core.storage.Mood
+import com.meteor.memory.core.storage.RecordReader
 import com.meteor.memory.core.storage.RecordScanner
+import com.meteor.memory.core.storage.RecordStampScanner
 import com.meteor.memory.core.storage.RecordType
 import com.meteor.memory.feature.calendar.R as CalendarR
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -180,6 +182,8 @@ object SearchModule {
     fun provideMeteorIndex(
         @dagger.hilt.android.qualifiers.ApplicationContext context: Context,
         scanner: RecordScanner,
+        reader: RecordReader,
+        stampScanner: RecordStampScanner,
     ): MeteorIndex = MeteorIndex(
         context = context,
         rootDir = File(context.filesDir, com.meteor.memory.core.storage.StorageLayout.ROOT_NAME),
@@ -190,6 +194,16 @@ object SearchModule {
                 searchableDocument(document) { mood -> context.getString(mood.labelRes()) }
             }
         },
+        // The incremental path reads single files, so it needs the same mood
+        // enrichment the full scan applies — otherwise a mood record would be
+        // indexed by its stable code (`happy`) after a targeted rebuild and stop
+        // matching the label the person actually typed (`开心`).
+        reader = RecordReader { file ->
+            reader.read(file)?.let { document ->
+                searchableDocument(document) { mood -> context.getString(mood.labelRes()) }
+            }
+        },
+        stampScanner = stampScanner,
     )
 
     @dagger.Provides

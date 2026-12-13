@@ -4,7 +4,10 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import com.meteor.memory.core.storage.Document
+import com.meteor.memory.core.storage.RecordReader
 import com.meteor.memory.core.storage.RecordScanner
+import com.meteor.memory.core.storage.RecordStamp
+import com.meteor.memory.core.storage.RecordStampScanner
 import com.meteor.memory.core.storage.RecordType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -29,6 +32,21 @@ class MeteorIndex(
     context: Context,
     private val rootDir: File,
     private val scanner: RecordScanner,
+    /**
+     * Filesystem view used to decide which records actually changed.
+     *
+     * Null keeps the previous behaviour (decrypt everything on every rebuild),
+     * so a host that has not wired it — and the existing tests — keep working.
+     * With it, `rebuild()` only re-reads files whose size or mtime moved.
+     */
+    private val stampScanner: RecordStampScanner? = null,
+    /**
+     * Single-file decryption, needed only by the incremental path.
+     *
+     * Both this and [stampScanner] must be present for `rebuild()` to go
+     * incremental; with either missing it does the full pass it always did.
+     */
+    private val reader: RecordReader? = null,
 ) : IndexModule, IndexUpdater {
 
     private val database = MeteorIndexDatabase(context)
@@ -148,16 +166,80 @@ class MeteorIndex(
     override suspend fun rebuild() = withContext(Dispatchers.IO) {
         writeLock.withLock {
             val db = database.writableDatabase
-            db.beginTransaction()
-            try {
-                database.recreate(db)
-                scanner.scan().forEach { upsert(db, it) }
-                db.setTransactionSuccessful()
-            } finally {
-                db.endTransaction()
+            val stamps = stampScanner?.stamps()
+            val single = reader
+            if (stamps == null || single == null) {
+                // No filesystem view: the only correct answer is to re-read
+                // everything, which is what this used to always do.
+                db.beginTransaction()
+                try {
+                    database.recreate(db)
+                    scanner.scan().forEach { upsert(db, it) }
+                    db.setTransactionSuccessful()
+                } finally {
+                    db.endTransaction()
+                }
+            } else {
+                rebuildChanged(db, stamps, single)
             }
         }
         Unit
+    }
+
+    /**
+     * Re-reads only the records whose file changed, and drops the vanished ones.
+     *
+     * A rebuild used to drop every table and decrypt the whole archive on every
+     * launch — for a few hundred diaries that is a second or two of Keystore
+     * round-trips before the calendar can search. Comparing (size, mtime) is a
+     * `stat` per file, so the common case — nothing changed since last launch —
+     * costs a directory walk and no decryption at all.
+     *
+     * The index is derived data, so the worst case of a wrong answer here is a
+     * stale row, never lost archive content: `rebuild()` is still reachable from
+     * the diagnostics page and always does a full pass when [stampScanner] is null.
+     */
+    private fun rebuildChanged(
+        db: SQLiteDatabase,
+        stamps: List<RecordStamp>,
+        single: RecordReader,
+    ) {
+        val known = HashMap<String, Pair<Long, Long>>(stamps.size)
+        db.rawQuery(
+            "SELECT ${IndexSchema.COLUMN_SOURCE_PATH}, ${IndexSchema.COLUMN_SIZE_BYTES}, " +
+                "${IndexSchema.COLUMN_MODIFIED_AT} FROM ${IndexSchema.TABLE_RECORDS}",
+            null,
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                known[cursor.getString(0)] = cursor.getLong(1) to cursor.getLong(2)
+            }
+        }
+
+        val plan = IndexRebuildPlan.plan(stamps, known)
+        if (plan.isEmpty) return
+
+        // Decryption happens outside the transaction: it is the slow part, and
+        // holding a write transaction across hundreds of Keystore calls would
+        // block every search that runs meanwhile.
+        val documents = plan.changed.mapNotNull { stamp ->
+            val file = File(rootDir, stamp.sourcePath)
+            single.read(file)
+        }
+
+        db.beginTransaction()
+        try {
+            plan.removed.forEach { sourcePath ->
+                val id = IndexSchema.recordIdFor(sourcePath)
+                db.delete(IndexSchema.TABLE_RECORDS, "${IndexSchema.COLUMN_RECORD_ID} = ?", arrayOf(id))
+                if (database.backend != SearchBackend.LIKE) {
+                    db.delete(IndexSchema.TABLE_FTS, "${IndexSchema.COLUMN_RECORD_ID} = ?", arrayOf(id))
+                }
+            }
+            documents.forEach { upsert(db, it) }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
     }
 
     // --- IndexUpdater ------------------------------------------------------
@@ -276,6 +358,12 @@ class MeteorIndex(
             ?: document.file.name
         val recordId = IndexSchema.recordIdFor(relative)
 
+        // The stamp is what the next rebuild compares against. Reading it here
+        // rather than at scan time keeps it in sync with the bytes just indexed,
+        // even when the caller wrote the file moments ago.
+        val sizeBytes = runCatching { document.file.length() }.getOrDefault(0L)
+        val modifiedAt = runCatching { document.file.lastModified() }.getOrDefault(0L)
+
         val row = ContentValues().apply {
             put(IndexSchema.COLUMN_RECORD_ID, recordId)
             if (document.personId == null) putNull(IndexSchema.COLUMN_PERSON_ID)
@@ -284,6 +372,8 @@ class MeteorIndex(
             put(IndexSchema.COLUMN_TIMESTAMP, document.timestamp.toEpochMilli())
             put(IndexSchema.COLUMN_SOURCE_PATH, relative)
             put(IndexSchema.COLUMN_BODY, document.body)
+            put(IndexSchema.COLUMN_SIZE_BYTES, sizeBytes)
+            put(IndexSchema.COLUMN_MODIFIED_AT, modifiedAt)
         }
         db.insertWithOnConflict(
             IndexSchema.TABLE_RECORDS,

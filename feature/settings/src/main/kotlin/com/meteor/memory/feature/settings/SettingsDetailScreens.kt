@@ -91,6 +91,7 @@ fun AppearanceSettingsScreen(
                         options = paletteOptions,
                         selectedId = settings.paletteId,
                         dynamicColor = settings.dynamicColor,
+                        animationsEnabled = settings.animationsEnabled,
                         onSelect = onPaletteChanged,
                     )
                     Hairline()
@@ -273,6 +274,7 @@ private fun PaletteChoiceRow(
     options: List<PaletteOption>,
     selectedId: String,
     dynamicColor: Boolean,
+    animationsEnabled: Boolean,
     onSelect: (String) -> Unit,
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
@@ -320,7 +322,7 @@ private fun PaletteChoiceRow(
                     ChevronUpDownIcon(
                         expanded = expanded,
                         tint = scheme.primary,
-                        animationsEnabled = true,
+                        animationsEnabled = animationsEnabled,
                     )
                 }
                 DropdownMenu(
