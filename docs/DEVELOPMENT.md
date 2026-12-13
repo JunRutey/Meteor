@@ -1286,27 +1286,31 @@ feature 的 Composable 一律通过参数接收状态、通过回调向上报告
 
 ### §19.5 各模块测试覆盖
 
-| 模块 | 测试文件 | 用例数（约） |
-|---|---|---|
-| core-storage | 15 | 最多（含 `EncryptedMediaStoreTest` 23 个） |
-| core-log | 5 | 保留策略、行格式、导出、尾部读取 |
-| core-backup | 4 | 保留、清单、媒体归档、兼容性 |
-| core-crypto | 3 | 信封、凭据迁移、媒体密钥 |
-| core-index | 2 | 分词、匹配 |
-| core-notify | 2 | 提醒窗口策略、每日一问提醒策略 |
-| feature-ai | 15 | 最多（协议、工具、人格、Markdown） |
-| feature-editor | 7 | 块解析、内联格式、渲染 |
-| feature-people | 2 | 标签库、媒体格式 |
-| feature-media | 1 | 导入逻辑 |
-| feature-settings | 1 | 偏好与迁移 |
-| app | 15 | 日期、农历、编码器、搜索行 |
-| **core-time** | **0** | 缺口（§20.2） |
-| **feature-calendar** | **0** | 缺口 |
-| **feature-question** | **0** | 缺口（界面全在手写 Compose，纯函数已提到 `QuestionFormat`/`QuestionSchedule`） |
-| feature-gallery | 1 | 筛选胶囊的可见性规则（`GalleryCounts`，ADR-078） |
+| 模块 | 测试文件 | `@Test` | 覆盖什么 |
+|---|---:|---:|---|
+| core-storage | 17 | 191 | 编解码、frontmatter、分块帧、三个 store、归档路径分类 |
+| app | 22 | 180 | 日期、农历、编码器、搜索行、更新渠道、相册映射 |
+| feature-ai | 15 | 153 | 协议、工具、人格、Markdown、SSE 流 |
+| feature-editor | 7 | 113 | 块解析、内联格式、渲染 |
+| core-backup | 4 | 39 | 保留、清单、媒体归档、兼容性 |
+| core-index | 3 | 28 | 分词、匹配、增量重建计划 |
+| feature-media | 1 | 25 | 导入逻辑 |
+| core-crypto | 4 | 23 | 信封、凭据迁移、媒体密钥 |
+| core-notify | 2 | 21 | 提醒窗口策略、每日一问提醒策略 |
+| core-log | 5 | 19 | 保留策略、行格式、导出、尾部读取 |
+| feature-people | 2 | 13 | 标签库、媒体格式 |
+| feature-settings | 1 | 13 | 偏好与迁移 |
+| core-time | 1 | 12 | 时间水印 `stamp`/`strip`/`readStamp` |
+| feature-question | 1 | 10 | 提醒算术（`QuestionSchedule`） |
+| feature-gallery | 1 | 6 | 筛选胶囊的可见性规则（`GalleryCounts`，ADR-078） |
+| **feature-calendar** | **0** | **0** | **唯一缺口**（§20.2） |
 
 `AlbumMapping` 的单测已补在 `app` 层（`ui/gallery/AlbumMappingTest`）：ADR-052 §6
 要求过，ADR-078 又让「计数 → 胶囊」成为承载行为的规则。
+
+> **这张表要跟着改动一起更新。** 它此前把 `core-time`、`feature-gallery`、
+> `feature-question` 标成零测试，而这三个的测试早已补齐——补测试时没有回来改表，
+> 下一个读表的人会以为还要再补一遍。
 
 ---
 
@@ -1322,17 +1326,22 @@ feature 的 Composable 一律通过参数接收状态、通过回调向上报告
 
 ### §20.2 现有覆盖与缺口
 
-零测试模块：`core-time`、`feature-calendar`、`feature-gallery`、`feature-question`。
+零测试模块：**`feature-calendar`**（其余模块都已补齐，见 §19.5）。
 
 最值得补的（按风险）：
 
-1. `core-time` 的 `stamp`/`strip`/`readStamp`——时间水印是**写进正文的数据格式**，
-   出错会让水印漏进用户可见文本，或让所有"记录于"退化。
-2. `AlbumMapping`——ADR-052 §6 明确要求过排序映射的单测。
-3. `MediaStreamDataSource` 的 seek 与越界分支——流式播放是 v1.5 的性能核心。
-4. `MediaShareFile`——文件名清洗是路径穿越防线。
-5. `QuestionSchedule`——默认提醒「明天同一时刻」与「必须晚于现在」是每日一问的两个
-   易错边界，目前只有 `EncryptedQuestionStoreTest` 覆盖了存储侧。
+1. **`feature-calendar` 的纯函数**——它是应用的起始目的地，1,314 行里
+   `LocalDate.isWeekend()`、`hueIndex()`、`Mood.emoji()` 都不依赖 Android API，
+   可以直接 JVM 测试，却一个用例都没有。补测试时记得同时加
+   `testImplementation(libs.junit)`（§20.1）。
+2. `MediaStreamDataSource` 的 seek 与越界分支——流式播放是性能核心，
+   目前 `feature-media` 的 25 个用例全部集中在导入逻辑上。
+3. `MediaShareFile`——文件名清洗是路径穿越防线。
+4. `EncryptedPrefsAppLock.unlock`——应用锁的身份门禁逻辑（含 `BiometricPrompt`
+   回调状态机与重试）需要 instrumentation 才能测，而全仓没有 `androidTest`。
+   这是「结构上无法测试」而非「忘了写」。
+5. `UrlConnectionTransport`——AI 唯一的真网络代码（SSE 分行、multipart 分段、
+   超时、取消）零测试，现有测试都用 `FakeTransport` 绕开它。
 
 ---
 
