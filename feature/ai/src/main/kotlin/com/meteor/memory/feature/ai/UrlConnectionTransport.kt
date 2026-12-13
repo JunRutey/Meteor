@@ -1,6 +1,8 @@
 package com.meteor.memory.feature.ai
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.OutputStream
@@ -164,6 +166,16 @@ class UrlConnectionTransport : HttpTransport {
             setRequestProperty("Accept", "text/event-stream")
         }
 
+        // `readLine()` is a blocking socket read: cancelling the coroutine does not
+        // interrupt it, so without this the stream stayed open until the read
+        // timeout (up to two minutes) and kept delivering `onLine` callbacks into a
+        // screen that was already gone. Disconnecting from the cancellation handler
+        // is what actually unblocks the reader — it throws out of `readLine()`,
+        // which then unwinds through the normal `finally`.
+        val cancelHandle = currentCoroutineContext()[Job]?.invokeOnCompletion { cause ->
+            if (cause != null) runCatching { connection.disconnect() }
+        }
+
         try {
             connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
             val code = connection.responseCode
@@ -181,6 +193,9 @@ class UrlConnectionTransport : HttpTransport {
             }
             HttpResponse(code, "")
         } finally {
+            // Removed before disconnecting so a later cancellation of this scope
+            // cannot touch a connection that is already closed.
+            cancelHandle?.dispose()
             connection.disconnect()
         }
     }

@@ -144,9 +144,13 @@ fun HomeTabsScreen(
                 // Crossfade instead of a hard swap: the two tabs are the app's main
                 // navigation and used to cut instantly. The state holder stays keyed
                 // per tab so each side keeps its scroll position.
+                //
+                // Gated like every other motion here: with animations off the swap
+                // has to be a cut, and this is the one transition on the screen that
+                // used to keep animating regardless (§15.3).
                 Crossfade(
                     targetState = selectedTab,
-                    animationSpec = MotionTokens.enter(),
+                    animationSpec = if (animationsEnabled) MotionTokens.enter() else snap(),
                     label = "home-tab",
                 ) { tab ->
                     tabStateHolder.SaveableStateProvider(tab) {

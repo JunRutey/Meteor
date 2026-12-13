@@ -1,5 +1,8 @@
 package com.meteor.memory.feature.ai
 
+import kotlinx.coroutines.ensureActive
+import kotlin.coroutines.coroutineContext
+
 /** One completed agent run: final text plus how much work it took. */
 data class AgentResult(
     val content: String,
@@ -37,6 +40,12 @@ class AiAgent(
         var usage = AiUsage()
 
         while (true) {
+            // The loop has no step budget by design (ADR-041), so cancellation is
+            // the only thing that can stop it from the outside. Without this check
+            // a cancelled conversation kept running to completion in the
+            // background, spending the user's tokens and writing into a screen
+            // that no longer exists.
+            coroutineContext.ensureActive()
             steps++
             val completion = if (listener == null) {
                 provider.completeWithOptions(
@@ -101,6 +110,9 @@ class AiAgent(
             val approved = approvals.isEmpty() || listener?.onToolApprovals(approvals) == true
 
             for (call in calls) {
+                // A batch of tool calls can be many blocking archive reads; without
+                // this the loop finishes the whole batch after a cancel.
+                coroutineContext.ensureActive()
                 listener?.onToolCall(call.name, call.arguments)
                 val result = if (
                     tools.requiresApproval(call.name) &&

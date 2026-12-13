@@ -4,7 +4,9 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.SpringSpec
+import androidx.compose.animation.core.TweenSpec
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -88,6 +90,10 @@ private const val TITLE_INPUT_LIMIT = 32
  * visibly changes size or position gets a spring.
  */
 private const val STATE_MS = 200
+
+/** In-place state change, matching `MotionTokens.state()`. */
+private fun <T> state(): TweenSpec<T> =
+    tween(durationMillis = STATE_MS, easing = FastOutSlowInEasing)
 
 /** Slightly bouncy spring, matching `MotionTokens.bouncy()`. */
 private fun <T> bouncy(): SpringSpec<T> =
@@ -397,6 +403,7 @@ internal fun AiComposer(
     input: String,
     onInputChange: (String) -> Unit,
     onSend: () -> Unit,
+    onStop: () -> Unit,
     busy: Boolean,
     editing: Boolean,
     onCancelEdit: () -> Unit,
@@ -594,7 +601,11 @@ internal fun AiComposer(
                     AiSendButton(
                         canSend = canSend,
                         busy = busy || fileUploading,
+                        // Only a streaming answer is stoppable; an upload is not, so
+                        // it keeps the spinner rather than promising a stop action.
+                        stoppable = busy,
                         onSend = onSend,
+                        onStop = onStop,
                     )
                 }
             }
@@ -671,7 +682,11 @@ private fun AiModeChip(
         } else {
             scheme.surface
         },
-        animationSpec = tween(durationMillis = STATE_MS, easing = FastOutSlowInEasing),
+        animationSpec = if (LocalAiAnimationsEnabled.current) {
+            state()
+        } else {
+            snap()
+        },
         label = "modeChipFill",
     )
     val outline by animateColorAsState(
@@ -680,12 +695,20 @@ private fun AiModeChip(
         } else {
             scheme.outlineVariant
         },
-        animationSpec = tween(durationMillis = STATE_MS, easing = FastOutSlowInEasing),
+        animationSpec = if (LocalAiAnimationsEnabled.current) {
+            state()
+        } else {
+            snap()
+        },
         label = "modeChipOutline",
     )
     val ink by animateColorAsState(
         targetValue = if (selected) scheme.secondary else scheme.onSurfaceVariant,
-        animationSpec = tween(durationMillis = STATE_MS, easing = FastOutSlowInEasing),
+        animationSpec = if (LocalAiAnimationsEnabled.current) {
+            state()
+        } else {
+            snap()
+        },
         label = "modeChipInk",
     )
     Surface(
@@ -743,7 +766,11 @@ private fun AiReasoningOption(
         } else {
             scheme.surface
         },
-        animationSpec = tween(durationMillis = STATE_MS, easing = FastOutSlowInEasing),
+        animationSpec = if (LocalAiAnimationsEnabled.current) {
+            state()
+        } else {
+            snap()
+        },
         label = "reasoningFill",
     )
     val outline by animateColorAsState(
@@ -752,7 +779,11 @@ private fun AiReasoningOption(
         } else {
             scheme.outlineVariant
         },
-        animationSpec = tween(durationMillis = STATE_MS, easing = FastOutSlowInEasing),
+        animationSpec = if (LocalAiAnimationsEnabled.current) {
+            state()
+        } else {
+            snap()
+        },
         label = "reasoningOutline",
     )
     Surface(
@@ -784,26 +815,53 @@ private fun AiReasoningOption(
 }
 
 @Composable
-private fun AiSendButton(canSend: Boolean, busy: Boolean, onSend: () -> Unit) {
-    val sendDescription = stringResource(R.string.ai_send)
+private fun AiSendButton(
+    canSend: Boolean,
+    busy: Boolean,
+    /** True only while an answer streams; an upload shows the spinner instead. */
+    stoppable: Boolean,
+    onSend: () -> Unit,
+    onStop: () -> Unit = {},
+) {
+    // While an answer streams the button stops it instead of sending: a spinner
+    // that cannot be pressed left the person with no way out of a long answer
+    // except waiting for the read timeout.
+    val sendDescription = if (stoppable) {
+        stringResource(R.string.ai_stop_generating)
+    } else {
+        stringResource(R.string.ai_send)
+    }
+    val enabled = stoppable || canSend
     val scheme = MaterialTheme.colorScheme
     // The send button is the one solid accent on the screen: it fills with the base
     // primary so it reads as an action, while the composer around it only tints its
     // container. Colour cross-fades on the in-place state tween; the scale is a
     // spring because the button visibly changes size when it becomes available.
     val fill by animateColorAsState(
-        targetValue = if (canSend) scheme.primary else scheme.surfaceVariant,
-        animationSpec = tween(durationMillis = STATE_MS, easing = FastOutSlowInEasing),
+        targetValue = if (canSend || stoppable) scheme.primary else scheme.surfaceVariant,
+        animationSpec = if (LocalAiAnimationsEnabled.current) {
+            state()
+        } else {
+            snap()
+        },
         label = "sendFill",
     )
     val iconTint by animateColorAsState(
-        targetValue = if (canSend) scheme.onPrimary else scheme.onSurfaceVariant.copy(alpha = 0.7f),
-        animationSpec = tween(durationMillis = STATE_MS, easing = FastOutSlowInEasing),
+        targetValue = if (canSend || stoppable) {
+            scheme.onPrimary
+        } else {
+            scheme.onSurfaceVariant.copy(alpha = 0.7f)
+        },
+        animationSpec = if (LocalAiAnimationsEnabled.current) {
+            state()
+        } else {
+            snap()
+        },
         label = "sendIcon",
     )
     val pressScale by animateFloatAsState(
-        targetValue = if (canSend) 1f else 0.92f,
-        animationSpec = bouncy(),
+        targetValue = if (enabled) 1f else 0.92f,
+        animationSpec = if (LocalAiAnimationsEnabled.current) bouncy() else snap(),
         label = "sendAvailability",
     )
     Surface(
@@ -816,20 +874,30 @@ private fun AiSendButton(canSend: Boolean, busy: Boolean, onSend: () -> Unit) {
                 scaleY = pressScale
             }
             .clip(CircleShape)
-            .clickable(enabled = canSend, role = Role.Button, onClick = onSend)
+            .clickable(
+                enabled = enabled,
+                role = Role.Button,
+                onClick = if (stoppable) onStop else onSend,
+            )
             .semantics { contentDescription = sendDescription },
         shape = CircleShape,
         color = fill,
     ) {
         Box(contentAlignment = Alignment.Center) {
-            if (busy) {
-                CircularProgressIndicator(
+            when {
+                stoppable -> AiIcon(
+                    AiIconKind.Stop,
+                    iconSize = 18.dp,
+                    tint = iconTint,
+                )
+                // An upload in progress: busy but not something the person can
+                // stop from here, so it stays a spinner.
+                busy -> CircularProgressIndicator(
                     modifier = Modifier.size(18.dp),
                     strokeWidth = 2.dp,
                     color = scheme.onSurfaceVariant,
                 )
-            } else {
-                AiIcon(
+                else -> AiIcon(
                     AiIconKind.Send,
                     iconSize = 20.dp,
                     tint = iconTint,
@@ -1015,7 +1083,11 @@ private fun AiConversationRow(
         } else {
             Color.Transparent
         },
-        animationSpec = tween(durationMillis = STATE_MS, easing = FastOutSlowInEasing),
+        animationSpec = if (LocalAiAnimationsEnabled.current) {
+            state()
+        } else {
+            snap()
+        },
         label = "conversationRowFill",
     )
     Row(
@@ -1303,7 +1375,11 @@ private fun AiSkillOption(
         } else {
             scheme.surfaceVariant.copy(alpha = 0.35f)
         },
-        animationSpec = tween(durationMillis = STATE_MS, easing = FastOutSlowInEasing),
+        animationSpec = if (LocalAiAnimationsEnabled.current) {
+            state()
+        } else {
+            snap()
+        },
         label = "skillFill",
     )
     val outline by animateColorAsState(
@@ -1312,7 +1388,11 @@ private fun AiSkillOption(
         } else {
             Color.Transparent
         },
-        animationSpec = tween(durationMillis = STATE_MS, easing = FastOutSlowInEasing),
+        animationSpec = if (LocalAiAnimationsEnabled.current) {
+            state()
+        } else {
+            snap()
+        },
         label = "skillOutline",
     )
     Surface(

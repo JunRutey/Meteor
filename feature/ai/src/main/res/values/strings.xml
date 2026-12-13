@@ -42,6 +42,7 @@
     <string name="ai_composer_disclaimer">内容会发送到 %1$s · AI 生成内容请甄别</string>
     <string name="ai_question_hint">说点什么…</string>
     <string name="ai_send">发送</string>
+    <string name="ai_stop_generating">停止生成</string>
     <string name="ai_busy">思考中…</string>
     <string name="ai_thinking_process">思考过程</string>
     <string name="ai_process_group">思考与工具调用（%1$d）</string>
