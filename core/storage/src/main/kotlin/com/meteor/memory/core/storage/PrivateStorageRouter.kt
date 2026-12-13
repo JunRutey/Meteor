@@ -31,7 +31,7 @@ class PrivateStorageRouter(
      * Payload key for images written by this build (ADR-067). Defaults to
      * [crypto] so a router built without it keeps the pre-ADR-067 behaviour.
      */
-    mediaKeyCrypto: FileCrypto = crypto,
+    private val mediaKeyCrypto: FileCrypto = crypto,
 ) : StorageRouter {
 
     private val layout = StorageLayout(File(context.filesDir, StorageLayout.ROOT_NAME))
@@ -117,18 +117,66 @@ class PrivateStorageRouter(
             val relative = child.relativeTo(root).invariantSeparatorsPath
             val entryName = "${root.name}/$relative"
             zip.putNextEntry(ZipEntry(entryName))
-            val attachmentPayload = attachmentPayload(relative)
-            val imageToken = imageToken(relative)
-            when {
-                attachmentPayload != null -> attachmentStore.copyDecrypted(attachmentPayload.id, zip)
-                // An image written after ADR-067 is a chunked frame, which the
-                // whole-file decrypt in plaintextOf() cannot open.
-                imageToken != null -> zip.write(imagePlaintext(imageToken, child))
-                else -> zip.write(plaintextOf(child))
-            }
+            exportEntry(relative, child, zip)
             zip.closeEntry()
         }
     }
+
+    /**
+     * Writes one archive entry, streaming whenever the payload can be large.
+     *
+     * Every binary family is decrypted through its own store so the plaintext is
+     * produced chunk by chunk. The `else` branch is text, sidecars and unknown
+     * files — all of them small by construction, so a whole-file read there
+     * cannot exhaust the heap. The one family that could was media, and it now
+     * has its own streaming branch (see [copyMediaPlaintext]).
+     */
+    private fun exportEntry(relative: String, file: File, zip: ZipOutputStream) {
+        when (val kind = ArchiveEntryKind.of(relative)) {
+            is ArchiveEntryKind.Attachment -> attachmentStore.copyDecrypted(kind.id, zip)
+            is ArchiveEntryKind.Media -> copyMediaPlaintext(kind, file, zip)
+            // An image written after ADR-067 is a chunked frame, which the
+            // whole-file decrypt in plaintextOf() cannot open.
+            is ArchiveEntryKind.Image -> zip.write(imagePlaintext(kind.token, file))
+            ArchiveEntryKind.Unknown -> zip.write(plaintextOf(file))
+        }
+    }
+
+    /**
+     * Streams one media file to the archive.
+     *
+     * A `.data.enc` payload is a v3 chunked frame that may be a multi-gigabyte
+     * video, so it is decrypted through [ChunkedEncryptedFile] straight into the
+     * zip. The whole point of ADR-062/ADR-067 is that such a file never sits in
+     * the heap; reading it whole here aborted the export with an OOM long before
+     * `MediaArchiveExporter` got a chance to replace the entry.
+     *
+     * The sidecars (`.meta.enc`, `.thumb.enc`) are small and are written as
+     * whole-file ciphertext under the Keystore key, not the media data key
+     * (ADR-067 §三.2), so they take [crypto] and a bounded read.
+     */
+    private fun copyMediaPlaintext(payload: ArchiveEntryKind.Media, file: File, zip: ZipOutputStream) {
+        if (payload.isPayload) {
+            ChunkedEncryptedFile.copyDecrypted(
+                source = file,
+                magic = MEDIA_DATA_MAGIC,
+                cryptoFor = ::mediaCryptoFor,
+                output = zip,
+            )
+            return
+        }
+        val bytes = file.readBytes()
+        zip.write(runCatching { crypto.decrypt(bytes) }.getOrDefault(bytes))
+    }
+
+    /**
+     * Payload key for a chunked frame, chosen by its on-disk version (ADR-067).
+     *
+     * v1/v2 frames were written with the Keystore key, v3 with the in-process
+     * media data key; this mirrors `EncryptedMediaStore.cryptoFor`.
+     */
+    private fun mediaCryptoFor(version: Int): FileCrypto =
+        if (version >= ChunkedEncryptedFile.FORMAT_VERSION_MEDIA_KEY) mediaKeyCrypto else crypto
 
     /**
      * Decrypted bytes of one stored image.
@@ -142,7 +190,14 @@ class PrivateStorageRouter(
     private fun imagePlaintext(token: String, file: File): ByteArray =
         imageStore.load(token) ?: plaintextOf(file)
 
-    /** Readable Markdown for records, decrypted bytes for media, raw bytes otherwise. */
+    /**
+     * Readable Markdown for records, decrypted bytes for anything small.
+     *
+     * Only reached for entries no store above claimed: text, sidecars and
+     * unknown files. Media payloads never arrive here — they are streamed by
+     * [copyMediaPlaintext] — so the whole-file read below is bounded by the
+     * small-file guarantee those callers already provide.
+     */
     private fun plaintextOf(file: File): ByteArray {
         val bytes = file.readBytes()
         if (file.extension.equals("md", ignoreCase = true)) {
@@ -173,13 +228,13 @@ class PrivateStorageRouter(
         }
 
         target.parentFile?.mkdirs()
-        val attachmentPayload = attachmentPayload(relative)
-        if (attachmentPayload != null) {
+        val kind = ArchiveEntryKind.of(relative)
+        if (kind is ArchiveEntryKind.Attachment) {
             // The payload is re-framed with this build's chunk size, so the
             // sidecar's chunk count is re-stamped after the whole zip is read.
-            restoredChunkCounts[attachmentPayload.id] = attachmentStore.restorePayload(
-                id = attachmentPayload.id,
-                personId = attachmentPayload.personId,
+            restoredChunkCounts[kind.id] = attachmentStore.restorePayload(
+                id = kind.id,
+                personId = kind.personId,
                 input = input,
             )
             return
@@ -199,65 +254,13 @@ class PrivateStorageRouter(
         // (ADR-067). The bytes in the archive are already plaintext. A store that
         // cannot honour the fixed token returns null, and the fallback below then
         // keeps the image rather than dropping it.
-        val imageToken = imageToken(relative)
-        val restored = imageToken?.let { token ->
-            runCatching { imageStore.restore(token, bytes) }.getOrNull()
+        if (kind is ArchiveEntryKind.Image) {
+            val restored = runCatching { imageStore.restore(kind.token, bytes) }.getOrNull()
+            if (restored != null) return
         }
-        if (restored != null) return
         // Anything else unrecognised: re-encrypt whole bytes with this device's key.
         target.writeBytes(crypto.encrypt(bytes))
     }
-
-    /**
-     * Archive-relative path of a stored image, or null when the entry is not one.
-     *
-     * Mirrors [EncryptedImageStore]: exactly `数字遗产/图片/<owner>/<file>.enc`.
-     */
-    private fun imageToken(relative: String): String? {
-        val parts = relative.split('/')
-        if (parts.size != IMAGE_PATH_SEGMENTS ||
-            parts[0] != StorageLayout.LEGACY ||
-            parts[1] != StorageLayout.IMAGES
-        ) {
-            return null
-        }
-        val owner = parts[2]
-        if (owner != EncryptedImageStore.SELF_DIR && !StorageLayout.PERSON_ID_PATTERN.matches(owner)) {
-            return null
-        }
-        val fileName = parts[3]
-        if (fileName.length <= EncryptedImageStore.EXTENSION.length ||
-            !fileName.endsWith(EncryptedImageStore.EXTENSION)
-        ) {
-            return null
-        }
-        return relative
-    }
-
-    private fun attachmentPayload(relative: String): AttachmentPayload? {
-        val parts = relative.split('/')
-        if (parts.size != ATTACHMENT_PATH_SEGMENTS ||
-            parts[0] != StorageLayout.LEGACY ||
-            parts[1] != StorageLayout.ATTACHMENTS
-        ) {
-            return null
-        }
-        val personId = when (val owner = parts[2]) {
-            EncryptedAttachmentStore.SELF_DIR_NAME -> null
-            else -> owner.takeIf(StorageLayout.PERSON_ID_PATTERN::matches) ?: return null
-        }
-        val fileName = parts[3]
-        if (!fileName.matches(ATTACHMENT_DATA_FILE_PATTERN)) return null
-        return AttachmentPayload(
-            id = fileName.removeSuffix(ATTACHMENT_DATA_SUFFIX),
-            personId = personId,
-        )
-    }
-
-    private data class AttachmentPayload(
-        val id: String,
-        val personId: String?,
-    )
 
     /**
      * Strips the leading `我的人生/` prefix and rejects traversal, absolute
@@ -274,11 +277,7 @@ class PrivateStorageRouter(
     }
 
     private companion object {
-        const val ATTACHMENT_PATH_SEGMENTS = 4
-        const val ATTACHMENT_DATA_SUFFIX = ".data.enc"
-        val ATTACHMENT_DATA_FILE_PATTERN = Regex("^[a-f0-9]{32}\\.data\\.enc$")
-
-        /** `数字遗产 / 图片 / <owner> / <file>.enc`, mirroring `EncryptedImageStore`. */
-        const val IMAGE_PATH_SEGMENTS = 4
+        /** Chunked-frame magic for media payloads; `MEDI` (`EncryptedMediaStore`). */
+        const val MEDIA_DATA_MAGIC = 0x4D454449
     }
 }
