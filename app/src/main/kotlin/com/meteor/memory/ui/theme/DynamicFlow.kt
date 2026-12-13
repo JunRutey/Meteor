@@ -47,13 +47,13 @@ import kotlin.math.abs
 object DynamicFlow {
 
     /** One full trip through the hue wheel. Slow enough to read as ambience. */
-    const val CYCLE_MILLIS = 60_000
+    const val CYCLE_MILLIS = 40_000
 
     /**
-     * Degrees between two recompositions. 1.5° on a 60 s cycle is one update
+     * Degrees between two recompositions. 2.25° on a 40 s cycle is one update
      * every 250 ms, which is smooth to the eye and cheap for the composition.
      */
-    const val FLOW_STEP_DEGREES = 1.5f
+    const val FLOW_STEP_DEGREES = 2.25f
 }
 
 /**

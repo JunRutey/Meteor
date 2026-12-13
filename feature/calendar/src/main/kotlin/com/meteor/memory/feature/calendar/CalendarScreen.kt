@@ -802,46 +802,36 @@ private fun DayCard(
             .padding(16.dp),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    text = dateLabel,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                if (hasDiary && !date.isAfter(today)) DoubleCheckMark()
-            }
-            if (moods.isNotEmpty() && !date.isAfter(today)) {
-                val separator = stringResource(R.string.calendar_mood_separator)
-                val labels = moods.map { it.label() }
-                // 三个心情的标签拼在一起会把这一行挤到换行：满选时缩一号字。
-                // 字号用 tween 过渡（尺寸过冲会像渲染错误，所以不用弹簧）。
-                val labelSize by animateFloatAsState(
-                    targetValue = if (moods.size >= Mood.MAX_PER_DAY) 14f else 15f,
-                    animationSpec = if (animationsEnabled) CalendarMotion.state() else snap(),
-                    label = "moodLabelSize",
-                )
-                Text(
-                    text = if (date == today) {
-                        stringResource(R.string.calendar_mood_today, labels.joinToString(separator))
-                    } else {
-                        labels.joinToString(separator)
-                    },
-                    modifier = Modifier.padding(start = 8.dp),
-                    fontSize = labelSize.sp,
-                    color = MaterialTheme.colorScheme.secondary,
-                    textAlign = TextAlign.End,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+            Text(
+                text = dateLabel,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            if (hasDiary && !date.isAfter(today)) DoubleCheckMark()
+        }
+
+        // 心情标签独占一行。放在日期行右侧时，「今日心情 · emm、生气、难过」这一串
+        // 只剩半张卡片的宽度，只能截成省略号，或者靠满选时缩一号字硬挤——大字号下
+        // 两者都会把标签吃掉。独占一行后它有整张卡片的宽度，不限行数、不截断，
+        // 标签在任何字号下都完整可读。
+        if (moods.isNotEmpty() && !date.isAfter(today)) {
+            val separator = stringResource(R.string.calendar_mood_separator)
+            val labels = moods.map { it.label() }
+            Text(
+                text = if (date == today) {
+                    stringResource(R.string.calendar_mood_today, labels.joinToString(separator))
+                } else {
+                    labels.joinToString(separator)
+                },
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+                color = MaterialTheme.colorScheme.secondary,
+            )
         }
 
         if (date.isAfter(today)) {

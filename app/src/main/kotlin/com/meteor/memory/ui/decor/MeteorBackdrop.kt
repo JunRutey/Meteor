@@ -155,11 +155,13 @@ enum class BackdropVariant(val cycleMillis: Int, val redrawHz: Int) {
 
     /**
      * Sparse shooting stars: one soft head, one fading tail, one random accent
-     * each, appearing at random intervals and random places.
+     * each, appearing at random intervals and random places, one to three at a
+     * time.
      *
      * Unlike the other variants this does not loop a fixed cycle: it runs on
-     * [MeteorShowerState]'s own clock and spawns a new star every 2–6 s, so
-     * [cycleMillis] is only a nominal spacing kept for the enum's shape.
+     * [MeteorShowerState]'s own clock and drops a wave of one to three stars
+     * every 2–6 s, so [cycleMillis] is only a nominal spacing kept for the
+     * enum's shape.
      */
     Meteor(20_000, redrawHz = 60),
     ;
@@ -685,10 +687,29 @@ private fun DrawScope.drawPolygon(
 
 // --- meteor shower ----------------------------------------------------------
 
-/** Most stars on screen at once. More than this stops reading as a shower. */
-private const val MaxMeteors = 3
+/**
+ * Most stars on screen at once.
+ *
+ * One wave drops up to [MaxWaveSize] stars and the next wave can start before
+ * the previous one has landed, so the cap is two full waves. Past that the page
+ * stops reading as a shower and starts reading as rain.
+ */
+private const val MaxMeteors = 6
 
-/** Gap between two stars, in milliseconds — the brief asked for 2–6 s. */
+/** Stars in one wave: one to three, drawn at random every time. */
+private const val MinWaveSize = 1
+private const val MaxWaveSize = 3
+
+/**
+ * Longest delay before the next star of the same wave leaves, in milliseconds.
+ *
+ * The stars of a wave leave one after another rather than in the same frame, so
+ * a three-star wave reads as a small group falling together instead of as one
+ * rigid block with three heads.
+ */
+private const val MaxWaveStaggerMillis = 420L
+
+/** Gap between two waves, in milliseconds — the brief asked for 2–6 s. */
 private const val MinGapMillis = 2_000L
 private const val MaxGapMillis = 6_000L
 
@@ -792,7 +813,16 @@ private class MeteorShowerState(seed: Int) {
         alive.clear()
         meteors.filterTo(alive) { clock - it.startedAt < it.durationMillis }
         if (untilNextSpawn <= 0L) {
-            if (alive.size < MaxMeteors) alive += spawn(clock)
+            val room = MaxMeteors - alive.size
+            if (room > 0) {
+                // One wave: a random one to three stars, all leaning the same
+                // way so they read as a group. A wave that does not fit is
+                // shortened rather than dropped, so the cap can never leave the
+                // sky empty.
+                val waveSize = random.nextInt(MinWaveSize, MaxWaveSize + 1).coerceAtMost(room)
+                val lean = waveLean()
+                repeat(waveSize) { index -> alive += spawn(clock, lean, index) }
+            }
             untilNextSpawn = random.nextLong(MinGapMillis, MaxGapMillis)
         }
         // Publish only a real change. While a star is in flight its progress
@@ -811,18 +841,33 @@ private class MeteorShowerState(seed: Int) {
         }
     }
 
-    private fun spawn(now: Long): Meteor {
+    /** The lean every star of one wave shares, in radians away from straight down. */
+    private fun waveLean(): Float {
         val magnitude = 0.14f + random.nextFloat() * 0.28f
+        return if (random.nextBoolean()) magnitude else -magnitude
+    }
+
+    /**
+     * The [index]-th star of a wave that begins at [now].
+     *
+     * Stars after the first leave later, by up to [MaxWaveStaggerMillis] each,
+     * which is what spreads a wave out along its path. A star whose start is
+     * still in the future stays in the cast and draws nothing until its own
+     * clock starts: its progress clamps to 0, and a star at progress 0 has not
+     * faded in yet, so the painter skips it.
+     */
+    private fun spawn(now: Long, lean: Float, index: Int): Meteor {
+        val delay = index * random.nextLong(0L, MaxWaveStaggerMillis)
         return Meteor(
             accentIndex = random.nextInt(AccentRoleCount),
             startX = 0.08f + random.nextFloat() * 0.84f,
             // Just above the top edge, so a star enters rather than pops in.
             startY = -0.08f + random.nextFloat() * 0.14f,
-            lean = if (random.nextBoolean()) magnitude else -magnitude,
+            lean = lean,
             travel = 0.5f + random.nextFloat() * 0.4f,
             tail = 0.13f + random.nextFloat() * 0.12f,
             headRadius = 0.011f + random.nextFloat() * 0.009f,
-            startedAt = now,
+            startedAt = now + delay,
             durationMillis = 1_500L + random.nextLong(1_300L),
         )
     }
