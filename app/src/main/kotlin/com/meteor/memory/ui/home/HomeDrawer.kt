@@ -54,9 +54,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -118,7 +120,8 @@ private fun DrawerItem.accent(accents: MeteorAccents): Accent = when (this) {
  * 不参与这些操作。排序模式是抽屉的编辑态，拖动的几何计算与落盘时机都在
  * `DrawerReorder.kt` 里，这个文件只负责画。
  *
- * 视觉与首页卡片一致：白色面板、右侧 24dp 圆角、40dp 浅色图标方块。
+ * 视觉与首页一致：面板用主题底色加一层当前配色的淡染（[drawerPanelTint]），
+ * 右侧 24dp 圆角，40dp 浅色图标方块。
  */
 @Composable
 internal fun HomeDrawer(
@@ -140,8 +143,8 @@ internal fun HomeDrawer(
     /**
      * True while the status bar is hidden: the panel is already flush with the
      * window top, so a rounded top corner plus a shadow would draw a seam
-     * across an otherwise white background. Square it off instead of growing
-     * the panel (see the 1.7.6 design note).
+     * across an otherwise seamless panel. Square it off instead of growing the
+     * panel (see the 1.7.6 design note).
      */
     seamlessTop: Boolean = false,
     animationsEnabled: Boolean = true,
@@ -199,12 +202,16 @@ internal fun HomeDrawer(
     Surface(
         modifier = modifier.width(300.dp).fillMaxHeight(),
         shape = panelShape,
-        color = MaterialTheme.colorScheme.surface,
+        // 面板与页面同底色，而不是卡片那种纯白：侧边栏盖在首页之上，用页面的
+        // 底色才像「从页面里滑出来的一层」，不像贴上去的另一块白板。
+        color = MaterialTheme.colorScheme.background,
         shadowElevation = if (seamlessTop) 0.dp else 12.dp,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                // 淡染画在内容底下：Surface 已经按面板形状裁剪，所以渐变不会溢出圆角。
+                .drawerPanelTint(accents)
                 .padding(
                     start = 20.dp,
                     end = 16.dp,
@@ -422,6 +429,54 @@ internal fun HomeDrawer(
             },
         )
     }
+}
+
+/**
+ * The panel's wash: a soft falloff of the active palette's own pastels.
+ *
+ * The panel used to be plain `surface`, which is the same white under all six
+ * light palettes, so a drawer opened over a tinted page read as a separate
+ * product. This tints it with the palette instead, and because the hues come
+ * from [LocalAccents] it follows a palette switch, Material You and 动态流光
+ * without this file knowing any of them.
+ *
+ * Same three rules as every other decoration (§15.1.3): it carries no meaning
+ * and so gets no semantics node, it takes its colour from the theme, and it
+ * never draws an opaque colour — the brightest stop stays well under opaque, so
+ * text contrast is still decided by the surface underneath.
+ *
+ * Static: there is no clock, so an open drawer costs nothing per frame.
+ */
+private fun Modifier.drawerPanelTint(accents: MeteorAccents): Modifier = drawBehind {
+    val w = size.width
+    val h = size.height
+    // 顶部由主色相向下淡出：与首页极光顶部偏冷的那一团同向，抽屉滑出时像从页面里
+    // 拉出来的一层，而不是盖上去的一块板。
+    drawRect(
+        brush = Brush.verticalGradient(
+            colors = listOf(
+                accents.sky.container.copy(alpha = 0.55f),
+                accents.sky.container.copy(alpha = 0f),
+            ),
+            startY = 0f,
+            endY = h * 0.55f,
+        ),
+    )
+    // 底部一抹暖色相与顶部呼应，也给固定在底部的设置行一点层次。
+    val warmCenter = Offset(w * 0.1f, h)
+    val warmRadius = maxOf(w, h) * 0.7f
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(
+                accents.coral.container.copy(alpha = 0.42f),
+                accents.coral.container.copy(alpha = 0f),
+            ),
+            center = warmCenter,
+            radius = warmRadius,
+        ),
+        radius = warmRadius,
+        center = warmCenter,
+    )
 }
 
 @Composable
