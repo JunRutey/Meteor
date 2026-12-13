@@ -25,7 +25,13 @@ enum class SearchBackend {
 internal object IndexSchema {
 
     const val DATABASE_NAME = "meteor_index.db"
-    const val VERSION = 2
+    /**
+     * Bumped to 3 for the incremental-rebuild stamps.
+     *
+     * Schema upgrades still drop everything (this is derived data), so the only
+     * cost of the bump is one full rebuild on the first launch after the update.
+     */
+    const val VERSION = 3
 
     const val TABLE_RECORDS = "records"
     const val TABLE_FTS = "records_fts"
@@ -39,6 +45,16 @@ internal object IndexSchema {
     const val COLUMN_BODY = "body"
     const val COLUMN_TOKENS = "tokens"
 
+    /**
+     * Size and mtime of the file this row was built from.
+     *
+     * Compared against the filesystem on the next pass so an unchanged record is
+     * never decrypted again: the whole cost of a rebuild is the decryption, and
+     * before these columns existed every launch re-read the entire archive.
+     */
+    const val COLUMN_SIZE_BYTES = "size_bytes"
+    const val COLUMN_MODIFIED_AT = "modified_at"
+
     const val META_BACKEND = "backend"
 
     val createRecords = """
@@ -48,7 +64,9 @@ internal object IndexSchema {
             $COLUMN_TYPE        TEXT NOT NULL,
             $COLUMN_TIMESTAMP   INTEGER NOT NULL,
             $COLUMN_SOURCE_PATH TEXT NOT NULL,
-            $COLUMN_BODY        TEXT NOT NULL
+            $COLUMN_BODY        TEXT NOT NULL,
+            $COLUMN_SIZE_BYTES  INTEGER NOT NULL,
+            $COLUMN_MODIFIED_AT INTEGER NOT NULL
         )
     """.trimIndent()
 
