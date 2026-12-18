@@ -25,12 +25,12 @@ import androidx.compose.ui.unit.dp
 
 /**
  * Hand-drawn 24dp icons matching the rest of the app (AI, calendar, search).
- * Keeping them local means `:feature-people` needs no icon dependency and the
- * stroke language stays identical to the other feature screens.
+ *
+ * 共享的编辑笔形已经迁到 `feature-media` 的 `MediaGlyph`（ADR-078），这里只保留
+ * 人物页自己的增减、更多等图标，笔触与其他模块保持一致。
  */
 internal enum class PersonIconKind {
     Back,
-    Edit,
     More,
     Plus,
     Close,
@@ -55,12 +55,6 @@ private fun DrawScope.drawPersonIcon(kind: PersonIconKind, color: Color) {
     fun p(x: Float, y: Float) = Offset(x * w / 24f, y * h / 24f)
     fun Path.move(x: Float, y: Float) = moveTo(p(x, y).x, p(x, y).y)
     fun Path.line(x: Float, y: Float) = lineTo(p(x, y).x, p(x, y).y)
-    fun Path.cubic(x1: Float, y1: Float, x2: Float, y2: Float, x3: Float, y3: Float) {
-        val first = p(x1, y1)
-        val second = p(x2, y2)
-        val third = p(x3, y3)
-        cubicTo(first.x, first.y, second.x, second.y, third.x, third.y)
-    }
 
     val stroke = Stroke(
         width = size.minDimension * (1.8f / 22f),
@@ -85,16 +79,6 @@ private fun DrawScope.drawPersonIcon(kind: PersonIconKind, color: Color) {
             move(15.5f, 5f)
             line(8.5f, 12f)
             line(15.5f, 19f)
-        }
-
-        PersonIconKind.Edit -> path {
-            move(4f, 20f)
-            line(5f, 15f)
-            line(15.5f, 4.5f)
-            cubic(16.5f, 3.5f, 18f, 3.5f, 19f, 4.5f)
-            cubic(20f, 5.5f, 20f, 7f, 19f, 8f)
-            line(8.5f, 18.5f)
-            close()
         }
 
         PersonIconKind.More -> {
