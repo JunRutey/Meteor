@@ -142,6 +142,7 @@ fun MeteorRoot(versionName: String, onContentReady: () -> Unit = {}) {
     MeteorTheme(
         darkTheme = darkTheme,
         animationsEnabled = settings.animationsEnabled,
+        shadowsEnabled = settings.shadowsEnabled,
         hapticsEnabled = settings.hapticsEnabled,
         hapticsStrength = settings.hapticsStrength,
         dynamicColor = settings.dynamicColor,

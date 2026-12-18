@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
+import com.meteor.memory.core.ui.LocalShadowsEnabled
 import com.meteor.memory.feature.settings.HapticStrength
 
 /**
@@ -83,6 +84,7 @@ private val MeteorShapes = Shapes(
 fun MeteorTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     animationsEnabled: Boolean = true,
+    shadowsEnabled: Boolean = true,
     hapticsEnabled: Boolean = true,
     hapticsStrength: HapticStrength = HapticStrength.MEDIUM,
     /** Material You wallpaper colours; ignored below Android 12. */
@@ -136,6 +138,7 @@ fun MeteorTheme(
 
     CompositionLocalProvider(
         LocalAnimationsEnabled provides animationsEnabled,
+        LocalShadowsEnabled provides shadowsEnabled,
         LocalMeteorHapticFeedback provides hapticFeedback,
         LocalDynamicColorEnabled provides dynamicColorActive,
         LocalAccents provides accents,
