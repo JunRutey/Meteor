@@ -35,6 +35,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.meteor.memory.R
+import com.meteor.memory.core.ui.MeteorDepthLevel
+import com.meteor.memory.core.ui.meteorDepth
 import com.meteor.memory.ui.components.MeteorCard
 import com.meteor.memory.ui.components.MeteorEmptyState
 import com.meteor.memory.ui.components.MeteorProgress
@@ -210,6 +212,11 @@ private fun LifeClockContent(
             Box(
                 modifier = Modifier
                     .heightIn(min = 36.dp)
+                    .meteorDepth(
+                        level = MeteorDepthLevel.Control,
+                        shape = RoundedCornerShape(MeteorRadii.pill),
+                        tint = accents.amber.base,
+                    )
                     .background(accents.amber.container, RoundedCornerShape(MeteorRadii.pill))
                     .padding(horizontal = 14.dp, vertical = 6.dp),
                 contentAlignment = Alignment.Center,
@@ -295,6 +302,11 @@ private fun LifeClockContent(
             modifier = Modifier
                 .padding(top = MeteorSpacing.md)
                 .heightIn(min = 36.dp)
+                .meteorDepth(
+                    level = MeteorDepthLevel.Control,
+                    shape = RoundedCornerShape(MeteorRadii.pill),
+                    tint = accents.iris.base,
+                )
                 .background(accents.iris.container, RoundedCornerShape(MeteorRadii.pill))
                 .padding(horizontal = 14.dp, vertical = 6.dp),
             contentAlignment = Alignment.Center,
@@ -389,6 +401,11 @@ private fun CountdownUnit(
         modifier = modifier,
         accent = accent,
         tinted = true,
+        // A countdown unit sits *inside* the countdown card, so it must not
+        // cast a shadow of its own: a shadow onto the card it already rests on
+        // only darkens that card, and four of them turned the page into a
+        // smudge. The tint and the hairline already separate it.
+        depth = MeteorDepthLevel.Flat,
         contentPadding = MeteorSpacing.md,
     ) {
         Column(

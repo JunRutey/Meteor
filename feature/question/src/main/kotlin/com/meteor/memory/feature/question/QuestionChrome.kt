@@ -50,6 +50,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.meteor.memory.core.ui.MeteorDepthLevel
+import com.meteor.memory.core.ui.meteorDepth
 
 /**
  * 每日一问（ADR-069）三个页面共用的页头与小组件。
@@ -184,6 +186,11 @@ internal fun QuestionPlusButton(
     Box(
         modifier = modifier
             .size(40.dp)
+            .meteorDepth(
+                level = MeteorDepthLevel.Control,
+                shape = CircleShape,
+                tint = tint,
+            )
             .clip(CircleShape)
             .background(MaterialTheme.colorScheme.primaryContainer)
             .clickable(onClick = onClick)

@@ -49,6 +49,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.meteor.memory.core.storage.MediaKind
+import com.meteor.memory.core.ui.MeteorDepthLevel
+import com.meteor.memory.core.ui.meteorDepth
 
 /*
  * Motion values duplicated rather than imported: `MotionTokens` lives in `:app`
@@ -159,6 +161,13 @@ fun EditorToolbar(
     Column(
         modifier = modifier
             .fillMaxWidth()
+            // A strip of controls resting on the page: it lifts by the tightest
+            // rung, while the writing surface beside it stays flat.
+            .meteorDepth(
+                level = MeteorDepthLevel.Control,
+                shape = shape,
+                tint = MaterialTheme.colorScheme.primary,
+            )
             .background(MaterialTheme.colorScheme.surface, shape)
             .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), shape)
             .padding(horizontal = 8.dp, vertical = 4.dp),

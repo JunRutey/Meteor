@@ -3,8 +3,8 @@
     <string name="settings_title">设置</string>
 
     <string name="settings_section_appearance">外观</string>
-    <string name="settings_more_appearance">更多外观设置</string>
-    <string name="settings_more_appearance_desc">动态取色、界面动画与隐藏状态栏</string>
+    <string name="settings_more_appearance">更多外观与交互设置</string>
+    <string name="settings_more_appearance_desc">动态取色、阴影效果、动画、触感与隐藏状态栏</string>
     <string name="settings_section_profile">个人资料</string>
     <string name="settings_section_media">媒体</string>
     <string name="settings_media_picker">文件选择器</string>
@@ -87,8 +87,16 @@
     <string name="settings_hide_status_bar_desc">全屏显示内容，隐藏顶部的时间、电量与通知图标；从屏幕顶部下滑可临时查看。</string>
     <string name="settings_animations">界面动画</string>
     <string name="settings_animations_desc">页面切换、图库选择等过渡动画</string>
+    <string name="settings_section_interaction">交互</string>
+    <string name="settings_shadows">阴影效果</string>
+    <string name="settings_shadows_desc">为卡片与按钮增加立体层次，自动适配当前配色与深色模式</string>
     <string name="settings_haptics">触感反馈</string>
-    <string name="settings_haptics_desc">轻触、切换与确认时的轻微震动；系统关闭触感时跟随系统</string>
+    <string name="settings_haptics_desc">轻触、切换、确认与错误时的分级震动；由应用独立控制，不跟随系统触感开关</string>
+    <string name="settings_haptics_strength">震动强度</string>
+    <string name="settings_haptics_strength_desc">轻柔 / 适中 / 强烈可选</string>
+    <string name="settings_haptics_light">轻柔</string>
+    <string name="settings_haptics_medium">适中</string>
+    <string name="settings_haptics_strong">强烈</string>
 
     <string name="settings_palette">配色方案</string>
     <string name="settings_palette_desc">选择应用的整体色调，每套配色都包含浅色与深色两套界面</string>

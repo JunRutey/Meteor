@@ -73,6 +73,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.meteor.memory.core.ui.MeteorDepthLevel
+import com.meteor.memory.core.ui.meteorDepth
 import com.meteor.memory.feature.media.MediaGlyph
 import com.meteor.memory.feature.media.MediaGlyphKind
 import com.meteor.memory.feature.media.MediaThumb
@@ -770,6 +772,13 @@ private fun FilterChip(
     Box(
         modifier = Modifier
             .heightIn(min = 36.dp)
+            // Same rule as the app's own chips: only the active filter is lifted,
+            // so a row of six filters does not turn into six floating pills.
+            .meteorDepth(
+                level = if (selected) MeteorDepthLevel.Control else MeteorDepthLevel.Flat,
+                shape = RoundedCornerShape(18.dp),
+                tint = base,
+            )
             .background(color = fill, shape = RoundedCornerShape(18.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp),
@@ -839,7 +848,14 @@ private fun StatusCard(text: String, error: Boolean, onDismiss: (() -> Unit)?) {
     val fill = if (error) scheme.errorContainer else scheme.primaryContainer
     val ink = if (error) scheme.onErrorContainer else scheme.onPrimaryContainer
     Surface(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .meteorDepth(
+                level = MeteorDepthLevel.Control,
+                shape = RoundedCornerShape(16.dp),
+                tint = if (error) scheme.error else scheme.primary,
+            ),
         shape = RoundedCornerShape(16.dp),
         color = fill,
     ) {
@@ -866,7 +882,14 @@ private fun StatusCard(text: String, error: Boolean, onDismiss: (() -> Unit)?) {
 @Composable
 private fun PlaceholderCard(text: String) {
     Surface(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .meteorDepth(
+                level = MeteorDepthLevel.Card,
+                shape = RoundedCornerShape(20.dp),
+                tint = MaterialTheme.colorScheme.primary,
+            ),
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -907,6 +930,11 @@ private fun EmptyState(
         contentAlignment = Alignment.Center,
     ) {
         Surface(
+            modifier = Modifier.meteorDepth(
+                level = MeteorDepthLevel.Card,
+                shape = RoundedCornerShape(20.dp),
+                tint = scheme.primary,
+            ),
             shape = RoundedCornerShape(20.dp),
             color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -1153,7 +1181,13 @@ private fun AudioCard(item: GalleryItem) {
 private fun SelectionBar(count: Int, onCancel: () -> Unit, onDelete: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     Surface(
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        modifier = Modifier
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .meteorDepth(
+                level = MeteorDepthLevel.Floating,
+                shape = RoundedCornerShape(24.dp),
+                tint = scheme.primary,
+            ),
         color = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(24.dp),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),

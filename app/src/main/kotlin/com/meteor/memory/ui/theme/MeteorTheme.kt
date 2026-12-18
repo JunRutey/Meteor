@@ -20,6 +20,8 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
+import com.meteor.memory.core.ui.LocalShadowsEnabled
+import com.meteor.memory.feature.settings.HapticStrength
 
 /**
  * Global animation gate (archive R11).
@@ -74,15 +76,17 @@ private val MeteorShapes = Shapes(
  * [dynamicFlow] is orthogonal to both: it does not change *which* palette is
  * active, only whether its hues keep drifting. See [DynamicFlow].
  *
- * [hapticsEnabled] is the in-app half of the haptic switch; the system haptics
- * setting still has the final say because [AndroidMeteorHapticFeedback] goes
- * through `View.performHapticFeedback`.
+ * [hapticsEnabled] and [hapticsStrength] drive the app-owned haptic engine
+ * ([AndroidMeteorHapticFeedback]), which addresses the vibrator directly and
+ * is intentionally independent from the system haptic toggle.
  */
 @Composable
 fun MeteorTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     animationsEnabled: Boolean = true,
+    shadowsEnabled: Boolean = true,
     hapticsEnabled: Boolean = true,
+    hapticsStrength: HapticStrength = HapticStrength.MEDIUM,
     /** Material You wallpaper colours; ignored below Android 12. */
     dynamicColor: Boolean = false,
     /** Which shipped palette to use when [dynamicColor] is off. */
@@ -124,13 +128,17 @@ fun MeteorTheme(
     )
     val colorScheme = remember(baseScheme, flowShift) { baseScheme.rotateHues(flowShift) }
     val accents = remember(baseAccents, flowShift) { baseAccents.rotateHues(flowShift) }
-    val view = LocalView.current
-    val hapticFeedback = remember(view, hapticsEnabled) {
-        AndroidMeteorHapticFeedback(view, hapticsEnabled)
+    val hapticFeedback = remember(context, hapticsEnabled, hapticsStrength) {
+        AndroidMeteorHapticFeedback(
+            context = context,
+            strength = if (hapticsEnabled) hapticsStrength else null,
+        )
     }
+    val view = LocalView.current
 
     CompositionLocalProvider(
         LocalAnimationsEnabled provides animationsEnabled,
+        LocalShadowsEnabled provides shadowsEnabled,
         LocalMeteorHapticFeedback provides hapticFeedback,
         LocalDynamicColorEnabled provides dynamicColorActive,
         LocalAccents provides accents,

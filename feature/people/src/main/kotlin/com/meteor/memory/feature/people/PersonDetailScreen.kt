@@ -48,6 +48,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.meteor.memory.core.storage.Relation
+import com.meteor.memory.core.ui.MeteorDepthLevel
+import com.meteor.memory.core.ui.meteorDepth
 import com.meteor.memory.feature.editor.MarkdownPreview
 import com.meteor.memory.feature.editor.MediaBlockState
 import com.meteor.memory.feature.media.MediaGlyph
@@ -371,7 +373,13 @@ private fun ProfileHero(
     val initial = displayName.trim().firstOrNull()?.toString() ?: "?"
     val (avatarContainer, avatarInk) = personAvatarColors(avatarSeed)
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .meteorDepth(
+                level = MeteorDepthLevel.Card,
+                shape = RoundedCornerShape(24.dp),
+                tint = MaterialTheme.colorScheme.primary,
+            ),
         shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -490,7 +498,13 @@ private fun SectionCard(
     content: @Composable () -> Unit,
 ) {
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .meteorDepth(
+                level = MeteorDepthLevel.Card,
+                shape = RoundedCornerShape(22.dp),
+                tint = MaterialTheme.colorScheme.primary,
+            ),
         shape = RoundedCornerShape(22.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -539,7 +553,13 @@ internal fun SectionHeader(
 @Composable
 private fun RecordCard(row: PersonRecordRow, modifier: Modifier = Modifier) {
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .meteorDepth(
+                level = MeteorDepthLevel.Control,
+                shape = RoundedCornerShape(18.dp),
+                tint = MaterialTheme.colorScheme.secondary,
+            ),
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -593,7 +613,13 @@ private fun RecordCard(row: PersonRecordRow, modifier: Modifier = Modifier) {
 @Composable
 internal fun EmptyCard(message: String) {
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .meteorDepth(
+                level = MeteorDepthLevel.Control,
+                shape = RoundedCornerShape(18.dp),
+                tint = MaterialTheme.colorScheme.primary,
+            ),
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),

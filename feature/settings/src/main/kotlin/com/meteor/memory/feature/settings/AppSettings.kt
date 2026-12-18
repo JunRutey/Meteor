@@ -30,11 +30,15 @@ data class AppSettings(
      */
     val dynamicFlowEnabled: Boolean = false,
     val animationsEnabled: Boolean = true,
+    /** 立体阴影效果：关闭后所有页面退回干净的扁平 UI。 */
+    val shadowsEnabled: Boolean = true,
     /**
      * 触感反馈：轻触、切换、确认与失败时的轻微震动。默认开启；系统里关掉
-     * 触感或静音模式时仍以系统为准，这里只提供应用内的独立开关。
+     * 触感时仍由应用内开关独立控制（直接驱动震动器）。
      */
     val hapticsEnabled: Boolean = true,
+    /** 震动强度档位：轻柔 / 适中 / 强烈。 */
+    val hapticsStrength: HapticStrength = HapticStrength.MEDIUM,
     val fontScale: FontScale = FontScale.SYSTEM,
     /**
      * Draws the app edge-to-edge without the system status bar (1.7.2).
@@ -175,6 +179,9 @@ data class AppSettings(
 enum class DarkMode { FOLLOW_SYSTEM, DARK, LIGHT }
 
 enum class FontScale { SYSTEM, SMALL, NORMAL, LARGE }
+
+/** 应用内震动反馈强度；与系统触感开关无关。 */
+enum class HapticStrength { LIGHT, MEDIUM, STRONG }
 
 /** File picker used by the media insertion flows (ADR-059). */
 enum class MediaPickerMode { IN_APP, SYSTEM }

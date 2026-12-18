@@ -121,6 +121,8 @@ import com.meteor.memory.ui.search.SearchViewModel
 import com.meteor.memory.ui.settings.AiTestState
 import com.meteor.memory.ui.settings.SettingsViewModel
 import com.meteor.memory.ui.theme.MotionTokens
+import com.meteor.memory.ui.theme.LocalMeteorHapticFeedback
+import com.meteor.memory.ui.theme.MeteorHapticKind
 import com.meteor.memory.ui.decor.BackdropVariant
 import com.meteor.memory.ui.decor.MeteorBackdrop
 import com.meteor.memory.ui.theme.rememberPaletteOptions
@@ -350,6 +352,23 @@ fun MeteorNavHost(
     onSystemScreenOpened: () -> Unit = {},
 ) {
     val navController = rememberNavController()
+    val haptics = LocalMeteorHapticFeedback.current
+    fun hapticTap(action: () -> Unit) {
+        haptics.perform(MeteorHapticKind.Tick)
+        action()
+    }
+    fun hapticToggle(action: () -> Unit) {
+        haptics.perform(MeteorHapticKind.Toggle)
+        action()
+    }
+    fun hapticConfirm(action: () -> Unit) {
+        haptics.perform(MeteorHapticKind.Confirm)
+        action()
+    }
+    fun hapticReject(action: () -> Unit) {
+        haptics.perform(MeteorHapticKind.Reject)
+        action()
+    }
 
     val enter: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
         if (animationsEnabled) {
@@ -445,13 +464,13 @@ fun MeteorNavHost(
             HomeTabsScreen(
                 appName = stringResource(R.string.app_name),
                 versionName = versionName,
-                onOpenSearch = { navController.navigate(ROUTE_SEARCH) },
-                onOpenSettings = { navController.navigate(ROUTE_SETTINGS) },
-                onOpenQuestions = { navController.navigate(ROUTE_QUESTIONS) },
-                onOpenAlbum = { navController.navigate("album") },
-                onOpenPeople = { navController.navigate(ROUTE_PEOPLE) },
+                onOpenSearch = { hapticTap { navController.navigate(ROUTE_SEARCH) } },
+                onOpenSettings = { hapticTap { navController.navigate(ROUTE_SETTINGS) } },
+                onOpenQuestions = { hapticTap { navController.navigate(ROUTE_QUESTIONS) } },
+                onOpenAlbum = { hapticTap { navController.navigate("album") } },
+                onOpenPeople = { hapticTap { navController.navigate(ROUTE_PEOPLE) } },
                 onOpenAi = if (aiEnabled) {
-                    { navController.navigate("ai") }
+                    { hapticTap { navController.navigate("ai") } }
                 } else {
                     null
                 },
@@ -465,7 +484,7 @@ fun MeteorNavHost(
                 lifeContent = {
                     LifeTab(
                         viewModel = lifeViewModel,
-                        onOpenBirthDate = { navController.navigate(ROUTE_BIRTH_DATE) },
+                        onOpenBirthDate = { hapticTap { navController.navigate(ROUTE_BIRTH_DATE) } },
                     )
                 },
                 diaryContent = {
@@ -486,32 +505,40 @@ fun MeteorNavHost(
                         moods = moods,
                         selectedDate = selectedDate,
                         diaryDates = diaryDates,
-                        onPreviousMonth = viewModel::previousMonth,
-                        onNextMonth = viewModel::nextMonth,
-                        onToday = viewModel::goToToday,
-                        onSelectDate = viewModel::selectDate,
-                        onToggleMood = viewModel::toggleMood,
-                        onOpenSettings = { navController.navigate(ROUTE_SETTINGS) },
-                        onOpenDiary = { date -> navController.navigate(diaryViewRoute(date)) },
-                        onEditDiary = { date -> navController.navigate("$ROUTE_DIARY_EDIT/$date") },
-                        onOpenSearch = { navController.navigate(ROUTE_SEARCH) },
+                        onPreviousMonth = { hapticTap { viewModel.previousMonth() } },
+                        onNextMonth = { hapticTap { viewModel.nextMonth() } },
+                        onToday = { hapticTap { viewModel.goToToday() } },
+                        onSelectDate = { date -> hapticTap { viewModel.selectDate(date) } },
+                        onToggleMood = { date, mood ->
+                            hapticToggle { viewModel.toggleMood(date, mood) }
+                        },
+                        onOpenSettings = { hapticTap { navController.navigate(ROUTE_SETTINGS) } },
+                        onOpenDiary = { date ->
+                            hapticTap { navController.navigate(diaryViewRoute(date)) }
+                        },
+                        onEditDiary = { date ->
+                            hapticTap { navController.navigate("$ROUTE_DIARY_EDIT/$date") }
+                        },
+                        onOpenSearch = { hapticTap { navController.navigate(ROUTE_SEARCH) } },
                         onOpenAi = if (aiEnabled) {
-                            { navController.navigate("ai") }
+                            { hapticTap { navController.navigate("ai") } }
                         } else {
                             null
                         },
                         onOpenQuestions = { date ->
-                            // ADR-070：这一天已有问题就打开它，没有就按这一天补写。
-                            // 同一天有多条时取最新的一条，其余在总览里。
-                            val existing = questionDays[date]
-                            if (existing != null) {
-                                navController.navigate(questionRoute(existing))
-                            } else {
-                                navController.navigate(questionComposeRoute(date))
+                            hapticTap {
+                                // ADR-070：这一天已有问题就打开它，没有就按这一天补写。
+                                // 同一天有多条时取最新的一条，其余在总览里。
+                                val existing = questionDays[date]
+                                if (existing != null) {
+                                    navController.navigate(questionRoute(existing))
+                                } else {
+                                    navController.navigate(questionComposeRoute(date))
+                                }
                             }
                         },
-                        onOpenAlbum = { navController.navigate("album") },
-                        onOpenPeople = { navController.navigate(ROUTE_PEOPLE) },
+                        onOpenAlbum = { hapticTap { navController.navigate("album") } },
+                        onOpenPeople = { hapticTap { navController.navigate(ROUTE_PEOPLE) } },
                         showHeader = false,
                     )
                     }
@@ -528,9 +555,9 @@ fun MeteorNavHost(
 
             QuestionListScreen(
                 rows = rows,
-                onCompose = { navController.navigate(questionComposeRoute()) },
-                onOpen = { id -> navController.navigate(questionRoute(id)) },
-                onDelete = viewModel::delete,
+                onCompose = { hapticTap { navController.navigate(questionComposeRoute()) } },
+                onOpen = { id -> hapticTap { navController.navigate(questionRoute(id)) } },
+                onDelete = { id -> hapticReject { viewModel.delete(id) } },
                 onBack = { navController.popBackStack() },
                 animationsEnabled = animationsEnabled,
             )
@@ -552,13 +579,17 @@ fun MeteorNavHost(
             QuestionComposeScreen(
                 state = state,
                 onDraftChange = viewModel::onDraftChange,
-                onAddReminder = viewModel::addReminder,
-                onRemoveReminder = viewModel::removeReminder,
+                onAddReminder = { reminder -> hapticToggle { viewModel.addReminder(reminder) } },
+                onRemoveReminder = { reminder ->
+                    hapticToggle { viewModel.removeReminder(reminder) }
+                },
                 onSave = {
-                    viewModel.submit {
-                        // 只在这一页仍是栈顶时退回：保存回调迟到时不能把别人顶掉。
-                        if (navController.currentBackStackEntry?.id == entry.id) {
-                            navController.popBackStack()
+                    hapticConfirm {
+                        viewModel.submit {
+                            // 只在这一页仍是栈顶时退回：保存回调迟到时不能把别人顶掉。
+                            if (navController.currentBackStackEntry?.id == entry.id) {
+                                navController.popBackStack()
+                            }
                         }
                     }
                 },
@@ -581,19 +612,25 @@ fun MeteorNavHost(
             QuestionDetailScreen(
                 state = state,
                 onDraftChange = viewModel::onDraftChange,
-                onTogglePreview = viewModel::togglePreview,
-                onStartAnswer = viewModel::startAnswer,
-                onCancelAnswer = viewModel::cancelAnswer,
-                onSaveAnswer = viewModel::saveAnswer,
-                onDeleteAnswer = viewModel::deleteAnswer,
-                onAddReminder = viewModel::addCustomReminder,
-                onRemoveReminder = viewModel::removeReminder,
+                onTogglePreview = { hapticTap { viewModel.togglePreview() } },
+                onStartAnswer = { hapticTap { viewModel.startAnswer() } },
+                onCancelAnswer = { hapticTap { viewModel.cancelAnswer() } },
+                onSaveAnswer = { hapticConfirm { viewModel.saveAnswer() } },
+                onDeleteAnswer = { answerId ->
+                    hapticReject { viewModel.deleteAnswer(answerId) }
+                },
+                onAddReminder = { minute -> hapticToggle { viewModel.addCustomReminder(minute) } },
+                onRemoveReminder = { minute ->
+                    hapticToggle { viewModel.removeReminder(minute) }
+                },
                 onInsertLink = viewModel::insertLink,
                 // 删除成功才弹栈，且只在用户仍停在这一页时弹：迟到的回调不能把
                 // 别人 (或上一页) 顶掉。
                 onDelete = { onDeleted ->
-                    viewModel.delete {
-                        if (navController.currentBackStackEntry?.id == entry.id) onDeleted()
+                    hapticReject {
+                        viewModel.delete {
+                            if (navController.currentBackStackEntry?.id == entry.id) onDeleted()
+                        }
                     }
                 },
                 onBack = { navController.popBackStack() },
@@ -625,10 +662,14 @@ fun MeteorNavHost(
                     )
                 },
                 availableTags = availableTags,
-                onCreate = viewModel::create,
-                onAddTag = viewModel::addTag,
-                onDeleteTag = viewModel::removeTag,
-                onOpen = { personId -> navController.navigate("people/$personId") },
+                onCreate = { displayName, relation, tags ->
+                    hapticTap { viewModel.create(displayName, relation, tags) }
+                },
+                onAddTag = { tag -> hapticToggle { viewModel.addTag(tag) } },
+                onDeleteTag = { tag -> hapticToggle { viewModel.removeTag(tag) } },
+                onOpen = { personId ->
+                    hapticTap { navController.navigate("people/$personId") }
+                },
                 onBack = { navController.popBackStack() },
             )
         }
@@ -668,7 +709,7 @@ fun MeteorNavHost(
                     )
                 },
                 onBack = { navController.popBackStack() },
-                onEdit = { navController.navigate("people/$personId/edit") },
+                onEdit = { hapticTap { navController.navigate("people/$personId/edit") } },
                 resolveImage = viewModel::imageFor,
                 onActivate = { target ->
                     if (
@@ -679,29 +720,36 @@ fun MeteorNavHost(
                     }
                 },
                 media = state.media,
-                onOpenMedia = { ref -> navController.navigate("media/${Uri.encode(ref)}") },
+                onOpenMedia = { ref ->
+                    hapticTap { navController.navigate("media/${Uri.encode(ref)}") }
+                },
                 onAddMedia = {
-                    if (mediaPickerMode == MediaPickerMode.IN_APP) {
-                        navController.navigate(
-                            mediaPickerRoute(personId = personId, kinds = MediaKind.entries.toSet()),
-                        )
-                    } else {
-                        pickPersonMedia()
+                    hapticTap {
+                        if (mediaPickerMode == MediaPickerMode.IN_APP) {
+                            navController.navigate(
+                                mediaPickerRoute(
+                                    personId = personId,
+                                    kinds = MediaKind.entries.toSet(),
+                                ),
+                            )
+                        } else {
+                            pickPersonMedia()
+                        }
                     }
                 },
-                onDeleteMedia = viewModel::deleteMedia,
+                onDeleteMedia = { ref -> hapticReject { viewModel.deleteMedia(ref) } },
                 mediaImporting = state.importingMedia,
                 mediaImportSummary = state.mediaImport,
                 mediaLoadFailed = state.mediaError,
                 mediaDeleteFailed = state.mediaDeleteFailed,
                 resolveMedia = viewModel::mediaBlockFor,
-                onAddRecord = pickAttachments,
+                onAddRecord = { hapticTap { pickAttachments() } },
                 importingAttachments = state.isImporting,
                 importedAttachmentCount = state.importSummary?.imported,
                 failedAttachmentCount = state.importSummary?.failed ?: 0,
                 skippedAttachmentCount = state.importSummary?.skipped ?: 0,
                 attachmentIndexFailed = state.importSummary?.indexFailed == true,
-                onDelete = viewModel::delete,
+                onDelete = { hapticReject { viewModel.delete() } },
                 deleting = state.deleting,
                 deleteFailed = state.deleteFailed,
             )        }
@@ -735,14 +783,14 @@ fun MeteorNavHost(
                 onNameChanged = viewModel::onNameChanged,
                 onRelationChanged = viewModel::onRelationChanged,
                 onTagsChanged = viewModel::onTagsChanged,
-                onAddTag = viewModel::addTag,
-                onDeleteTag = viewModel::removeTag,
+                onAddTag = { tag -> hapticToggle { viewModel.addTag(tag) } },
+                onDeleteTag = { tag -> hapticToggle { viewModel.removeTag(tag) } },
                 onNoteChanged = viewModel::onNoteChanged,
                 onNotesChanged = viewModel::onNotesChanged,
                 onInsertLink = viewModel::insertLink,
                 onPickImage = pickImage,
                 onRemoveImage = viewModel::removeImage,
-                onSave = { viewModel.save() },
+                onSave = { hapticConfirm { viewModel.save() } },
                 onBack = { navController.popBackStack() },
                 // T10: the page asks before dropping unsaved edits; 保存并返回
                 // pops only after the write succeeded, and only while this page
@@ -750,8 +798,10 @@ fun MeteorNavHost(
                 // must not pop one screen too many).
                 hasUnsavedChanges = state.hasUnsavedChanges,
                 onSaveAndReturn = { onSaved ->
-                    viewModel.save {
-                        if (navController.currentBackStackEntry?.id == entry.id) onSaved()
+                    hapticConfirm {
+                        viewModel.save {
+                            if (navController.currentBackStackEntry?.id == entry.id) onSaved()
+                        }
                     }
                 },
                 missingImages = state.missingImages,
@@ -809,34 +859,42 @@ fun MeteorNavHost(
                 days = days,
                 loading = loading,
                 sortMode = sortMode,
-                onSortModeChange = galleryViewModel::setSortMode,
+                onSortModeChange = { mode ->
+                    hapticToggle { galleryViewModel.setSortMode(mode) }
+                },
                 filter = filter,
-                onFilterChange = galleryViewModel::setFilter,
+                onFilterChange = { filterValue ->
+                    hapticToggle { galleryViewModel.setFilter(filterValue) }
+                },
                 counts = counts,
                 animationsEnabled = animationsEnabled,
-                onOpen = { ref -> navController.navigate("media/${Uri.encode(ref)}") },
-                onDelete = galleryViewModel::delete,
+                onOpen = { ref ->
+                    hapticTap { navController.navigate("media/${Uri.encode(ref)}") }
+                },
+                onDelete = { refs -> hapticReject { galleryViewModel.delete(refs) } },
                 onBack = { navController.popBackStack() },
                 dateLabel = dateLabel,
-                onClearDate = galleryViewModel::clearDateFilter,
+                onClearDate = { hapticTap { galleryViewModel.clearDateFilter() } },
                 truncated = truncated,
                 truncatedLimit = GalleryViewModel.MAX_ITEMS,
                 onImportMedia = {
-                    if (mediaPickerMode == MediaPickerMode.IN_APP) {
-                        navController.navigate(
-                            mediaPickerRoute(personId = null, kinds = MediaKind.entries.toSet()),
-                        )
-                    } else {
-                        systemMediaPicker()
+                    hapticTap {
+                        if (mediaPickerMode == MediaPickerMode.IN_APP) {
+                            navController.navigate(
+                                mediaPickerRoute(personId = null, kinds = MediaKind.entries.toSet()),
+                            )
+                        } else {
+                            systemMediaPicker()
+                        }
                     }
                 },
                 // 文件行**不**跟随设置：内建选择器只列 MediaStore 里的图片/视频/音频，
                 // 文档（txt、聊天记录、压缩包）不在它的索引里，只能走系统文档选择器。
-                onImportFiles = pickFiles,
+                onImportFiles = { hapticTap { pickFiles() } },
                 importing = importing,
                 importProgress = importProgress,
                 importSummary = importSummary,
-                onDismissImportSummary = galleryViewModel::clearImportSummary,
+                onDismissImportSummary = { hapticTap { galleryViewModel.clearImportSummary() } },
             )
         }
 
@@ -924,8 +982,8 @@ fun MeteorNavHost(
                 caption = state.fileName ?: stringResource(GalleryR.string.gallery_title),
                 dateLabel = state.dateLabel,
                 onBack = { navController.popBackStack() },
-                onShare = viewModel::share,
-                onDelete = viewModel::delete,
+                onShare = { hapticTap { viewModel.share() } },
+                onDelete = { hapticReject { viewModel.delete() } },
                 loading = state.loading,
                 animationsEnabled = animationsEnabled,
                 deleting = state.deleting,
@@ -963,14 +1021,16 @@ fun MeteorNavHost(
                 kinds = requestedKinds,
                 animationsEnabled = animationsEnabled,
                 onConfirm = { picked ->
-                    // Only the URIs go back: the host inserts placeholders and runs
-                    // the import in the background, so the picker returns at once
-                    // and a large video never blocks editing (ADR-061).
-                    val uris = ArrayList(picked.map { it.uri.toString() })
-                    navController.previousBackStackEntry
-                        ?.savedStateHandle
-                        ?.set(MEDIA_PICKER_RESULT, uris)
-                    navController.popBackStack()
+                    hapticConfirm {
+                        // Only the URIs go back: the host inserts placeholders and runs
+                        // the import in the background, so the picker returns at once
+                        // and a large video never blocks editing (ADR-061).
+                        val uris = ArrayList(picked.map { it.uri.toString() })
+                        navController.previousBackStackEntry
+                            ?.savedStateHandle
+                            ?.set(MEDIA_PICKER_RESULT, uris)
+                        navController.popBackStack()
+                    }
                 },
                 onBack = { navController.popBackStack() },
             )
@@ -1026,29 +1086,45 @@ fun MeteorNavHost(
                 fileUploading = state.fileUploading,
                 canUploadFiles = state.canUploadFiles,
                 canUseWebTools = state.canUseWebTools,
-                onSkillSelect = viewModel::selectSkill,
-                onPersonSelect = viewModel::selectPerson,
-                onSend = viewModel::send,
-                onOpenPersona = { personId -> navController.navigate("ai/persona/$personId") },
-                onOpenSettings = { navController.navigate(ROUTE_SETTINGS) },
-                onOpenAiSettings = { navController.navigate(ROUTE_AI_SETTINGS) },
-                onOpenUsage = { navController.navigate(ROUTE_AI_USAGE) },
-                onClear = viewModel::clear,
-                onToolApproval = viewModel::decideToolApproval,
+                onSkillSelect = { name -> hapticToggle { viewModel.selectSkill(name) } },
+                onPersonSelect = { personId ->
+                    hapticToggle { viewModel.selectPerson(personId) }
+                },
+                onSend = { text -> hapticTap { viewModel.send(text) } },
+                onOpenPersona = { personId ->
+                    hapticTap { navController.navigate("ai/persona/$personId") }
+                },
+                onOpenSettings = { hapticTap { navController.navigate(ROUTE_SETTINGS) } },
+                onOpenAiSettings = { hapticTap { navController.navigate(ROUTE_AI_SETTINGS) } },
+                onOpenUsage = { hapticTap { navController.navigate(ROUTE_AI_USAGE) } },
+                onClear = { hapticTap { viewModel.clear() } },
+                onToolApproval = { approved ->
+                    if (approved) {
+                        hapticConfirm { viewModel.decideToolApproval(true) }
+                    } else {
+                        hapticReject { viewModel.decideToolApproval(false) }
+                    }
+                },
                 onBack = { navController.popBackStack() },
-                onChatModeSelect = viewModel::setChatMode,
-                onReasoningChange = viewModel::setReasoning,
-                onToggleSpeech = viewModel::toggleSpeech,
-                onNewConversation = viewModel::newConversation,
-                onSelectConversation = viewModel::selectConversation,
+                onChatModeSelect = { mode -> hapticToggle { viewModel.setChatMode(mode) } },
+                onReasoningChange = { value -> hapticToggle { viewModel.setReasoning(value) } },
+                onToggleSpeech = { id -> hapticTap { viewModel.toggleSpeech(id) } },
+                onNewConversation = { hapticTap { viewModel.newConversation() } },
+                onSelectConversation = { id ->
+                    hapticTap { viewModel.selectConversation(id) }
+                },
                 onRenameConversation = viewModel::renameConversation,
-                onDeleteConversation = viewModel::deleteConversation,
-                onPickFiles = pickAiFiles,
-                onRemovePendingFile = viewModel::removePendingFile,
+                onDeleteConversation = { id ->
+                    hapticReject { viewModel.deleteConversation(id) }
+                },
+                onPickFiles = { hapticTap { pickAiFiles() } },
+                onRemovePendingFile = { id ->
+                    hapticTap { viewModel.removePendingFile(id) }
+                },
                 onEditMessage = viewModel::editMessage,
                 onRegenerate = viewModel::regenerate,
                 onContinue = viewModel::continueResponse,
-                onStopGenerating = viewModel::stopGenerating,
+                onStopGenerating = { hapticTap { viewModel.stopGenerating() } },
                 animationsEnabled = animationsEnabled,
             )
         }
@@ -1071,9 +1147,11 @@ fun MeteorNavHost(
                 busy = state.busy,
                 error = aiErrorText(state.errorCode, state.errorDetail),
                 blockedMessage = aiBlockedText(state.blocked),
-                onDistill = viewModel::distill,
-                onOpenChat = { navController.navigate("ai?personId=${Uri.encode(personId)}") },
-                onOpenSettings = { navController.navigate(ROUTE_SETTINGS) },
+                onDistill = { hapticConfirm { viewModel.distill() } },
+                onOpenChat = {
+                    hapticTap { navController.navigate("ai?personId=${Uri.encode(personId)}") }
+                },
+                onOpenSettings = { hapticTap { navController.navigate(ROUTE_SETTINGS) } },
                 onBack = { navController.popBackStack() },
             )
         }
@@ -1099,16 +1177,24 @@ fun MeteorNavHost(
                 state = state,
                 query = query,
                 onQueryChange = viewModel::onQueryChange,
-                onOpenDiary = { date -> navController.navigate(diaryViewRoute(date)) },
+                onOpenDiary = { date ->
+                    hapticTap { navController.navigate(diaryViewRoute(date)) }
+                },
                 onOpenMood = { date ->
-                    calendarViewModel?.showDate(date)
-                    navController.popBackStack(ROUTE_CALENDAR, inclusive = false)
+                    hapticTap {
+                        calendarViewModel?.showDate(date)
+                        navController.popBackStack(ROUTE_CALENDAR, inclusive = false)
+                    }
                 },
                 onOpenAttachment = { id ->
-                    navController.navigate("media/${Uri.encode("${MediaRef.FILE_SCHEME}$id")}")
+                    hapticTap {
+                        navController.navigate("media/${Uri.encode("${MediaRef.FILE_SCHEME}$id")}")
+                    }
                 },
                 // 问答命中：recordId 就是 question id，直接进详情（ADR-074）。
-                onOpenQuestion = { id -> navController.navigate(questionRoute(id)) },
+                onOpenQuestion = { id ->
+                    hapticTap { navController.navigate(questionRoute(id)) }
+                },
                 onBack = { navController.popBackStack() },
             )
         }
@@ -1119,7 +1205,9 @@ fun MeteorNavHost(
 
         composable(ROUTE_BIRTH_DATE) {
             BirthDateSettingsScreen(
-                onSaved = { navController.popBackStack() },
+                onSaved = {
+                    hapticConfirm { navController.popBackStack() }
+                },
             )
         }
 
@@ -1150,53 +1238,77 @@ fun MeteorNavHost(
             SettingsScreen(
                 settings = settings,
                 versionName = versionName,
-                onDarkModeChanged = viewModel::setDarkMode,
-                onOpenAppearanceSettings = { navController.navigate(ROUTE_SETTINGS_APPEARANCE) },
-                onAppLockChanged = viewModel::setAppLockEnabled,
+                onDarkModeChanged = { mode -> hapticToggle { viewModel.setDarkMode(mode) } },
+                onOpenAppearanceSettings = {
+                    hapticTap { navController.navigate(ROUTE_SETTINGS_APPEARANCE) }
+                },
+                onAppLockChanged = { enabled ->
+                    hapticToggle { viewModel.setAppLockEnabled(enabled) }
+                },
                 appLockUnavailable = appLockUnavailable,
-                onDismissAppLockUnavailable = viewModel::dismissAppLockUnavailable,
-                onOpenSecuritySettings = { openSecuritySettings(context) },
-                onScreenshotProtectionChanged = viewModel::setScreenshotProtectionEnabled,
-                onMediaPickerModeChanged = viewModel::setMediaPickerMode,
-                onVerboseLoggingChanged = viewModel::setVerboseLogging,
-                onOpenAbout = { navController.navigate(ROUTE_ABOUT) },
-                onOpenDonate = { navController.navigate(ROUTE_ABOUT_DONATE) },
-                onOpenBirthDate = { navController.navigate(ROUTE_BIRTH_DATE) },
-                onAutoCheckForUpdatesChanged = viewModel::setAutoCheckForUpdates,
-                onUpdateChannelChanged = viewModel::setUpdateChannel,
+                onDismissAppLockUnavailable = {
+                    hapticTap { viewModel.dismissAppLockUnavailable() }
+                },
+                onOpenSecuritySettings = { hapticTap { openSecuritySettings(context) } },
+                onScreenshotProtectionChanged = { enabled ->
+                    hapticToggle { viewModel.setScreenshotProtectionEnabled(enabled) }
+                },
+                onMediaPickerModeChanged = { mode ->
+                    hapticToggle { viewModel.setMediaPickerMode(mode) }
+                },
+                onVerboseLoggingChanged = { enabled ->
+                    hapticToggle { viewModel.setVerboseLogging(enabled) }
+                },
+                onOpenAbout = { hapticTap { navController.navigate(ROUTE_ABOUT) } },
+                onOpenDonate = { hapticTap { navController.navigate(ROUTE_ABOUT_DONATE) } },
+                onOpenBirthDate = { hapticTap { navController.navigate(ROUTE_BIRTH_DATE) } },
+                onAutoCheckForUpdatesChanged = { enabled ->
+                    hapticToggle { viewModel.setAutoCheckForUpdates(enabled) }
+                },
+                onUpdateChannelChanged = { channel ->
+                    hapticToggle { viewModel.setUpdateChannel(channel) }
+                },
                 updateStatusText = updateStatusText(updateState),
                 updateBusy = updateState is UpdateState.Checking || updateState is UpdateState.Downloading,
                 updateVersionName = pendingUpdateVersion(updateState, versionName),
                 updateCanInstall = updateState is UpdateState.ReadyToInstall ||
                     updateState is UpdateState.InstallPermissionRequired,
-                onCheckUpdates = viewModel::checkForUpdates,
-                onInstallUpdate = viewModel::installUpdate,
+                onCheckUpdates = { hapticTap { viewModel.checkForUpdates() } },
+                onInstallUpdate = { hapticConfirm { viewModel.installUpdate() } },
                 logSizeBytes = logSizeBytes,
                 notificationPermissionDenied = notificationPermissionDenied,
                 onNotificationsEnabledChanged = { enabled ->
-                    if (!enabled) {
-                        viewModel.setNotificationsEnabled(false)
-                    } else if (
-                        Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-                        ContextCompat.checkSelfPermission(
-                            context,
-                            Manifest.permission.POST_NOTIFICATIONS,
-                        ) == PackageManager.PERMISSION_GRANTED
-                    ) {
-                        notificationPermissionDenied = false
-                        viewModel.setNotificationsEnabled(true)
-                    } else {
-                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    hapticToggle {
+                        if (!enabled) {
+                            viewModel.setNotificationsEnabled(false)
+                        } else if (
+                            Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                            ContextCompat.checkSelfPermission(
+                                context,
+                                Manifest.permission.POST_NOTIFICATIONS,
+                            ) == PackageManager.PERMISSION_GRANTED
+                        ) {
+                            notificationPermissionDenied = false
+                            viewModel.setNotificationsEnabled(true)
+                        } else {
+                            notificationPermissionLauncher.launch(
+                                Manifest.permission.POST_NOTIFICATIONS,
+                            )
+                        }
                     }
                 },
                 onOpenNotificationDetail = {
-                    navController.navigate(ROUTE_SETTINGS_NOTIFICATIONS)
+                    hapticTap { navController.navigate(ROUTE_SETTINGS_NOTIFICATIONS) }
                 },
-                onOpenNotificationSettings = viewModel::openNotificationSettings,
-                onDismissNotificationPermissionDenied = { notificationPermissionDenied = false },
+                onOpenNotificationSettings = {
+                    hapticTap { viewModel.openNotificationSettings() }
+                },
+                onDismissNotificationPermissionDenied = {
+                    hapticTap { notificationPermissionDenied = false }
+                },
                 onBack = { navController.popBackStack() },
                 onOpenDiagnostics = if (BuildConfig.DEBUG) {
-                    { navController.navigate(ROUTE_DIAGNOSTICS) }
+                    { hapticTap { navController.navigate(ROUTE_DIAGNOSTICS) } }
                 } else {
                     null
                 },
@@ -1206,11 +1318,17 @@ fun MeteorNavHost(
                     AiSettingsSummary(
                         enabled = settings.aiEnabled,
                         consentAccepted = settings.aiConsentAccepted,
-                        onEnabledChange = viewModel::setAiEnabled,
-                        onConsentAccepted = viewModel::acceptAiConsent,
-                        onOpenSettings = { navController.navigate(ROUTE_AI_SETTINGS) },
+                        onEnabledChange = { enabled ->
+                            hapticToggle { viewModel.setAiEnabled(enabled) }
+                        },
+                        onConsentAccepted = {
+                            hapticConfirm { viewModel.acceptAiConsent() }
+                        },
+                        onOpenSettings = {
+                            hapticTap { navController.navigate(ROUTE_AI_SETTINGS) }
+                        },
                         usageTotals = settings.aiUsageTotals(),
-                        onOpenUsage = { navController.navigate(ROUTE_AI_USAGE) },
+                        onOpenUsage = { hapticTap { navController.navigate(ROUTE_AI_USAGE) } },
                     )
                 },
             )
@@ -1222,13 +1340,31 @@ fun MeteorNavHost(
 
             AppearanceSettingsScreen(
                 settings = settings,
-                onDynamicColorChanged = viewModel::setDynamicColor,
-                onAnimationsChanged = viewModel::setAnimationsEnabled,
-                onHapticsChanged = viewModel::setHapticsEnabled,
-                onHideStatusBarChanged = viewModel::setHideStatusBar,
+                onDynamicColorChanged = { enabled ->
+                    hapticToggle { viewModel.setDynamicColor(enabled) }
+                },
+                onAnimationsChanged = { enabled ->
+                    hapticToggle { viewModel.setAnimationsEnabled(enabled) }
+                },
+                onShadowsChanged = { enabled ->
+                    hapticToggle { viewModel.setShadowsEnabled(enabled) }
+                },
+                onHapticsChanged = { enabled ->
+                    hapticToggle { viewModel.setHapticsEnabled(enabled) }
+                },
+                onHapticsStrengthChanged = { strength ->
+                    hapticToggle { viewModel.setHapticsStrength(strength) }
+                },
+                onHideStatusBarChanged = { enabled ->
+                    hapticToggle { viewModel.setHideStatusBar(enabled) }
+                },
                 paletteOptions = rememberPaletteOptions(),
-                onPaletteChanged = viewModel::setPaletteIdAndDisableDynamicColor,
-                onDynamicFlowChanged = viewModel::setDynamicFlowEnabled,
+                onPaletteChanged = { id ->
+                    hapticToggle { viewModel.setPaletteIdAndDisableDynamicColor(id) }
+                },
+                onDynamicFlowChanged = { enabled ->
+                    hapticToggle { viewModel.setDynamicFlowEnabled(enabled) }
+                },
                 onBack = { navController.popBackStack() },
             )
         }
@@ -1247,11 +1383,21 @@ fun MeteorNavHost(
                 settings = settings,
                 notificationsAllowed = notificationsAllowed,
                 canScheduleExactAlarms = canScheduleExactAlarms,
-                onDiaryReminderEnabledChanged = viewModel::setDiaryReminderEnabled,
-                onQuestionReminderEnabledChanged = viewModel::setQuestionReminderEnabled,
-                onUpdateNotificationEnabledChanged = viewModel::setUpdateNotificationEnabled,
-                onOpenExactAlarmSettings = viewModel::openExactAlarmSettings,
-                onOpenNotificationSettings = viewModel::openNotificationSettings,
+                onDiaryReminderEnabledChanged = { enabled ->
+                    hapticToggle { viewModel.setDiaryReminderEnabled(enabled) }
+                },
+                onQuestionReminderEnabledChanged = { enabled ->
+                    hapticToggle { viewModel.setQuestionReminderEnabled(enabled) }
+                },
+                onUpdateNotificationEnabledChanged = { enabled ->
+                    hapticToggle { viewModel.setUpdateNotificationEnabled(enabled) }
+                },
+                onOpenExactAlarmSettings = {
+                    hapticTap { viewModel.openExactAlarmSettings() }
+                },
+                onOpenNotificationSettings = {
+                    hapticTap { viewModel.openNotificationSettings() }
+                },
                 onBack = { navController.popBackStack() },
             )
         }
@@ -1278,17 +1424,27 @@ fun MeteorNavHost(
                 writePeople = settings.aiWritePeople,
                 testing = aiTest.running,
                 testMessage = aiTestText(aiTest),
-                onModelChange = viewModel::setAiModel,
-                onReasoningChange = viewModel::setAiReasoning,
-                onTtsVoiceChange = viewModel::setAiTtsVoice,
-                onRefreshModels = viewModel::refreshAiModels,
-                onWriteChange = viewModel::setAiWriteEnabled,
-                onWriteDiaryChange = viewModel::setAiWriteDiary,
-                onWritePeopleChange = viewModel::setAiWritePeople,
+                onModelChange = { model -> hapticTap { viewModel.setAiModel(model) } },
+                onReasoningChange = { value ->
+                    hapticToggle { viewModel.setAiReasoning(value) }
+                },
+                onTtsVoiceChange = { voice ->
+                    hapticToggle { viewModel.setAiTtsVoice(voice) }
+                },
+                onRefreshModels = { hapticTap { viewModel.refreshAiModels() } },
+                onWriteChange = { enabled ->
+                    hapticToggle { viewModel.setAiWriteEnabled(enabled) }
+                },
+                onWriteDiaryChange = { enabled ->
+                    hapticToggle { viewModel.setAiWriteDiary(enabled) }
+                },
+                onWritePeopleChange = { enabled ->
+                    hapticToggle { viewModel.setAiWritePeople(enabled) }
+                },
                 onSaveApiKey = viewModel::saveApiKey,
                 onClearApiKey = viewModel::clearApiKey,
                 onRequestApiKey = viewModel::apiKeyOnce,
-                onTestConnection = viewModel::testAiConnection,
+                onTestConnection = { hapticTap { viewModel.testAiConnection() } },
                 onBack = { navController.popBackStack() },
                 animationsEnabled = animationsEnabled,
             )

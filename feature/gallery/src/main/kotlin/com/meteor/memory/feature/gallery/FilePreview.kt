@@ -25,6 +25,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.meteor.memory.core.ui.MeteorDepthLevel
+import com.meteor.memory.core.ui.meteorDepth
 import com.meteor.memory.feature.media.MediaGlyph
 import com.meteor.memory.feature.media.MediaGlyphKind
 import com.meteor.memory.feature.media.mediaGlyphRole
@@ -97,7 +99,13 @@ internal fun FileTextPane(
     val scheme = MaterialTheme.colorScheme
     val role = mediaGlyphRole(MediaGlyphKind.File)
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .meteorDepth(
+                level = MeteorDepthLevel.Card,
+                shape = RoundedCornerShape(18.dp),
+                tint = role.base,
+            ),
         shape = RoundedCornerShape(18.dp),
         color = scheme.surface,
         border = BorderStroke(

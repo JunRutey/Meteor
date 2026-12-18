@@ -3,6 +3,7 @@ package com.meteor.memory.backup
 import com.meteor.memory.feature.settings.AppSettings
 import com.meteor.memory.feature.settings.DarkMode
 import com.meteor.memory.feature.settings.FontScale
+import com.meteor.memory.feature.settings.HapticStrength
 import com.meteor.memory.feature.settings.UpdateChannel
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -16,7 +17,9 @@ class SettingsSnapshotCodecTest {
         darkMode = DarkMode.DARK,
         dynamicColor = true,
         animationsEnabled = false,
+        shadowsEnabled = false,
         hapticsEnabled = false,
+        hapticsStrength = HapticStrength.STRONG,
         fontScale = FontScale.LARGE,
         hideStatusBar = true,
         verboseLogging = true,
@@ -79,6 +82,8 @@ class SettingsSnapshotCodecTest {
         assertTrue(decoded.questionReminderEnabled)
         assertTrue(decoded.updateNotificationEnabled)
         assertTrue(decoded.hapticsEnabled)
+        assertEquals(HapticStrength.MEDIUM, decoded.hapticsStrength)
+        assertTrue(decoded.shadowsEnabled)
         // Drawer defaults are restored for snapshots written before 1.7.4.
         assertEquals(AppSettings.DEFAULT_DRAWER_ORDER, decoded.drawerOrder)
         assertEquals(AppSettings.DEFAULT_DRAWER_ORDER.toSet(), decoded.drawerVisibleItems)

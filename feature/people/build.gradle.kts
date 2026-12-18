@@ -22,6 +22,8 @@ android {
 }
 
 dependencies {
+    // 共享的阴影 / 层级 token（ADR-085）。
+    implementation(project(":core-ui"))
     api(project(":core-storage"))
     // Editing a person's notes uses the same Markdown surface as a diary entry
     // (ADR-020), so the caret/markup rules live in exactly one place.

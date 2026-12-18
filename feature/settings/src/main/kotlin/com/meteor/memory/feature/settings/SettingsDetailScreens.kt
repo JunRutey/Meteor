@@ -8,6 +8,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -42,16 +43,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * 更多外观设置（1.7.4）: the appearance rows that do not need to be on the
- * first settings page. The theme choice stays on the main page; these are the
- * secondary switches the person rarely touches.
+ * 更多外观与交互设置：二级页把「外观」与「交互」分成两个独立分块。
+ * 外观负责动态取色、配色、流光、动画、阴影与状态栏；交互负责触感反馈与
+ * 震动强度（应用独立控制，不跟随系统触感开关）。
  */
 @Composable
 fun AppearanceSettingsScreen(
     settings: AppSettings,
     onDynamicColorChanged: (Boolean) -> Unit,
     onAnimationsChanged: (Boolean) -> Unit,
+    onShadowsChanged: (Boolean) -> Unit = {},
     onHapticsChanged: (Boolean) -> Unit = {},
+    onHapticsStrengthChanged: (HapticStrength) -> Unit = {},
     onHideStatusBarChanged: (Boolean) -> Unit,
     /** The palettes to offer, with the swatches to preview each one. */
     paletteOptions: List<PaletteOption> = emptyList(),
@@ -112,10 +115,10 @@ fun AppearanceSettingsScreen(
                 )
                 Hairline()
                 ToggleRow(
-                    title = stringResource(R.string.settings_haptics),
-                    subtitle = stringResource(R.string.settings_haptics_desc),
-                    checked = settings.hapticsEnabled,
-                    onCheckedChange = onHapticsChanged,
+                    title = stringResource(R.string.settings_shadows),
+                    subtitle = stringResource(R.string.settings_shadows_desc),
+                    checked = settings.shadowsEnabled,
+                    onCheckedChange = onShadowsChanged,
                 )
                 Hairline()
                 ToggleRow(
@@ -125,6 +128,94 @@ fun AppearanceSettingsScreen(
                     onCheckedChange = onHideStatusBarChanged,
                 )
                 Hairline()
+            }
+            SettingsSection(title = stringResource(R.string.settings_section_interaction)) {
+                ToggleRow(
+                    title = stringResource(R.string.settings_haptics),
+                    subtitle = stringResource(R.string.settings_haptics_desc),
+                    checked = settings.hapticsEnabled,
+                    onCheckedChange = onHapticsChanged,
+                )
+                Hairline()
+                HapticStrengthRow(
+                    selected = settings.hapticsStrength,
+                    enabled = settings.hapticsEnabled,
+                    onSelect = onHapticsStrengthChanged,
+                )
+                Hairline()
+            }
+        }
+    }
+}
+
+/** 震动强度三档选择：轻触 / 适中 / 强烈。关闭触感反馈时整行禁用。 */
+@Composable
+private fun HapticStrengthRow(
+    selected: HapticStrength,
+    enabled: Boolean,
+    onSelect: (HapticStrength) -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    SettingsRow {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.settings_haptics_strength),
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Medium,
+                color = if (enabled) scheme.onSurface else scheme.outline,
+            )
+            Text(
+                text = stringResource(R.string.settings_haptics_strength_desc),
+                modifier = Modifier.padding(top = 2.dp),
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                color = scheme.onSurfaceVariant,
+            )
+            Row(
+                modifier = Modifier.padding(top = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                HapticStrength.entries.forEach { option ->
+                    val isSelected = option == selected
+                    val label = stringResource(
+                        when (option) {
+                            HapticStrength.LIGHT -> R.string.settings_haptics_light
+                            HapticStrength.MEDIUM -> R.string.settings_haptics_medium
+                            HapticStrength.STRONG -> R.string.settings_haptics_strong
+                        },
+                    )
+                    val shape = RoundedCornerShape(999.dp)
+                    Box(
+                        modifier = Modifier
+                            .clip(shape)
+                            .background(
+                                if (enabled && isSelected) scheme.primaryContainer else Color.Transparent,
+                            )
+                            .border(
+                                width = 1.dp,
+                                color = when {
+                                    !enabled -> scheme.outlineVariant.copy(alpha = 0.5f)
+                                    isSelected -> scheme.primary
+                                    else -> scheme.outlineVariant
+                                },
+                                shape = shape,
+                            )
+                            .clickable(enabled = enabled) { onSelect(option) }
+                            .padding(horizontal = 14.dp, vertical = 6.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = label,
+                            fontSize = 13.sp,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                            color = when {
+                                !enabled -> scheme.outline
+                                isSelected -> scheme.onPrimaryContainer
+                                else -> scheme.onSurfaceVariant
+                            },
+                        )
+                    }
+                }
             }
         }
     }

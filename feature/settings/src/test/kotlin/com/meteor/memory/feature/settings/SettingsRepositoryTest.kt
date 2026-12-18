@@ -20,13 +20,21 @@ class SettingsRepositoryTest {
         val store = FakePreferencesDataStore(mutablePreferencesOf())
         val repository = SettingsRepository(store)
 
-        assertTrue(repository.settings.first().hapticsEnabled)
+        val defaults = repository.settings.first()
+        assertTrue(defaults.hapticsEnabled)
+        assertEquals(HapticStrength.MEDIUM, defaults.hapticsStrength)
+        assertTrue(defaults.shadowsEnabled)
 
         repository.setHapticsEnabled(false)
+        repository.setHapticsStrength(HapticStrength.STRONG)
+        repository.setShadowsEnabled(false)
 
-        assertFalse(repository.settings.first().hapticsEnabled)
+        val updated = repository.settings.first()
+        assertFalse(updated.hapticsEnabled)
+        assertEquals(HapticStrength.STRONG, updated.hapticsStrength)
+        assertFalse(updated.shadowsEnabled)
         // Turning haptics off must not turn interface animations off with it.
-        assertTrue(repository.settings.first().animationsEnabled)
+        assertTrue(updated.animationsEnabled)
     }
 
     @Test
@@ -34,9 +42,18 @@ class SettingsRepositoryTest {
         val store = FakePreferencesDataStore(mutablePreferencesOf())
         val repository = SettingsRepository(store)
 
-        repository.applyBackupSnapshot(AppSettings(hapticsEnabled = false))
+        repository.applyBackupSnapshot(
+            AppSettings(
+                hapticsEnabled = false,
+                hapticsStrength = HapticStrength.LIGHT,
+                shadowsEnabled = false,
+            ),
+        )
 
-        assertFalse(repository.settings.first().hapticsEnabled)
+        val restored = repository.settings.first()
+        assertFalse(restored.hapticsEnabled)
+        assertEquals(HapticStrength.LIGHT, restored.hapticsStrength)
+        assertFalse(restored.shadowsEnabled)
     }
 
     @Test
