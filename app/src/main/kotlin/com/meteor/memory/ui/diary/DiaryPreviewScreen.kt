@@ -21,7 +21,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.meteor.memory.R
 import com.meteor.memory.feature.editor.MarkdownPreview
 import com.meteor.memory.feature.editor.MediaBlockState
@@ -109,27 +108,11 @@ fun DiaryPreviewScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             DiaryScreenHeader(
-                // 主日期是日记所属那天。当天写的带写入时刻（15:16），补写的只剩
-                // 那天本身，写入时刻挪到下面的「记录于」。
-                dateLabel = if (state.backfilled) {
-                    diaryDayLabel(state.date)
-                } else {
-                    state.writtenAtLabel ?: diaryDayLabel(state.date)
-                },
+                // 主日期始终是日记所属那天；只有当天写的才在日期后补 HH:mm，
+                // 补写的日记只剩日期本身。
+                dateLabel = diaryDayLabel(state.date),
+                timeLabel = state.sameDayTimeLabel,
                 onBack = onBack,
-                supportingContent = {
-                    // 「记录于」只在补写时出现：当天写的写入时刻已经在主日期里，
-                    // 再来一行就是把同一个时刻显示两遍。
-                    if (state.backfilled) {
-                        state.writtenAtLabel?.let { stamped ->
-                            Text(
-                                text = stringResource(R.string.diary_signed_at, stamped),
-                                fontSize = 13.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                },
                 actions = {
                     if (state.exists) {
                         TextButton(

@@ -132,28 +132,15 @@ fun DiaryEditScreen(
         Column(modifier = Modifier.fillMaxSize()) {
             DiaryScreenHeader(
                 dateLabel = diaryDayLabel(state.date),
+                timeLabel = state.sameDayTimeLabel,
                 onBack = requestBack,
                 supportingContent = {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        // 只有「记录于」一行：日期本身已经在标题里，再放一行裸的
-                        // 时间戳就是同一个时刻显示两遍（保存后尤其明显）。
-                        state.recordedAtLabel?.let { stamped ->
-                            Text(
-                                text = stringResource(R.string.diary_signed_at, stamped),
-                                fontSize = 13.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        if (state.isInserting) {
-                            Text(
-                                text = insertingLabel(state),
-                                fontSize = 13.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                    if (state.isInserting) {
+                        Text(
+                            text = insertingLabel(state),
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 },
                 actions = {

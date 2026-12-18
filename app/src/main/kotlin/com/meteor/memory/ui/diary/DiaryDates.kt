@@ -4,14 +4,15 @@ import com.meteor.memory.core.storage.Document
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /**
  * 一篇日记有两个时刻：它属于哪一天（文件名上的 [diaryDay]），以及它是
  * 什么时候真正写下的。
  *
- * 当天写的日记，主日期就是那天加写入时刻；**补写**（写于另一天）时主日期
- * 只剩那天本身，写入时刻挪到「记录于」一行——写下的时刻在页头永远只出现
- * 一次（v1.4 反馈：补写后页头显示的是编辑那天，且小字日期重复）。
+ * 页头的主日期始终是日记所属那天。只有**当天写的**日记才在日期后补一个
+ * `HH:mm`；**补写**（写于另一天）的日记不显示具体时间，页头只剩那天本身。
  */
 internal object DiaryDates {
 
@@ -24,4 +25,20 @@ internal object DiaryDates {
         writtenAt: Instant,
         zone: ZoneId = ZoneId.systemDefault(),
     ): Boolean = writtenAt.atZone(zone).toLocalDate() != diaryDay
+
+    /**
+     * 页头日期后展示的时间（`HH:mm`）：仅当 [writtenAt] 落在 [diaryDay] 当天，
+     * 补写返回 null。是否当天按 [zone] 判断，跨过午夜就不算当天。
+     */
+    fun sameDayTimeLabel(
+        diaryDay: LocalDate,
+        writtenAt: Instant,
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): String? = if (isBackfilled(diaryDay, writtenAt, zone)) {
+        null
+    } else {
+        TIME_FORMATTER.withZone(zone).format(writtenAt)
+    }
+
+    private val TIME_FORMATTER = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
 }
