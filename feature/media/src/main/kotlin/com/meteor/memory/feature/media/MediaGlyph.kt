@@ -273,11 +273,25 @@ private fun DrawScope.drawMediaGlyph(kind: MediaGlyphKind, color: Color) {
         }
 
         MediaGlyphKind.Share -> {
-            line(7.5f, 12f, 16.5f, 6.5f)
-            line(7.5f, 12f, 16.5f, 17.5f)
-            drawCircle(color, radius = 2.1f * unit, center = p(17.5f, 5.5f))
-            drawCircle(color, radius = 2.1f * unit, center = p(6.5f, 12f))
-            drawCircle(color, radius = 2.1f * unit, center = p(17.5f, 18.5f))
+            // 圆角方框在右上角留口，弯箭头从框内向右上方分享出去。
+            path {
+                move(12.5f, 5.5f)
+                line(7.5f, 5.5f)
+                cubic(5.84f, 5.5f, 4.5f, 6.84f, 4.5f, 8.5f)
+                line(4.5f, 17.5f)
+                cubic(4.5f, 19.16f, 5.84f, 20.5f, 7.5f, 20.5f)
+                line(16.5f, 20.5f)
+                cubic(18.16f, 20.5f, 19.5f, 19.16f, 19.5f, 17.5f)
+                line(19.5f, 14.8f)
+            }
+            path {
+                move(10.75f, 17.25f)
+                cubic(10.75f, 13.2f, 12.4f, 10.9f, 16.4f, 10.9f)
+                line(20.75f, 10.9f)
+                move(17.5f, 7.7f)
+                line(20.75f, 10.9f)
+                line(17.5f, 14.1f)
+            }
         }
 
         MediaGlyphKind.Delete -> path {
