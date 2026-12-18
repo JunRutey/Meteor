@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
  */
 enum class MediaGlyphKind {
     Back,
+    Edit,
     Play,
     Pause,
     Check,
@@ -132,6 +133,12 @@ private fun DrawScope.drawMediaGlyph(kind: MediaGlyphKind, color: Color) {
     fun p(x: Float, y: Float) = Offset(x * w / 24f, y * h / 24f)
     fun Path.move(x: Float, y: Float) = moveTo(p(x, y).x, p(x, y).y)
     fun Path.line(x: Float, y: Float) = lineTo(p(x, y).x, p(x, y).y)
+    fun Path.cubic(x1: Float, y1: Float, x2: Float, y2: Float, x3: Float, y3: Float) {
+        val first = p(x1, y1)
+        val second = p(x2, y2)
+        val third = p(x3, y3)
+        cubicTo(first.x, first.y, second.x, second.y, third.x, third.y)
+    }
     fun line(x1: Float, y1: Float, x2: Float, y2: Float) {
         drawLine(color, p(x1, y1), p(x2, y2), stroke.width, StrokeCap.Round)
     }
@@ -150,6 +157,17 @@ private fun DrawScope.drawMediaGlyph(kind: MediaGlyphKind, color: Color) {
             move(15f, 5.5f)
             line(8.5f, 12f)
             line(15f, 18.5f)
+        }
+
+        // The pencil shared by the people detail page and the diary preview.
+        MediaGlyphKind.Edit -> path {
+            move(4f, 20f)
+            line(5f, 15f)
+            line(15.5f, 4.5f)
+            cubic(16.5f, 3.5f, 18f, 3.5f, 19f, 4.5f)
+            cubic(20f, 5.5f, 20f, 7f, 19f, 8f)
+            line(8.5f, 18.5f)
+            close()
         }
 
         MediaGlyphKind.Play -> path(fill = true) {

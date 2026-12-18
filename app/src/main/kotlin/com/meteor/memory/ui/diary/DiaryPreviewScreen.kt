@@ -6,9 +6,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -19,11 +20,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import com.meteor.memory.R
 import com.meteor.memory.feature.editor.MarkdownPreview
 import com.meteor.memory.feature.editor.MediaBlockState
+import com.meteor.memory.feature.media.MediaGlyph
+import com.meteor.memory.feature.media.MediaGlyphKind
 import com.meteor.memory.ui.components.MeteorCard
 import com.meteor.memory.ui.components.MeteorEmptyState
 import com.meteor.memory.ui.components.MeteorSpacing
@@ -65,6 +70,8 @@ fun DiaryPreviewScreen(
     var sharePages by remember { mutableStateOf<List<ByteArray>?>(null) }
     var sharePending by remember { mutableStateOf(false) }
     var shareFailed by remember { mutableStateOf(false) }
+    val shareLabel = stringResource(R.string.diary_share)
+    val editLabel = stringResource(R.string.diary_preview_edit)
 
     // 分享图按屏幕宽度定宽渲染（左右留 16dp），上限防止平板上出一张过宽的图。
     val configuration = LocalConfiguration.current
@@ -115,7 +122,7 @@ fun DiaryPreviewScreen(
                 onBack = onBack,
                 actions = {
                     if (state.exists) {
-                        TextButton(
+                        IconButton(
                             onClick = {
                                 if (!sharePending && sharePages == null) {
                                     sharePending = true
@@ -133,11 +140,27 @@ fun DiaryPreviewScreen(
                                     }
                                 }
                             },
+                            modifier = Modifier
+                                .size(44.dp)
+                                .semantics { contentDescription = shareLabel },
                         ) {
-                            Text(text = stringResource(R.string.diary_share))
+                            MediaGlyph(
+                                kind = MediaGlyphKind.Share,
+                                iconSize = 22.dp,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
-                        TextButton(onClick = onEdit) {
-                            Text(text = stringResource(R.string.diary_preview_edit))
+                        IconButton(
+                            onClick = onEdit,
+                            modifier = Modifier
+                                .size(44.dp)
+                                .semantics { contentDescription = editLabel },
+                        ) {
+                            MediaGlyph(
+                                kind = MediaGlyphKind.Edit,
+                                iconSize = 22.dp,
+                                tint = MaterialTheme.colorScheme.onSurface,
+                            )
                         }
                     }
                 },

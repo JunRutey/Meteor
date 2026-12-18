@@ -50,6 +50,8 @@ import androidx.compose.ui.unit.sp
 import com.meteor.memory.core.storage.Relation
 import com.meteor.memory.feature.editor.MarkdownPreview
 import com.meteor.memory.feature.editor.MediaBlockState
+import com.meteor.memory.feature.media.MediaGlyph
+import com.meteor.memory.feature.media.MediaGlyphKind
 
 /** One aggregated record shown on a person's page. */
 data class PersonRecordRow(
@@ -312,8 +314,8 @@ private fun DetailTopBar(
                 .size(44.dp)
                 .semantics { contentDescription = editDescription },
         ) {
-            PersonIcon(
-                PersonIconKind.Edit,
+            MediaGlyph(
+                MediaGlyphKind.Edit,
                 iconSize = 22.dp,
                 tint = MaterialTheme.colorScheme.onSurface,
             )
