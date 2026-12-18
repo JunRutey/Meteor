@@ -7,17 +7,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.BlurStyle
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.MaskFilter
 import androidx.compose.ui.graphics.Outline
-import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 
 /**
@@ -149,16 +149,22 @@ private val RIM_WIDTH = 1.dp
 private const val RIM_FADE_FRACTION = 0.55f
 
 /**
- * Draws the blurred outlines, reusing one [Paint] and one mask filter.
+ * Draws the blurred outlines, reusing one framework paint and one mask filter.
  *
  * The paint is mutated per layer rather than allocated per draw: a scrolling
  * list redraws every shadowed row on every frame, and allocating a `Paint`
  * plus a `MaskFilter` for each of them is exactly the kind of garbage that
  * shows up as jank on a low-end device.
+ *
+ * It draws through `canvas.nativeCanvas` with an `android.graphics.Paint`
+ * because Compose's own `Paint` has no mask-filter property: the blur has to
+ * be set on the framework paint, and `DiaryShareCard` already draws its
+ * watermark the same way.
  */
 private class MeteorShadowPainter {
 
-    private val paint = Paint()
+    private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    private val rect = android.graphics.RectF()
     private var sigmaPx = Float.NaN
 
     fun draw(scope: DrawScope, shape: Shape, layer: MeteorShadowLayer, base: Color) {
@@ -166,41 +172,50 @@ private class MeteorShadowPainter {
         val sigma = with(scope) { layer.sigma.toPx() }
         if (sigma <= 0f) return
         if (sigma != sigmaPx) {
-            paint.maskFilter = MaskFilter.MakeBlur(BlurStyle.Normal, sigma)
+            paint.maskFilter = android.graphics.MaskFilter.MakeBlur(
+                android.graphics.BlurMaskFilter.Blur.NORMAL,
+                sigma,
+            )
             sigmaPx = sigma
         }
-        paint.color = base.copy(alpha = base.alpha * layer.alpha)
+        paint.color = base.copy(alpha = base.alpha * layer.alpha).toArgb()
         val spread = with(scope) { layer.spread.toPx() }
         val offsetY = with(scope) { layer.offsetY.toPx() }
         val outline = shape.createOutline(scope.size, scope.layoutDirection, scope)
         scope.drawIntoCanvas { canvas ->
+            val native = canvas.nativeCanvas
             when (outline) {
                 is Outline.Rounded -> {
-                    val rect = outline.roundRect
-                    canvas.drawRoundRect(
-                        left = rect.left - spread,
-                        top = rect.top - spread + offsetY,
-                        right = rect.right + spread,
-                        bottom = rect.bottom + spread + offsetY,
-                        radiusX = (rect.topLeftCornerRadius.x + spread).coerceAtLeast(0f),
-                        radiusY = (rect.topLeftCornerRadius.y + spread).coerceAtLeast(0f),
-                        paint = paint,
+                    val roundRect = outline.roundRect
+                    rect.set(
+                        roundRect.left - spread,
+                        roundRect.top - spread + offsetY,
+                        roundRect.right + spread,
+                        roundRect.bottom + spread + offsetY,
+                    )
+                    native.drawRoundRect(
+                        rect,
+                        (roundRect.topLeftCornerRadius.x + spread).coerceAtLeast(0f),
+                        (roundRect.topLeftCornerRadius.y + spread).coerceAtLeast(0f),
+                        paint,
                     )
                 }
 
-                is Outline.Rectangle -> canvas.drawRect(
-                    left = outline.rect.left - spread,
-                    top = outline.rect.top - spread + offsetY,
-                    right = outline.rect.right + spread,
-                    bottom = outline.rect.bottom + spread + offsetY,
-                    paint = paint,
-                )
+                is Outline.Rectangle -> {
+                    rect.set(
+                        outline.rect.left - spread,
+                        outline.rect.top - spread + offsetY,
+                        outline.rect.right + spread,
+                        outline.rect.bottom + spread + offsetY,
+                    )
+                    native.drawRect(rect, paint)
+                }
 
                 is Outline.Generic -> {
-                    canvas.save()
-                    canvas.translate(0f, offsetY)
-                    canvas.drawPath(outline.path, paint)
-                    canvas.restore()
+                    native.save()
+                    native.translate(0f, offsetY)
+                    native.drawPath(outline.path.asAndroidPath(), paint)
+                    native.restore()
                 }
             }
         }

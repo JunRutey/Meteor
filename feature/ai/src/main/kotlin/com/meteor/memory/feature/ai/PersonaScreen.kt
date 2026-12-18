@@ -42,6 +42,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.meteor.memory.core.ui.MeteorDepthLevel
+import com.meteor.memory.core.ui.meteorDepth
 
 /** One recurring term with how often it occurs. */
 data class PersonaTopicRow(val term: String, val count: Int)
@@ -124,7 +126,12 @@ fun PersonaScreen(
                             fadeInSpec = glide(),
                             placementSpec = glide<IntOffset>(),
                         )
-                        .fillMaxWidth(),
+                        .fillMaxWidth()
+                        .meteorDepth(
+                            level = MeteorDepthLevel.Card,
+                            shape = RoundedCornerShape(22.dp),
+                            tint = MaterialTheme.colorScheme.primary,
+                        ),
                     color = MaterialTheme.colorScheme.surface,
                     shape = RoundedCornerShape(22.dp),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -248,7 +255,12 @@ fun PersonaScreen(
                                 fadeInSpec = glide(),
                                 placementSpec = glide<IntOffset>(),
                             )
-                            .fillMaxWidth(),
+                            .fillMaxWidth()
+                            .meteorDepth(
+                                level = MeteorDepthLevel.Card,
+                                shape = RoundedCornerShape(22.dp),
+                                tint = MaterialTheme.colorScheme.tertiary,
+                            ),
                         // The distilled body is the model's own writing about this
                         // person, so it sits on the assistant hue's container — the same
                         // fill a reply bubble wears — with a hairline of the base hue.
@@ -275,7 +287,12 @@ fun PersonaScreen(
                             fadeInSpec = glide(),
                             placementSpec = glide<IntOffset>(),
                         )
-                        .fillMaxWidth(),
+                        .fillMaxWidth()
+                        .meteorDepth(
+                            level = MeteorDepthLevel.Card,
+                            shape = RoundedCornerShape(22.dp),
+                            tint = MaterialTheme.colorScheme.primary,
+                        ),
                     color = MaterialTheme.colorScheme.surface,
                     shape = RoundedCornerShape(22.dp),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -314,7 +331,12 @@ fun PersonaScreen(
                             fadeInSpec = glide(),
                             placementSpec = glide<IntOffset>(),
                         )
-                        .fillMaxWidth(),
+                        .fillMaxWidth()
+                        .meteorDepth(
+                            level = MeteorDepthLevel.Card,
+                            shape = RoundedCornerShape(22.dp),
+                            tint = MaterialTheme.colorScheme.tertiary,
+                        ),
                     color = MaterialTheme.colorScheme.surface,
                     shape = RoundedCornerShape(22.dp),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
