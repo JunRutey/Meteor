@@ -42,6 +42,8 @@ import com.meteor.memory.ui.share.ShareItem
 import com.meteor.memory.ui.share.rememberShareItems
 import com.meteor.memory.ui.share.shareChromeHeightPx
 import com.meteor.memory.ui.theme.LocalAccents
+import com.meteor.memory.ui.theme.LocalMeteorHapticFeedback
+import com.meteor.memory.ui.theme.MeteorHapticKind
 import kotlinx.coroutines.launch
 
 /**
@@ -66,6 +68,7 @@ fun DiaryPreviewScreen(
 ) {
     val scope = rememberCoroutineScope()
     val accents = LocalAccents.current
+    val haptics = LocalMeteorHapticFeedback.current
     val captures = remember { DiaryShareCaptures() }
     var sharePages by remember { mutableStateOf<List<ByteArray>?>(null) }
     var sharePending by remember { mutableStateOf(false) }
@@ -124,6 +127,7 @@ fun DiaryPreviewScreen(
                     if (state.exists) {
                         IconButton(
                             onClick = {
+                                haptics.perform(MeteorHapticKind.Tick)
                                 if (!sharePending && sharePages == null) {
                                     sharePending = true
                                     shareFailed = false
@@ -133,8 +137,10 @@ fun DiaryPreviewScreen(
                                         }.getOrNull()
                                         sharePending = false
                                         if (!captured.isNullOrEmpty()) {
+                                            haptics.perform(MeteorHapticKind.Confirm)
                                             sharePages = captured
                                         } else {
+                                            haptics.perform(MeteorHapticKind.Reject)
                                             shareFailed = true
                                         }
                                     }
@@ -151,7 +157,10 @@ fun DiaryPreviewScreen(
                             )
                         }
                         IconButton(
-                            onClick = onEdit,
+                            onClick = {
+                                haptics.perform(MeteorHapticKind.Tick)
+                                onEdit()
+                            },
                             modifier = Modifier
                                 .size(44.dp)
                                 .semantics { contentDescription = editLabel },

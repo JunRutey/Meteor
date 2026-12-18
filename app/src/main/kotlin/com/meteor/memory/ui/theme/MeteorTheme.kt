@@ -73,11 +73,16 @@ private val MeteorShapes = Shapes(
  *
  * [dynamicFlow] is orthogonal to both: it does not change *which* palette is
  * active, only whether its hues keep drifting. See [DynamicFlow].
+ *
+ * [hapticsEnabled] is the in-app half of the haptic switch; the system haptics
+ * setting still has the final say because [AndroidMeteorHapticFeedback] goes
+ * through `View.performHapticFeedback`.
  */
 @Composable
 fun MeteorTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     animationsEnabled: Boolean = true,
+    hapticsEnabled: Boolean = true,
     /** Material You wallpaper colours; ignored below Android 12. */
     dynamicColor: Boolean = false,
     /** Which shipped palette to use when [dynamicColor] is off. */
@@ -119,9 +124,14 @@ fun MeteorTheme(
     )
     val colorScheme = remember(baseScheme, flowShift) { baseScheme.rotateHues(flowShift) }
     val accents = remember(baseAccents, flowShift) { baseAccents.rotateHues(flowShift) }
+    val view = LocalView.current
+    val hapticFeedback = remember(view, hapticsEnabled) {
+        AndroidMeteorHapticFeedback(view, hapticsEnabled)
+    }
 
     CompositionLocalProvider(
         LocalAnimationsEnabled provides animationsEnabled,
+        LocalMeteorHapticFeedback provides hapticFeedback,
         LocalDynamicColorEnabled provides dynamicColorActive,
         LocalAccents provides accents,
         LocalPaletteId provides palette,
@@ -130,7 +140,6 @@ fun MeteorTheme(
         // The app paints its own background behind the status/nav bars (edge-to-edge),
         // so the system icons have to follow *this* theme rather than the system one:
         // in light mode the default white icons are invisible against the pale surface.
-        val view = LocalView.current
         val windowContext = LocalContext.current
         if (!view.isInEditMode) {
             SideEffect {

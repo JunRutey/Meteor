@@ -164,6 +164,13 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun setHapticsEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.setHapticsEnabled(enabled)
+            appLog.info(TAG, "haptics=$enabled")
+        }
+    }
+
     fun setHideStatusBar(enabled: Boolean) {
         viewModelScope.launch {
             repository.setHideStatusBar(enabled)

@@ -51,7 +51,10 @@ import com.meteor.memory.ui.components.MeteorChip
 import com.meteor.memory.ui.theme.Accent
 import com.meteor.memory.ui.theme.LocalAccents
 import com.meteor.memory.ui.theme.LocalAnimationsEnabled
+import com.meteor.memory.ui.theme.LocalMeteorHapticFeedback
+import com.meteor.memory.ui.theme.MeteorHapticKind
 import com.meteor.memory.ui.theme.MotionTokens
+import com.meteor.memory.ui.theme.meteorRaised
 import com.meteor.memory.feature.editor.R as EditorR
 
 /**
@@ -116,6 +119,7 @@ fun DiaryEditScreen(
     var confirmingDelete by rememberSaveable { mutableStateOf(false) }
     val mediaPicker = rememberDiaryMediaPicker()
     val accents = LocalAccents.current
+    val haptics = LocalMeteorHapticFeedback.current
 
     // System back must not silently drop unsaved text: it goes through exactly
     // the same dialog as the header arrow (T10). Not dirty -> let the system pop
@@ -239,12 +243,20 @@ fun DiaryEditScreen(
             }
 
             Button(
-                onClick = onSave,
+                onClick = {
+                    haptics.perform(MeteorHapticKind.Confirm)
+                    onSave()
+                },
                 enabled = !state.isSaving && !state.isInserting && !state.deleting,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 20.dp)
-                    .height(52.dp),
+                    .height(52.dp)
+                    .meteorRaised(
+                        elevation = 3.dp,
+                        shape = RoundedCornerShape(26.dp),
+                        tint = MaterialTheme.colorScheme.primary,
+                    ),
                 shape = RoundedCornerShape(26.dp),
             ) {
                 Text(
@@ -322,13 +334,17 @@ private fun PreviewChip(
 ) {
     // MeteorChip already cross-fades between its selected and unselected
     // colours, so the toggle reads as a state change instead of a jump.
+    val haptics = LocalMeteorHapticFeedback.current
     MeteorChip(
         label = stringResource(
             if (previewing) EditorR.string.editor_edit else EditorR.string.editor_preview,
         ),
         accent = accent,
         selected = previewing,
-        modifier = Modifier.clickable(enabled = enabled, onClick = onToggle),
+        modifier = Modifier.clickable(enabled = enabled) {
+            haptics.perform(MeteorHapticKind.Toggle)
+            onToggle()
+        },
     )
 }
 
@@ -345,6 +361,7 @@ private fun DeleteDiaryChip(
     accent: Accent,
 ) {
     val animationsEnabled = LocalAnimationsEnabled.current
+    val haptics = LocalMeteorHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -364,7 +381,10 @@ private fun DeleteDiaryChip(
                 enabled = enabled,
                 interactionSource = interactionSource,
                 indication = null,
-                onClick = onClick,
+                onClick = {
+                    haptics.perform(MeteorHapticKind.Tick)
+                    onClick()
+                },
             ),
     )
 }

@@ -51,6 +51,7 @@ fun AppearanceSettingsScreen(
     settings: AppSettings,
     onDynamicColorChanged: (Boolean) -> Unit,
     onAnimationsChanged: (Boolean) -> Unit,
+    onHapticsChanged: (Boolean) -> Unit = {},
     onHideStatusBarChanged: (Boolean) -> Unit,
     /** The palettes to offer, with the swatches to preview each one. */
     paletteOptions: List<PaletteOption> = emptyList(),
@@ -108,6 +109,13 @@ fun AppearanceSettingsScreen(
                     subtitle = stringResource(R.string.settings_animations_desc),
                     checked = settings.animationsEnabled,
                     onCheckedChange = onAnimationsChanged,
+                )
+                Hairline()
+                ToggleRow(
+                    title = stringResource(R.string.settings_haptics),
+                    subtitle = stringResource(R.string.settings_haptics_desc),
+                    checked = settings.hapticsEnabled,
+                    onCheckedChange = onHapticsChanged,
                 )
                 Hairline()
                 ToggleRow(

@@ -16,6 +16,30 @@ import org.junit.Test
 class SettingsRepositoryTest {
 
     @Test
+    fun hapticsDefaultOnAndPersistIndependently() = runBlocking {
+        val store = FakePreferencesDataStore(mutablePreferencesOf())
+        val repository = SettingsRepository(store)
+
+        assertTrue(repository.settings.first().hapticsEnabled)
+
+        repository.setHapticsEnabled(false)
+
+        assertFalse(repository.settings.first().hapticsEnabled)
+        // Turning haptics off must not turn interface animations off with it.
+        assertTrue(repository.settings.first().animationsEnabled)
+    }
+
+    @Test
+    fun backupSnapshotRestoresHapticsPreference() = runBlocking {
+        val store = FakePreferencesDataStore(mutablePreferencesOf())
+        val repository = SettingsRepository(store)
+
+        repository.applyBackupSnapshot(AppSettings(hapticsEnabled = false))
+
+        assertFalse(repository.settings.first().hapticsEnabled)
+    }
+
+    @Test
     fun screenshotProtectionFollowsAppLockUntilSetExplicitly() = runBlocking {
         val store = FakePreferencesDataStore(
             mutablePreferencesOf(booleanPreferencesKey("app_lock_enabled") to true),

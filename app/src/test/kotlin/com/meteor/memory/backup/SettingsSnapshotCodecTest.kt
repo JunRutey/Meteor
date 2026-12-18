@@ -16,6 +16,7 @@ class SettingsSnapshotCodecTest {
         darkMode = DarkMode.DARK,
         dynamicColor = true,
         animationsEnabled = false,
+        hapticsEnabled = false,
         fontScale = FontScale.LARGE,
         hideStatusBar = true,
         verboseLogging = true,
@@ -77,6 +78,7 @@ class SettingsSnapshotCodecTest {
         assertTrue(decoded.diaryReminderEnabled)
         assertTrue(decoded.questionReminderEnabled)
         assertTrue(decoded.updateNotificationEnabled)
+        assertTrue(decoded.hapticsEnabled)
         // Drawer defaults are restored for snapshots written before 1.7.4.
         assertEquals(AppSettings.DEFAULT_DRAWER_ORDER, decoded.drawerOrder)
         assertEquals(AppSettings.DEFAULT_DRAWER_ORDER.toSet(), decoded.drawerVisibleItems)

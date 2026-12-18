@@ -55,7 +55,10 @@ import com.meteor.memory.ui.decor.MeteorBackdrop
 import com.meteor.memory.ui.theme.Accent
 import com.meteor.memory.ui.theme.LocalAccents
 import com.meteor.memory.ui.theme.LocalAnimationsEnabled
+import com.meteor.memory.ui.theme.LocalMeteorHapticFeedback
+import com.meteor.memory.ui.theme.MeteorHapticKind
 import com.meteor.memory.ui.theme.MotionTokens
+import com.meteor.memory.ui.theme.meteorRaised
 
 /**
  * The shared visual vocabulary every screen is built from.
@@ -149,8 +152,13 @@ fun MeteorCard(
     } else {
         scheme.surface
     }
+    val depthTint = accent?.base ?: scheme.primary
     Surface(
-        modifier = modifier,
+        modifier = modifier.meteorRaised(
+            elevation = 2.dp,
+            shape = shape,
+            tint = depthTint,
+        ),
         shape = shape,
         color = wash,
         border = BorderStroke(
@@ -219,6 +227,8 @@ fun MeteorChip(
 ) {
     val scheme = MaterialTheme.colorScheme
     val tint = accent ?: LocalAccents.current.sky
+    val haptics = LocalMeteorHapticFeedback.current
+    val shape = RoundedCornerShape(MeteorRadii.pill)
     val background by animateColorAsStateCompat(
         targetValue = if (selected) tint.base else tint.container,
         label = "chip-background",
@@ -229,10 +239,26 @@ fun MeteorChip(
     )
     Box(
         modifier = modifier
+            .meteorRaised(
+                elevation = if (selected) 2.dp else 1.dp,
+                shape = shape,
+                tint = tint.base,
+            )
             .heightIn(min = 30.dp)
-            .clip(RoundedCornerShape(MeteorRadii.pill))
+            .clip(shape)
             .background(background)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable {
+                        haptics.perform(
+                            if (selected) MeteorHapticKind.Toggle else MeteorHapticKind.Tick,
+                        )
+                        onClick()
+                    }
+                } else {
+                    Modifier
+                },
+            )
             .padding(horizontal = MeteorSpacing.md, vertical = MeteorSpacing.xs),
         contentAlignment = Alignment.Center,
     ) {
@@ -260,10 +286,16 @@ fun MeteorIconTile(
     content: @Composable () -> Unit,
 ) {
     val tint = accent ?: LocalAccents.current.sky
+    val shape = RoundedCornerShape(size * 0.32f)
     Box(
         modifier = modifier
+            .meteorRaised(
+                elevation = 1.5.dp,
+                shape = shape,
+                tint = tint.base,
+            )
             .size(size)
-            .clip(RoundedCornerShape(size * 0.32f))
+            .clip(shape)
             .background(tint.container),
         contentAlignment = Alignment.Center,
     ) {
