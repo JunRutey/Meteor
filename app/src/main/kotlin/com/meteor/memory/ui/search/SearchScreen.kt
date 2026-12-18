@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.meteor.memory.R
 import com.meteor.memory.core.storage.RecordType
+import com.meteor.memory.core.ui.MeteorDepthLevel
 import com.meteor.memory.ui.components.MeteorCard
 import com.meteor.memory.ui.components.MeteorChip
 import com.meteor.memory.ui.components.MeteorEmptyState
@@ -269,6 +270,9 @@ private fun ResultCard(
     MeteorCard(
         modifier = modifier.fillMaxWidth().clickable(onClick = onClick),
         accent = accent,
+        // A hit is one row of a result list, not a page's hero card: the tightest
+        // rung keeps ten hits from reading as ten slabs.
+        depth = MeteorDepthLevel.Control,
         contentPadding = MeteorSpacing.lg,
     ) {
         Column(

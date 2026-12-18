@@ -73,6 +73,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.meteor.memory.core.storage.MediaKind
+import com.meteor.memory.core.ui.MeteorDepthLevel
+import com.meteor.memory.core.ui.meteorDepth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.YearMonth
@@ -614,6 +616,11 @@ private fun PermissionGate(
         contentAlignment = Alignment.Center,
     ) {
         Surface(
+            modifier = Modifier.meteorDepth(
+                level = MeteorDepthLevel.Card,
+                shape = RoundedCornerShape(20.dp),
+                tint = MaterialTheme.colorScheme.primary,
+            ),
             shape = RoundedCornerShape(20.dp),
             color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -661,7 +668,14 @@ private fun PermissionGate(
 private fun ConfirmBar(count: Int, onCancel: () -> Unit, onConfirm: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     Surface(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .meteorDepth(
+                level = MeteorDepthLevel.Floating,
+                shape = RoundedCornerShape(24.dp),
+                tint = scheme.primary,
+            ),
         color = scheme.surface,
         shape = RoundedCornerShape(24.dp),
         border = BorderStroke(1.dp, scheme.outlineVariant),

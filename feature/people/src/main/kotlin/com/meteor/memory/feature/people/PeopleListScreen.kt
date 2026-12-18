@@ -43,6 +43,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.meteor.memory.core.storage.Relation
+import com.meteor.memory.core.ui.MeteorDepthLevel
+import com.meteor.memory.core.ui.meteorDepth
 
 /** Row of the people overview. Labels are computed by the caller. */
 data class PeopleRow(
@@ -123,7 +125,14 @@ fun PeopleListScreen(
                 fadeOut(animationSpec = PersonMotion.itemOut()),
         ) {
             Card(
-                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp)
+                    .meteorDepth(
+                        level = MeteorDepthLevel.Card,
+                        shape = RoundedCornerShape(22.dp),
+                        tint = MaterialTheme.colorScheme.primary,
+                    ),
                 shape = RoundedCornerShape(22.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -172,6 +181,14 @@ fun PeopleListScreen(
                             fadeInSpec = PersonMotion.itemIn(),
                             placementSpec = PersonMotion.glide(),
                             fadeOutSpec = PersonMotion.itemOut(),
+                        )
+                        // A row that is itself a card gets the tightest rung: it
+                        // has to read as a tile resting on the page, not as a
+                        // slab floating over the rows below it.
+                        .meteorDepth(
+                            level = MeteorDepthLevel.Control,
+                            shape = RoundedCornerShape(20.dp),
+                            tint = MaterialTheme.colorScheme.primary,
                         )
                         .clickable { onOpen(row.personId) },
                     shape = RoundedCornerShape(20.dp),

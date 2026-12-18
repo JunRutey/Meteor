@@ -54,6 +54,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.meteor.memory.core.ui.MeteorDepthLevel
+import com.meteor.memory.core.ui.meteorDepth
 import com.meteor.memory.feature.media.AudioPlayerCard
 import com.meteor.memory.feature.media.MediaGlyph
 import com.meteor.memory.feature.media.MediaGlyphKind
@@ -106,6 +108,11 @@ private fun ViewerHeader(caption: String, onBack: () -> Unit) {
 private fun MissingImageCard() {
     val scheme = MaterialTheme.colorScheme
     Surface(
+        modifier = Modifier.meteorDepth(
+            level = MeteorDepthLevel.Card,
+            shape = RoundedCornerShape(20.dp),
+            tint = scheme.error,
+        ),
         shape = RoundedCornerShape(20.dp),
         // The one failure state on this screen: `errorContainer` says "this is
         // broken" without the alarm `error` would add to a body of text.
@@ -147,7 +154,15 @@ private fun ViewerActionBar(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp)
+            // The bar floats over the photo, so it takes the top rung: the
+            // viewer is the one screen where a control sits on top of content
+            // instead of beside it.
+            .meteorDepth(
+                level = MeteorDepthLevel.Floating,
+                shape = RoundedCornerShape(24.dp),
+                tint = scheme.primary,
+            ),
         color = scheme.surface,
         shape = RoundedCornerShape(24.dp),
         border = BorderStroke(1.dp, scheme.outlineVariant),

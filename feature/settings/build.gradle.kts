@@ -22,6 +22,8 @@ android {
 }
 
 dependencies {
+    // 共享的阴影 / 层级 token（ADR-085）。
+    implementation(project(":core-ui"))
     api(project(":core-crypto"))
     api(project(":core-backup"))
 

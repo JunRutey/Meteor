@@ -47,6 +47,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.meteor.memory.core.storage.MediaKind
 import com.meteor.memory.core.storage.Relation
+import com.meteor.memory.core.ui.MeteorDepthLevel
+import com.meteor.memory.core.ui.meteorDepth
 import com.meteor.memory.feature.editor.MarkdownField
 import com.meteor.memory.feature.editor.MediaBlockState
 
@@ -187,7 +189,13 @@ fun PersonEditScreen(
                     .padding(start = 16.dp, end = 16.dp, top = 12.dp),
             ) {
                 Surface(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .meteorDepth(
+                            level = MeteorDepthLevel.Card,
+                            shape = RoundedCornerShape(22.dp),
+                            tint = MaterialTheme.colorScheme.primary,
+                        ),
                     shape = RoundedCornerShape(22.dp),
                     color = MaterialTheme.colorScheme.surface,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),

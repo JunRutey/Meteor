@@ -29,6 +29,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.meteor.memory.core.ui.MeteorDepthLevel
+import com.meteor.memory.core.ui.meteorDepth
 import java.text.NumberFormat
 
 /** Lifetime AI chat accounting, shown on the dedicated usage page and summaries. */
@@ -77,6 +79,11 @@ internal fun AiUsageSummaryCard(
     Surface(
         modifier = modifier
             .fillMaxWidth()
+            .meteorDepth(
+                level = MeteorDepthLevel.Control,
+                shape = RoundedCornerShape(16.dp),
+                tint = MaterialTheme.colorScheme.secondary,
+            )
             .clip(RoundedCornerShape(16.dp))
             .clickable(role = Role.Button, onClick = onClick),
         shape = RoundedCornerShape(16.dp),
@@ -122,7 +129,12 @@ private fun AiUsageTotalsCard(totals: AiUsageTotals) {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .meteorDepth(
+                level = MeteorDepthLevel.Card,
+                shape = RoundedCornerShape(20.dp),
+                tint = MaterialTheme.colorScheme.primary,
+            ),
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),

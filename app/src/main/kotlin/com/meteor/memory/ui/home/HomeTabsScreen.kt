@@ -6,7 +6,6 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.fadeIn
@@ -65,6 +64,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.meteor.memory.R
+import com.meteor.memory.core.ui.MeteorDepthLevel
+import com.meteor.memory.core.ui.meteorDepth
 import com.meteor.memory.feature.calendar.CalendarHeader
 import com.meteor.memory.ui.components.MeteorRadii
 import com.meteor.memory.ui.components.MeteorSpacing
@@ -73,7 +74,6 @@ import com.meteor.memory.ui.theme.LocalAccents
 import com.meteor.memory.ui.theme.LocalMeteorHapticFeedback
 import com.meteor.memory.ui.theme.MeteorHapticKind
 import com.meteor.memory.ui.theme.MotionTokens
-import com.meteor.memory.ui.theme.meteorRaised
 
 @Composable
 fun HomeTabsScreen(
@@ -297,6 +297,10 @@ private fun HomeTabBar(
                 end = MeteorSpacing.lg,
                 bottom = MeteorSpacing.md,
             )
+            // The bar is the one surface that floats above the page rather than
+            // resting on it, so it takes the top rung. It keeps its hairline:
+            // a lit edge would paint over that hairline's top run.
+            .meteorDepth(level = MeteorDepthLevel.Floating, shape = shape, tint = scheme.primary)
             .clip(shape)
             .background(scheme.surface)
             .border(BorderStroke(1.dp, scheme.outlineVariant), shape),
@@ -361,10 +365,10 @@ private fun HomeTabItem(
         animationSpec = if (animationsEnabled) MotionTokens.state() else snap(),
         label = "tab-pill",
     )
-    val pillElevation by animateDpAsState(
-        targetValue = if (selected) 2.dp else 0.dp,
+    val pillLift by animateFloatAsState(
+        targetValue = if (selected) 1f else 0f,
         animationSpec = if (animationsEnabled) MotionTokens.state() else snap(),
-        label = "tab-pill-elevation",
+        label = "tab-pill-lift",
     )
     // The selected glyph is drawn a little larger: colour alone would leave the
     // state invisible to anyone who cannot distinguish the two hues.
@@ -413,10 +417,11 @@ private fun HomeTabItem(
             Modifier
                 .padding(bottom = 4.dp)
                 .size(width = 56.dp, height = 28.dp)
-                .meteorRaised(
-                    elevation = pillElevation,
+                .meteorDepth(
+                    level = MeteorDepthLevel.Control,
                     shape = pillShape,
                     tint = accent.base,
+                    strength = pillLift,
                 )
                 .clip(pillShape)
                 .background(

@@ -22,6 +22,8 @@ android {
 }
 
 dependencies {
+    // 共享的阴影 / 层级 token（ADR-085）。
+    implementation(project(":core-ui"))
     // 回答和日记一样是「编辑 + 预览」两个界面，复用同一套 Markdown 编辑面（ADR-068）。
     // feature-editor 是渲染实现而不是窄接口，这一点与 feature-people 的既有做法一致
     // （DEVELOPMENT §3.3 已登记该瑕疵，这里不再扩大：只用到 MarkdownField / MarkdownPreview）。

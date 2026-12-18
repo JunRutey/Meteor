@@ -71,6 +71,8 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.meteor.memory.core.ui.MeteorDepthLevel
+import com.meteor.memory.core.ui.meteorDepth
 
 /**
  * Settings screen: appearance / profile / security / AI / notifications /
@@ -552,6 +554,14 @@ internal fun SettingsSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
+                // Every section is a card resting on the page, and each carries
+                // its own hue into the shadow, so the sections read as separate
+                // objects instead of as one long white sheet.
+                .meteorDepth(
+                    level = MeteorDepthLevel.Card,
+                    shape = RoundedCornerShape(20.dp),
+                    tint = role.base,
+                )
                 .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(20.dp))
                 .border(
                     1.dp,

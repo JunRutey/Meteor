@@ -83,6 +83,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
 import com.meteor.memory.R
+import com.meteor.memory.core.ui.MeteorDepthLevel
+import com.meteor.memory.core.ui.meteorDepth
 import com.meteor.memory.feature.calendar.R as CalendarR
 import com.meteor.memory.ui.theme.Accent
 import com.meteor.memory.ui.theme.MeteorAccents
@@ -200,12 +202,21 @@ internal fun HomeDrawer(
         bottomEnd = 24.dp,
     )
     Surface(
-        modifier = modifier.width(300.dp).fillMaxHeight(),
+        modifier = modifier
+            .width(300.dp)
+            .fillMaxHeight()
+            // The panel floats above the page it slides over, so it takes the top
+            // rung of the ladder. A fullscreen drawer has no page left to float
+            // over and stays flat, exactly as its old zero elevation did.
+            .meteorDepth(
+                level = if (seamlessTop) MeteorDepthLevel.Flat else MeteorDepthLevel.Floating,
+                shape = panelShape,
+                tint = accents.sky.base,
+            ),
         shape = panelShape,
         // 面板与页面同底色，而不是卡片那种纯白：侧边栏盖在首页之上，用页面的
         // 底色才像「从页面里滑出来的一层」，不像贴上去的另一块白板。
         color = MaterialTheme.colorScheme.background,
-        shadowElevation = if (seamlessTop) 0.dp else 12.dp,
     ) {
         Column(
             modifier = Modifier
@@ -595,9 +606,13 @@ private fun DrawerManageDialog(
                 },
             ) {
                 Surface(
+                    modifier = Modifier.meteorDepth(
+                        level = MeteorDepthLevel.Floating,
+                        shape = RoundedCornerShape(22.dp),
+                        tint = MaterialTheme.colorScheme.primary,
+                    ),
                     shape = RoundedCornerShape(22.dp),
                     color = MaterialTheme.colorScheme.surface,
-                    shadowElevation = 10.dp,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 ) {
                     Column(Modifier.fillMaxWidth().padding(top = 22.dp)) {
