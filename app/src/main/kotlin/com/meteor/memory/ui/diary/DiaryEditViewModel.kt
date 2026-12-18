@@ -42,21 +42,16 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
-import java.util.Locale
 import java.util.UUID
 import javax.inject.Inject
 
 data class DiaryEditorState(
     val text: String,
     /**
-     * 「记录于」的内容：这份记录写下的时刻（本地化）。记录保存前为空——
-     * 还没有「记录于」可言。主日期一直由页头的 [date] 承担，不再在小字里
-     * 重复一遍日期（v1.4 反馈：保存后小字日期重复）。
+     * 写于日记当天时页头日期后展示的时间（HH:mm）；补写或保存前为空——还没有
+     * 写下时刻可言。日期本身由页头的 [date] 承担。
      */
-    val recordedAtLabel: String? = null,
+    val sameDayTimeLabel: String? = null,
     /** Decrypted bitmaps for the images referenced by [text]. */
     val images: Map<String, ImageBitmap> = emptyMap(),
     /** Referenced images whose bytes exist but produced no bitmap. */
@@ -173,7 +168,9 @@ class DiaryEditViewModel @Inject constructor(
                     text = document.body,
                     savedBody = document.body,
                     exists = loaded != null,
-                    recordedAtLabel = loaded?.let { doc -> formatSavedAt(DiaryDates.writtenAt(doc)) },
+                    sameDayTimeLabel = loaded?.let { doc ->
+                        DiaryDates.sameDayTimeLabel(date, DiaryDates.writtenAt(doc))
+                    },
                 )
             }
             refreshImages(document.body)
@@ -445,8 +442,13 @@ class DiaryEditViewModel @Inject constructor(
                     } else {
                         it.savedBody
                     },
-                    recordedAtLabel = stored?.let { doc -> formatSavedAt(DiaryDates.writtenAt(doc)) }
-                        ?: it.recordedAtLabel,
+                    sameDayTimeLabel = if (result.isSuccess) {
+                        stored?.let { doc ->
+                            DiaryDates.sameDayTimeLabel(date, DiaryDates.writtenAt(doc))
+                        }
+                    } else {
+                        it.sameDayTimeLabel
+                    },
                 )
             }
             if (result.isSuccess) onSaved()
@@ -592,12 +594,6 @@ class DiaryEditViewModel @Inject constructor(
         source = RecordSource.USER,
         body = "",
     )
-
-    private fun formatSavedAt(instant: Instant): String =
-        DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT)
-            .withLocale(Locale.getDefault())
-            .withZone(ZoneId.systemDefault())
-            .format(instant)
 
     companion object {
         const val ARG_DATE = "date"

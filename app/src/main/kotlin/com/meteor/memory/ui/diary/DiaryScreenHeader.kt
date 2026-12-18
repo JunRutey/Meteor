@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,9 +47,9 @@ import java.time.LocalDate
 import java.time.format.TextStyle
 
 /**
- * 日记页通用页头：左侧返回箭头、20sp 标题、右侧动作（如「预览」胶囊）。
+ * 日记页通用页头：左侧返回箭头、20sp 标题（带时间时可按需略缩）、右侧动作。
  *
- * 标题下可挂一行 13sp 辅助信息（记录时间、保存状态），与设计稿一致：
+ * 标题下可挂一行 13sp 辅助信息（如媒体导入状态），与设计稿一致：
  * 页头不画卡片，直接落在页面底色上。返回箭头用调色板的 sky 着色，按下时
  * 轻微缩放再弹回；关掉动画时直接到位。
  */
@@ -57,6 +58,8 @@ internal fun DiaryScreenHeader(
     dateLabel: String,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    // 仅当天写的日记才有的 `HH:mm`，紧跟在日期后面；补写时为空，只剩日期。
+    timeLabel: String? = null,
     supportingContent: @Composable ColumnScope.() -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
 ) {
@@ -99,17 +102,43 @@ internal fun DiaryScreenHeader(
                     },
                 )
             }
-            Text(
-                text = dateLabel,
+            Row(
                 modifier = Modifier.weight(1f),
-                // The edit header can carry two actions (删除 + 预览); let the
-                // date ellipsize instead of wrapping inside the 56dp row.
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = dateLabel,
+                    // 尾部还有时间时把日期余下的宽度让出来；空间不够先缩小日期字号，
+                    // 保证「日期 + HH:mm」在 360dp 宽、两个动作的页头里也完整显示。
+                    modifier = Modifier.weight(1f, fill = false),
+                    autoSize = if (timeLabel.isNullOrBlank()) {
+                        null
+                    } else {
+                        TextAutoSize.StepBased(
+                            minFontSize = 15.sp,
+                            maxFontSize = 20.sp,
+                            stepSize = 0.5.sp,
+                        )
+                    },
+                    // The edit header can carry two actions (删除 + 预览); let the
+                    // date ellipsize instead of wrapping inside the 56dp row.
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                if (!timeLabel.isNullOrBlank()) {
+                    Text(
+                        text = timeLabel,
+                        modifier = Modifier.padding(start = 4.dp),
+                        maxLines = 1,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Normal,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -127,7 +156,8 @@ internal fun DiaryScreenHeader(
 /**
  * 日记所属那天的标题：「11 月 3 日 · 周一」。
  *
- * 编辑页与预览页共用同一句式：补写的日记主日期就是这天，绝不带时分。
+ * 分享图等只需要日期的场景用它；编辑页与预览页的页头通过 [DiaryScreenHeader]
+ * 的 `timeLabel` 在日期后补 `HH:mm`（仅当天写的日记），补写的不带时分。
  */
 @Composable
 internal fun diaryDayLabel(date: LocalDate): String {
