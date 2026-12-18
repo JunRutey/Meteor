@@ -9,6 +9,7 @@ import com.meteor.memory.feature.ai.AiModule
 import com.meteor.memory.feature.settings.AppSettings
 import com.meteor.memory.feature.settings.DarkMode
 import com.meteor.memory.feature.settings.FontScale
+import com.meteor.memory.feature.settings.HapticStrength
 import com.meteor.memory.feature.settings.MediaPickerMode
 import com.meteor.memory.feature.settings.SettingsRepository
 import com.meteor.memory.feature.settings.UpdateChannel
@@ -168,6 +169,20 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             repository.setHapticsEnabled(enabled)
             appLog.info(TAG, "haptics=$enabled")
+        }
+    }
+
+    fun setHapticsStrength(strength: HapticStrength) {
+        viewModelScope.launch {
+            repository.setHapticsStrength(strength)
+            appLog.info(TAG, "haptics strength=${strength.name}")
+        }
+    }
+
+    fun setShadowsEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.setShadowsEnabled(enabled)
+            appLog.info(TAG, "shadows=$enabled")
         }
     }
 

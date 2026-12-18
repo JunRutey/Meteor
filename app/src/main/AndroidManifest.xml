@@ -25,6 +25,8 @@
         the app's only sensitive capability visible during review.
     -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <!-- 应用内可控的分级触觉反馈：直接驱动震动器，不跟随系统触感开关。 -->
+    <uses-permission android:name="android.permission.VIBRATE" />
 
     <!--
         In-app media picker (ADR-052 §4): the user picks photos/videos/audio from

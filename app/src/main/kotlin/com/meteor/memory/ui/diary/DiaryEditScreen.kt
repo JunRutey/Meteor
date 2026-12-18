@@ -289,6 +289,7 @@ fun DiaryEditScreen(
                 },
                 onSaveAndReturn = {
                     confirmingExit = false
+                    haptics.perform(MeteorHapticKind.Confirm)
                     // The host pops only after the write really landed; a failure
                     // leaves this page up with state.error explaining why.
                     onSaveAndReturn { onBack() }
@@ -302,6 +303,7 @@ fun DiaryEditScreen(
                 onDismiss = { confirmingDelete = false },
                 onConfirm = {
                     confirmingDelete = false
+                    haptics.perform(MeteorHapticKind.Reject)
                     // Deleting pops the page itself once the file is gone.
                     onDeleteDiary { onBack() }
                 },
