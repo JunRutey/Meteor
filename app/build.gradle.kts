@@ -123,6 +123,7 @@ dependencies {
     implementation(project(":core-notify"))
     implementation(project(":core-log"))
     implementation(project(":core-index"))
+    implementation(project(":core-ui"))
 
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.animation)

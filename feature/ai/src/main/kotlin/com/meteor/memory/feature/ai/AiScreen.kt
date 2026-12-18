@@ -72,6 +72,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.sp
+import com.meteor.memory.core.ui.MeteorDepthLevel
+import com.meteor.memory.core.ui.meteorDepth
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.util.UUID
@@ -1454,13 +1456,17 @@ private fun JumpToLatestButton(
             modifier = Modifier
                 .padding(16.dp)
                 .size(40.dp)
+                .meteorDepth(
+                    level = MeteorDepthLevel.Floating,
+                    shape = CircleShape,
+                    tint = MaterialTheme.colorScheme.secondary,
+                )
                 .clip(CircleShape)
                 .clickable(role = Role.Button, onClick = onClick)
                 .semantics { contentDescription = description },
             shape = CircleShape,
             color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            shadowElevation = 4.dp,
         ) {
             Box(contentAlignment = Alignment.Center) {
                 AiIcon(

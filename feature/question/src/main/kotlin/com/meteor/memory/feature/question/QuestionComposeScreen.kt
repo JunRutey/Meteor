@@ -29,6 +29,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.meteor.memory.core.ui.MeteorDepthLevel
+import com.meteor.memory.core.ui.meteorDepth
 import java.time.Instant
 
 /**
@@ -117,7 +119,13 @@ fun QuestionComposeScreen(
             )
 
             Surface(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .meteorDepth(
+                        level = MeteorDepthLevel.Card,
+                        shape = RoundedCornerShape(20.dp),
+                        tint = MaterialTheme.colorScheme.tertiary,
+                    ),
                 shape = RoundedCornerShape(20.dp),
                 color = MaterialTheme.colorScheme.surface,
                 // 与详情页的提醒面板同一套：底色中性，色相只在描边（tertiary）上。

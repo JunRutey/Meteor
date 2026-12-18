@@ -78,6 +78,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.meteor.memory.core.ui.MeteorDepthLevel
+import com.meteor.memory.core.ui.meteorDepth
 
 private val SheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
 private const val TITLE_INPUT_LIMIT = 32
@@ -431,7 +433,13 @@ internal fun AiComposer(
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Surface(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .meteorDepth(
+                    level = MeteorDepthLevel.Floating,
+                    shape = RoundedCornerShape(26.dp),
+                    tint = MaterialTheme.colorScheme.primary,
+                ),
             shape = RoundedCornerShape(26.dp),
             // The field is where the user writes, so its surface carries a whisper of
             // the user's hue (primary) while the send button below stays a full, solid
@@ -441,7 +449,6 @@ internal fun AiComposer(
                 1.dp,
                 MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
             ),
-            shadowElevation = 3.dp,
         ) {
             Column(
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),

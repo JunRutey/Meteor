@@ -66,6 +66,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.meteor.memory.core.storage.Mood
+import com.meteor.memory.core.ui.LocalShadowsEnabled
+import com.meteor.memory.core.ui.MeteorDepthLevel
+import com.meteor.memory.core.ui.meteorDepth
+import com.meteor.memory.core.ui.meteorRimLight
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
@@ -125,7 +129,9 @@ private fun Modifier.moodGlow(selected: Boolean, animationsEnabled: Boolean): Mo
         animationSpec = if (animationsEnabled) CalendarMotion.state() else snap(),
         label = "moodGlow",
     )
-    if (glow <= 0.001f) return this
+    // The halo is part of the depth system: with shadows off the app has to
+    // fall back to the plain flat selected state, not keep half of the lift.
+    if (glow <= 0.001f || !LocalShadowsEnabled.current) return this
     return this.drawBehind {
         // The halo reaches past the button's own circle, so the gradient's outer
         // radius is larger than the button; the button's background then paints
@@ -305,7 +311,20 @@ fun CalendarScreen(
                     .align(Alignment.BottomEnd)
                     .padding(end = 16.dp, bottom = 8.dp)
                     .size(48.dp)
+                    // The one thing on the page that floats above the scroll
+                    // column, so it takes the top rung — and, having no hairline
+                    // of its own, a lit edge.
+                    .meteorDepth(
+                        level = MeteorDepthLevel.Floating,
+                        shape = CircleShape,
+                        tint = MaterialTheme.colorScheme.secondary,
+                    )
                     .background(MaterialTheme.colorScheme.secondaryContainer, CircleShape)
+                    .meteorRimLight(
+                        shape = CircleShape,
+                        level = MeteorDepthLevel.Floating,
+                        tint = MaterialTheme.colorScheme.secondary,
+                    )
                     .clickable(onClick = open)
                     .semantics {
                         contentDescription = aiLabel
@@ -448,6 +467,11 @@ private fun MonthBar(
                 modifier = Modifier
                     .height(36.dp)
                     .padding(end = 4.dp)
+                    .meteorDepth(
+                        level = MeteorDepthLevel.Control,
+                        shape = RoundedCornerShape(18.dp),
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
                     .background(
                         MaterialTheme.colorScheme.primaryContainer,
                         RoundedCornerShape(18.dp),
@@ -573,6 +597,15 @@ private fun MonthGrid(
                     .offset(x = indicatorX, y = indicatorY)
                     .size(width = cellWidth, height = DAY_CELL_HEIGHT)
                     .alpha(indicatorAlpha)
+                    // The selected day is the one thing on this page that is
+                    // lifted: the block carries its own hue into the shadow, so
+                    // the selection reads as a tile resting on the grid rather
+                    // than as a differently coloured cell.
+                    .meteorDepth(
+                        level = MeteorDepthLevel.Card,
+                        shape = RoundedCornerShape(14.dp),
+                        tint = hueBase(selectedHue),
+                    )
                     .background(indicatorFill, RoundedCornerShape(14.dp)),
             )
         }
@@ -744,6 +777,11 @@ private fun MonthSummary(
             .fillMaxWidth()
             .padding(start = 16.dp, end = 16.dp, top = 8.dp)
             .height(36.dp)
+            .meteorDepth(
+                level = MeteorDepthLevel.Control,
+                shape = RoundedCornerShape(12.dp),
+                tint = MaterialTheme.colorScheme.tertiary,
+            )
             .background(MaterialTheme.colorScheme.tertiaryContainer, RoundedCornerShape(12.dp))
             .padding(horizontal = 14.dp),
         contentAlignment = Alignment.CenterStart,
@@ -779,6 +817,11 @@ private fun DayCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(start = 16.dp, end = 16.dp, top = 10.dp)
+            .meteorDepth(
+                level = MeteorDepthLevel.Card,
+                shape = RoundedCornerShape(20.dp),
+                tint = MaterialTheme.colorScheme.primary,
+            )
             .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(20.dp))
             .border(
                 BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -1008,6 +1051,7 @@ private fun QuickActionTile(
     Row(
         modifier = modifier
             .height(76.dp)
+            .meteorDepth(level = MeteorDepthLevel.Card, shape = shape, tint = iconTint)
             .clip(shape)
             .background(MaterialTheme.colorScheme.surface, shape)
             .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), shape)

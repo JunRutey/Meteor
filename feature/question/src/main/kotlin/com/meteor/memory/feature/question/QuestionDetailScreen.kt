@@ -37,6 +37,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.meteor.memory.core.ui.MeteorDepthLevel
+import com.meteor.memory.core.ui.meteorDepth
 import com.meteor.memory.feature.editor.MarkdownField
 import com.meteor.memory.feature.editor.MarkdownPreview
 import java.time.Instant
@@ -236,7 +238,13 @@ private fun ReadingBody(
             }
             item(key = "question-reminders") {
                 Surface(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .meteorDepth(
+                            level = MeteorDepthLevel.Card,
+                            shape = RoundedCornerShape(20.dp),
+                            tint = MaterialTheme.colorScheme.tertiary,
+                        ),
                     shape = RoundedCornerShape(20.dp),
                     // 提醒是「之后要发生的事」：面板底色保持中性，色相交给描边与
                     // 里面的 chips（tertiary），和问题（primary）、回答（secondary）
@@ -350,7 +358,14 @@ private fun EditingBody(
         )
 
         Surface(
-            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, top = 4.dp)
+                .meteorDepth(
+                    level = MeteorDepthLevel.Control,
+                    shape = RoundedCornerShape(16.dp),
+                    tint = MaterialTheme.colorScheme.primary,
+                ),
             shape = RoundedCornerShape(16.dp),
             // 引用的是问题本身：和阅读态的问题卡同一套 primary 角色，
             // 下面的编辑器因此是「在回答它」而不是另一件事。
@@ -436,7 +451,13 @@ private fun EditingBody(
 @Composable
 private fun QuestionInfoCard(state: QuestionDetailUi) {
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .meteorDepth(
+                level = MeteorDepthLevel.Card,
+                shape = RoundedCornerShape(20.dp),
+                tint = MaterialTheme.colorScheme.primary,
+            ),
         shape = RoundedCornerShape(20.dp),
         // 问题是这一页的主体：primaryContainer 浅底 + primary 描边。
         // 回答（secondary）与提醒（tertiary）因此各自落在别的色相上。
@@ -475,7 +496,13 @@ private fun AnswerCard(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .meteorDepth(
+                level = MeteorDepthLevel.Control,
+                shape = RoundedCornerShape(20.dp),
+                tint = MaterialTheme.colorScheme.secondary,
+            ),
         shape = RoundedCornerShape(20.dp),
         // 回答是「已经写下的东西」：和列表页的回答预览同一套角色——
         // secondaryContainer 浅底 + onSecondaryContainer 墨色（contentColor 让
@@ -543,6 +570,11 @@ private fun PreviewChip(
     Surface(
         modifier = Modifier
             .height(36.dp)
+            .meteorDepth(
+                level = if (previewing) MeteorDepthLevel.Control else MeteorDepthLevel.Flat,
+                shape = RoundedCornerShape(18.dp),
+                tint = MaterialTheme.colorScheme.secondary,
+            )
             .clickable(enabled = enabled, onClick = onToggle),
         shape = RoundedCornerShape(18.dp),
         color = container,

@@ -22,6 +22,8 @@ android {
 }
 
 dependencies {
+    // 共享的阴影 / 层级 token（ADR-085）。
+    implementation(project(":core-ui"))
     api(project(":core-storage"))
     // Inline video/audio playback for `meteor://media/` blocks (ADR-052 §5 D,
     // ADR-055). The contract types (VideoPlayerCard, AudioPlayerCard) are used in

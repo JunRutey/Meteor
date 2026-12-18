@@ -22,6 +22,8 @@ android {
 }
 
 dependencies {
+    // 共享的阴影 / 层级 token（ADR-085）。
+    implementation(project(":core-ui"))
     // MediaKind / StoredMedia / MediaStore cross this module's public surface,
     // so the dependency is api, not implementation.
     api(project(":core-storage"))

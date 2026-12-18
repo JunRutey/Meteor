@@ -50,6 +50,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.meteor.memory.core.ui.MeteorDepthLevel
+import com.meteor.memory.core.ui.meteorDepth
 import com.meteor.memory.ui.decor.BackdropVariant
 import com.meteor.memory.ui.decor.MeteorBackdrop
 import com.meteor.memory.ui.theme.Accent
@@ -58,7 +60,6 @@ import com.meteor.memory.ui.theme.LocalAnimationsEnabled
 import com.meteor.memory.ui.theme.LocalMeteorHapticFeedback
 import com.meteor.memory.ui.theme.MeteorHapticKind
 import com.meteor.memory.ui.theme.MotionTokens
-import com.meteor.memory.ui.theme.meteorRaised
 
 /**
  * The shared visual vocabulary every screen is built from.
@@ -135,6 +136,12 @@ fun MeteorPage(
  * [accent] tints the hairline and adds a faint wash of that hue, which is how a
  * list of rows gets its colour without every row inventing a background. Pass
  * `null` for a neutral card.
+ *
+ * [depth] is the card's rung on the elevation ladder. The default lifts the
+ * card off the backdrop; a card *inside* another card passes
+ * [MeteorDepthLevel.Flat], because a shadow cast onto the card it already sits
+ * on only darkens that card — the nested shadows are exactly what made the
+ * birth-date page read as smudged.
  */
 @Composable
 fun MeteorCard(
@@ -142,6 +149,8 @@ fun MeteorCard(
     accent: Accent? = null,
     /** Tints the card with [accent]'s pastel; false keeps it a plain surface. */
     tinted: Boolean = false,
+    /** How far the card sits off the page; [MeteorDepthLevel.Flat] for nested tiles. */
+    depth: MeteorDepthLevel = MeteorDepthLevel.Card,
     shape: Shape = RoundedCornerShape(MeteorRadii.card),
     contentPadding: Dp = MeteorSpacing.lg,
     content: @Composable ColumnScope.() -> Unit,
@@ -154,11 +163,7 @@ fun MeteorCard(
     }
     val depthTint = accent?.base ?: scheme.primary
     Surface(
-        modifier = modifier.meteorRaised(
-            elevation = 2.dp,
-            shape = shape,
-            tint = depthTint,
-        ),
+        modifier = modifier.meteorDepth(level = depth, shape = shape, tint = depthTint),
         shape = shape,
         color = wash,
         border = BorderStroke(
@@ -239,8 +244,11 @@ fun MeteorChip(
     )
     Box(
         modifier = modifier
-            .meteorRaised(
-                elevation = if (selected) 2.dp else 1.dp,
+            // Only the selected chip is lifted: a filter row of ten chips that
+            // all cast a shadow is noise, while one lifted chip says "this is
+            // the active filter" without spending a colour on it.
+            .meteorDepth(
+                level = if (selected) MeteorDepthLevel.Control else MeteorDepthLevel.Flat,
                 shape = shape,
                 tint = tint.base,
             )
@@ -289,11 +297,7 @@ fun MeteorIconTile(
     val shape = RoundedCornerShape(size * 0.32f)
     Box(
         modifier = modifier
-            .meteorRaised(
-                elevation = 1.5.dp,
-                shape = shape,
-                tint = tint.base,
-            )
+            .meteorDepth(level = MeteorDepthLevel.Control, shape = shape, tint = tint.base)
             .size(size)
             .clip(shape)
             .background(tint.container),

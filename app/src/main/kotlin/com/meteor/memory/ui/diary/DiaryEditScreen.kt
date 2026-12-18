@@ -48,13 +48,14 @@ import com.meteor.memory.feature.editor.MediaBlockState
 import com.meteor.memory.feature.media.MediaPickerScreen
 import com.meteor.memory.feature.media.PickedMedia
 import com.meteor.memory.ui.components.MeteorChip
+import com.meteor.memory.core.ui.MeteorDepthLevel
+import com.meteor.memory.core.ui.meteorDepth
 import com.meteor.memory.ui.theme.Accent
 import com.meteor.memory.ui.theme.LocalAccents
 import com.meteor.memory.ui.theme.LocalAnimationsEnabled
 import com.meteor.memory.ui.theme.LocalMeteorHapticFeedback
 import com.meteor.memory.ui.theme.MeteorHapticKind
 import com.meteor.memory.ui.theme.MotionTokens
-import com.meteor.memory.ui.theme.meteorRaised
 import com.meteor.memory.feature.editor.R as EditorR
 
 /**
@@ -252,8 +253,8 @@ fun DiaryEditScreen(
                     .fillMaxWidth()
                     .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 20.dp)
                     .height(52.dp)
-                    .meteorRaised(
-                        elevation = 3.dp,
+                    .meteorDepth(
+                        level = MeteorDepthLevel.Control,
                         shape = RoundedCornerShape(26.dp),
                         tint = MaterialTheme.colorScheme.primary,
                     ),

@@ -22,6 +22,8 @@ android {
 }
 
 dependencies {
+    // 共享的阴影 / 层级 token（ADR-085）。
+    implementation(project(":core-ui"))
     // Records are read and the persona snapshot is written through the frozen
     // storage contract only; the AI module never touches keys or paths itself.
     api(project(":core-storage"))

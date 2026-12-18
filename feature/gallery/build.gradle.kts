@@ -22,6 +22,8 @@ android {
 }
 
 dependencies {
+    // 共享的阴影 / 层级 token（ADR-085）。
+    implementation(project(":core-ui"))
     // MediaThumb / VideoPlayerCard / AudioPlayerCard cross the grid and viewer.
     implementation(project(":feature-media"))
 

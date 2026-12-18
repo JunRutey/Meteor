@@ -43,6 +43,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.meteor.memory.core.ui.MeteorDepthLevel
+import com.meteor.memory.core.ui.meteorDepth
 import androidx.compose.ui.unit.sp
 
 /**
@@ -218,7 +220,16 @@ private fun FilterPill(
         label = "questionFilterBorder",
     )
     Surface(
-        modifier = Modifier.height(30.dp).clickable(onClick = onClick),
+        modifier = Modifier
+            .height(30.dp)
+            // The active filter is the one that lifts; the rest stay flat so the
+            // row reads as a set of options rather than as a stack of buttons.
+            .meteorDepth(
+                level = if (selected) MeteorDepthLevel.Control else MeteorDepthLevel.Flat,
+                shape = shape,
+                tint = MaterialTheme.colorScheme.primary,
+            )
+            .clickable(onClick = onClick),
         shape = shape,
         color = container,
         border = BorderStroke(1.dp, border),
@@ -253,7 +264,14 @@ private fun QuestionCard(
     val answerPreview = row.answerPreview
 
     Surface(
-        modifier = modifier.fillMaxWidth().clickable(onClick = onOpen),
+        modifier = modifier
+            .fillMaxWidth()
+            .meteorDepth(
+                level = MeteorDepthLevel.Control,
+                shape = RoundedCornerShape(20.dp),
+                tint = MaterialTheme.colorScheme.primary,
+            )
+            .clickable(onClick = onOpen),
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -355,7 +373,13 @@ private fun EmptyQuestions(
         },
     ) {
         Surface(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .meteorDepth(
+                    level = MeteorDepthLevel.Card,
+                    shape = RoundedCornerShape(20.dp),
+                    tint = MaterialTheme.colorScheme.primary,
+                ),
             shape = RoundedCornerShape(20.dp),
             color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
