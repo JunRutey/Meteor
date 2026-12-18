@@ -19,11 +19,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 import javax.inject.Inject
 
 /** 只读预览，不写任何东西。 */
@@ -32,7 +28,7 @@ data class DiaryPreviewState(
     val date: LocalDate,
     /** 写于日记当天时页头日期后展示的时间（HH:mm）；补写或还没写时为空。 */
     val sameDayTimeLabel: String? = null,
-    /** 时间水印用的写入时刻（`yyyy-MM-dd HH:mm`），分享图右下角展示。 */
+    /** 分享图右下角的时间水印：日记日期，仅当天写的追加 `HH:mm`。 */
     val watermarkLabel: String? = null,
     val body: String = "",
     val exists: Boolean = false,
@@ -67,7 +63,9 @@ class DiaryPreviewViewModel @Inject constructor(
                     sameDayTimeLabel = writtenAt?.let { stamp ->
                         DiaryDates.sameDayTimeLabel(date, stamp)
                     },
-                    watermarkLabel = writtenAt?.let(::formatWatermark),
+                    watermarkLabel = writtenAt?.let { stamp ->
+                        DiaryDates.shareWatermarkLabel(date, stamp)
+                    },
                     body = document?.body.orEmpty(),
                     exists = document != null,
                     loading = false,
@@ -107,12 +105,6 @@ class DiaryPreviewViewModel @Inject constructor(
             _state.update { it.copy(mediaBlocks = it.mediaBlocks + states) }
         }
     }
-
-    /** 水印固定用数字格式，与正文里的 `meteor-sig` 时间戳同一种气质。 */
-    private fun formatWatermark(instant: Instant): String =
-        DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", Locale.ROOT)
-            .withZone(ZoneId.systemDefault())
-            .format(instant)
 
     companion object {
         const val ARG_DATE = "date"

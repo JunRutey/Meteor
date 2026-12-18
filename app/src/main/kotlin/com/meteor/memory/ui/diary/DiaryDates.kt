@@ -40,5 +40,19 @@ internal object DiaryDates {
         TIME_FORMATTER.withZone(zone).format(writtenAt)
     }
 
+    /**
+     * 分享图右下角的时间水印：始终是日记所属那天的 `yyyy-MM-dd`，只有当天写的
+     * 才追加 `HH:mm`。与页头共用 [sameDayTimeLabel] 的判定，补写不显示具体时间，
+     * 也不会把补写那天的日期写进水印。
+     */
+    fun shareWatermarkLabel(
+        diaryDay: LocalDate,
+        writtenAt: Instant,
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): String {
+        val time = sameDayTimeLabel(diaryDay, writtenAt, zone)
+        return if (time == null) diaryDay.toString() else "$diaryDay $time"
+    }
+
     private val TIME_FORMATTER = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
 }

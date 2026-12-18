@@ -23,6 +23,7 @@ object SettingsSnapshotCodec {
         put(KEY_PALETTE_ID, settings.paletteId)
         put(KEY_DYNAMIC_FLOW, settings.dynamicFlowEnabled)
         put(KEY_ANIMATIONS, settings.animationsEnabled)
+        put(KEY_HAPTICS, settings.hapticsEnabled)
         put(KEY_FONT_SCALE, settings.fontScale.name)
         put(KEY_HIDE_STATUS_BAR, settings.hideStatusBar)
         put(KEY_VERBOSE_LOGGING, settings.verboseLogging)
@@ -69,6 +70,7 @@ object SettingsSnapshotCodec {
                 ?: defaults.paletteId,
             dynamicFlowEnabled = root.optBoolean(KEY_DYNAMIC_FLOW, defaults.dynamicFlowEnabled),
             animationsEnabled = root.optBoolean(KEY_ANIMATIONS, defaults.animationsEnabled),
+            hapticsEnabled = root.optBoolean(KEY_HAPTICS, defaults.hapticsEnabled),
             fontScale = enumOrDefault(root.optString(KEY_FONT_SCALE), defaults.fontScale),
             hideStatusBar = root.optBoolean(KEY_HIDE_STATUS_BAR, defaults.hideStatusBar),
             verboseLogging = root.optBoolean(KEY_VERBOSE_LOGGING, defaults.verboseLogging),
@@ -151,6 +153,7 @@ object SettingsSnapshotCodec {
     private const val KEY_PALETTE_ID = "paletteId"
     private const val KEY_DYNAMIC_FLOW = "dynamicFlowEnabled"
     private const val KEY_ANIMATIONS = "animationsEnabled"
+    private const val KEY_HAPTICS = "hapticsEnabled"
     private const val KEY_FONT_SCALE = "fontScale"
     private const val KEY_HIDE_STATUS_BAR = "hideStatusBar"
     private const val KEY_VERBOSE_LOGGING = "verboseLogging"

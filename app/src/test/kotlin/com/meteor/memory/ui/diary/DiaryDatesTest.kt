@@ -110,6 +110,38 @@ class DiaryDatesTest {
         )
     }
 
+    @Test
+    fun `share watermark follows the same day rule as the header`() {
+        val sameDay = Instant.parse("2026-11-21T00:44:00Z") // +08 → 11-21 08:44
+        assertEquals(
+            "2026-11-21 08:44",
+            DiaryDates.shareWatermarkLabel(LocalDate.parse("2026-11-21"), sameDay, zone),
+        )
+
+        val backfilled = Instant.parse("2026-11-21T16:44:00Z") // +08 → 11-22 00:44
+        assertEquals(
+            "2026-11-21",
+            DiaryDates.shareWatermarkLabel(LocalDate.parse("2026-11-21"), backfilled, zone),
+        )
+    }
+
+    @Test
+    fun `share watermark uses the diary day and local time across midnight`() {
+        val writtenAt = Instant.parse("2026-11-03T16:30:00Z") // +08 → 11-04 00:30
+        assertEquals(
+            "2026-11-03",
+            DiaryDates.shareWatermarkLabel(LocalDate.parse("2026-11-03"), writtenAt, zone),
+        )
+        assertEquals(
+            "2026-11-03 16:30",
+            DiaryDates.shareWatermarkLabel(
+                LocalDate.parse("2026-11-03"),
+                writtenAt,
+                ZoneId.of("UTC"),
+            ),
+        )
+    }
+
     private fun document(timestamp: Instant, signedAt: Instant?): Document = Document(
         file = File("2026-11-03.md"),
         personId = null,

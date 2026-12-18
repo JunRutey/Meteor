@@ -1224,6 +1224,7 @@ fun MeteorNavHost(
                 settings = settings,
                 onDynamicColorChanged = viewModel::setDynamicColor,
                 onAnimationsChanged = viewModel::setAnimationsEnabled,
+                onHapticsChanged = viewModel::setHapticsEnabled,
                 onHideStatusBarChanged = viewModel::setHideStatusBar,
                 paletteOptions = rememberPaletteOptions(),
                 onPaletteChanged = viewModel::setPaletteIdAndDisableDynamicColor,

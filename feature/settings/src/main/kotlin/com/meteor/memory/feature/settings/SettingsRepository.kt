@@ -31,6 +31,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
                 ?: AppSettings.DEFAULT_PALETTE_ID,
             dynamicFlowEnabled = prefs[KEY_DYNAMIC_FLOW] ?: false,
             animationsEnabled = prefs[KEY_ANIMATIONS] ?: true,
+            hapticsEnabled = prefs[KEY_HAPTICS] ?: true,
             fontScale = prefs[KEY_FONT_SCALE]?.let { runCatching { FontScale.valueOf(it) }.getOrNull() }
                 ?: FontScale.SYSTEM,
             hideStatusBar = prefs[KEY_HIDE_STATUS_BAR] ?: false,
@@ -105,6 +106,8 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
     suspend fun setDynamicFlowEnabled(enabled: Boolean) = store.edit { it[KEY_DYNAMIC_FLOW] = enabled }
 
     suspend fun setAnimationsEnabled(enabled: Boolean) = store.edit { it[KEY_ANIMATIONS] = enabled }
+
+    suspend fun setHapticsEnabled(enabled: Boolean) = store.edit { it[KEY_HAPTICS] = enabled }
 
     suspend fun setFontScale(scale: FontScale) = store.edit { it[KEY_FONT_SCALE] = scale.name }
 
@@ -335,6 +338,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         prefs[KEY_PALETTE_ID] = snapshot.paletteId
         prefs[KEY_DYNAMIC_FLOW] = snapshot.dynamicFlowEnabled
         prefs[KEY_ANIMATIONS] = snapshot.animationsEnabled
+        prefs[KEY_HAPTICS] = snapshot.hapticsEnabled
         prefs[KEY_FONT_SCALE] = snapshot.fontScale.name
         prefs[KEY_HIDE_STATUS_BAR] = snapshot.hideStatusBar
         prefs[KEY_VERBOSE_LOGGING] = snapshot.verboseLogging
@@ -378,6 +382,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         val KEY_PALETTE_ID = stringPreferencesKey("palette_id")
         val KEY_DYNAMIC_FLOW = booleanPreferencesKey("dynamic_flow_enabled")
         val KEY_ANIMATIONS = booleanPreferencesKey("animations_enabled")
+        val KEY_HAPTICS = booleanPreferencesKey("haptics_enabled")
         val KEY_FONT_SCALE = stringPreferencesKey("font_scale")
         val KEY_HIDE_STATUS_BAR = booleanPreferencesKey("hide_status_bar")
         val KEY_APP_LOCK = booleanPreferencesKey("app_lock_enabled")

@@ -6,6 +6,7 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.fadeIn
@@ -69,7 +70,10 @@ import com.meteor.memory.ui.components.MeteorRadii
 import com.meteor.memory.ui.components.MeteorSpacing
 import com.meteor.memory.ui.theme.Accent
 import com.meteor.memory.ui.theme.LocalAccents
+import com.meteor.memory.ui.theme.LocalMeteorHapticFeedback
+import com.meteor.memory.ui.theme.MeteorHapticKind
 import com.meteor.memory.ui.theme.MotionTokens
+import com.meteor.memory.ui.theme.meteorRaised
 
 @Composable
 fun HomeTabsScreen(
@@ -337,6 +341,8 @@ private fun HomeTabItem(
 ) {
     // The pill's colour and the glyph's tint read the same spec, so the glyph
     // never arrives before the tile it sits on.
+    val haptics = LocalMeteorHapticFeedback.current
+    val pillShape = RoundedCornerShape(14.dp)
     val tint by animateColorAsState(
         targetValue = if (selected) {
             accent.base
@@ -354,6 +360,11 @@ private fun HomeTabItem(
         },
         animationSpec = if (animationsEnabled) MotionTokens.state() else snap(),
         label = "tab-pill",
+    )
+    val pillElevation by animateDpAsState(
+        targetValue = if (selected) 2.dp else 0.dp,
+        animationSpec = if (animationsEnabled) MotionTokens.state() else snap(),
+        label = "tab-pill-elevation",
     )
     // The selected glyph is drawn a little larger: colour alone would leave the
     // state invisible to anyone who cannot distinguish the two hues.
@@ -388,7 +399,10 @@ private fun HomeTabItem(
                 // selection change is the feedback here.
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-                onClick = onClick,
+                onClick = {
+                    haptics.perform(MeteorHapticKind.Toggle)
+                    onClick()
+                },
                 role = Role.Tab,
             )
             .semantics { contentDescription = label },
@@ -399,10 +413,15 @@ private fun HomeTabItem(
             Modifier
                 .padding(bottom = 4.dp)
                 .size(width = 56.dp, height = 28.dp)
-                .clip(RoundedCornerShape(14.dp))
+                .meteorRaised(
+                    elevation = pillElevation,
+                    shape = pillShape,
+                    tint = accent.base,
+                )
+                .clip(pillShape)
                 .background(
                     color = pillColor,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = pillShape,
                 ),
             contentAlignment = Alignment.Center,
         ) {

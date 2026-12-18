@@ -30,6 +30,11 @@ data class AppSettings(
      */
     val dynamicFlowEnabled: Boolean = false,
     val animationsEnabled: Boolean = true,
+    /**
+     * 触感反馈：轻触、切换、确认与失败时的轻微震动。默认开启；系统里关掉
+     * 触感或静音模式时仍以系统为准，这里只提供应用内的独立开关。
+     */
+    val hapticsEnabled: Boolean = true,
     val fontScale: FontScale = FontScale.SYSTEM,
     /**
      * Draws the app edge-to-edge without the system status bar (1.7.2).
