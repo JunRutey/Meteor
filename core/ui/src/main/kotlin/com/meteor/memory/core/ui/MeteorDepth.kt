@@ -172,9 +172,9 @@ private class MeteorShadowPainter {
         val sigma = with(scope) { layer.sigma.toPx() }
         if (sigma <= 0f) return
         if (sigma != sigmaPx) {
-            paint.maskFilter = android.graphics.MaskFilter.MakeBlur(
-                android.graphics.BlurMaskFilter.Blur.NORMAL,
+            paint.maskFilter = android.graphics.BlurMaskFilter(
                 sigma,
+                android.graphics.BlurMaskFilter.Blur.NORMAL,
             )
             sigmaPx = sigma
         }
