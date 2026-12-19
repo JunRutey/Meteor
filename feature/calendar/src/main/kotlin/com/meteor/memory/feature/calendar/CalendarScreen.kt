@@ -8,9 +8,10 @@ import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
@@ -33,12 +34,14 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
@@ -61,6 +64,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -122,6 +126,10 @@ private object CalendarMotion {
 
     /** MotionTokens.state()：留在屏上的控件改颜色，200 ms、无过冲。 */
     fun <T> state(): TweenSpec<T> = tween(durationMillis = 200, easing = FastOutSlowInEasing)
+
+    /** MotionTokens.slide()：心情叠层上下流转，300 ms、强调减速。 */
+    fun <T> slide(): TweenSpec<T> =
+        tween(durationMillis = 300, easing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f))
 
     /** MotionTokens.exit()：退场比进场短，150 ms、加速离开。 */
     fun <T> exit(): TweenSpec<T> = tween(durationMillis = 150, easing = FastOutLinearInEasing)
@@ -195,10 +203,11 @@ private const val HUE_COUNT = CalendarRules.HUE_COUNT
 /** 日格高度（设计稿 `docs/design/home.html`）。选中指示块与格子共用这一个值。 */
 private val DAY_CELL_HEIGHT = 52.dp
 
-/** 多心情叠层留给背景卡片向右下错位的空间。 */
+/** 多心情横向叠层：20dp 主表情 + 左右各 4dp 的邻项露边。 */
 private val MOOD_STACK_WIDTH = 28.dp
-private val MOOD_STACK_HEIGHT = 26.dp
-private val MOOD_BADGE_SIZE = 22.dp
+private val MOOD_STACK_HEIGHT = 22.dp
+private val MOOD_FACE_SIZE = 20.dp
+private val MOOD_PEEK_WIDTH = 5.dp
 
 /**
  * 选中日指示块的阴影强度：比普通 `Card` 更实，但仍远低于「脏」。
@@ -870,11 +879,12 @@ private fun LayoutCoordinates?.isVisibleIn(view: View): Boolean {
 }
 
 /**
- * 一天的心情叠成一副小卡片：只让最前面那张露出表情，后面最多两张各向右下错开一点。
+ * 一天的心情横向叠放：正中只完整显示一个表情，左右邻项各只露出最外侧 4dp。
  *
- * 多选时按 [CalendarMotion.MOOD_CAROUSEL_MILLIS] 轮换前景心情；前景以小弹簧从叠层里
- * 浮起，旧表情缩短为退场淡出。动画关闭、应用退到后台或日格滚出窗口时停在当前心情。
- * 表情变化仅用于视觉，完整日期与全部心情由 [DayCell] 的语义节点一次读出。
+ * 表情不带圆底或描边。多选时按 [CalendarMotion.MOOD_CAROUSEL_MILLIS] 轮换中心心情：
+ * 旧的一组向上滑出、新的一组从下向上滑入，左右邻项也跟着循环换位。动画关闭、应用退到
+ * 后台或日格滚出窗口时停在当前心情。表情变化仅用于视觉，完整日期与全部心情由
+ * [DayCell] 的语义节点一次读出。
  */
 @Composable
 private fun MoodStack(
@@ -897,76 +907,127 @@ private fun MoodStack(
         }
     }
 
-    Box(
+    MoodStackViewport(
+        moods = moods,
+        frontIndex = frontIndex,
+        animationsEnabled = animationsEnabled,
         modifier = Modifier
-            .size(MOOD_STACK_WIDTH, MOOD_STACK_HEIGHT)
             .onGloballyPositioned { coordinates.value = it }
             .clearAndSetSemantics { },
-        contentAlignment = Alignment.Center,
-    ) {
-        // 从最底层往最近一层画，前景永远盖在最上面；背景卡不放表情，只露边。
-        for (depth in moods.lastIndex downTo 1) {
-            val backFill = when (depth) {
-                1 -> MaterialTheme.colorScheme.secondaryContainer
-                else -> MaterialTheme.colorScheme.tertiaryContainer
-            }
-            Box(
-                modifier = Modifier
-                    .size(MOOD_BADGE_SIZE)
-                    .offset(x = (depth * 2).dp, y = (depth * 1.5).dp)
-                    .scale(1f - depth * 0.08f)
-                    .background(backFill, CircleShape)
-                    .border(
-                        1.dp,
-                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
-                        CircleShape,
-                    ),
+    )
+}
+
+/**
+ * 当前这一帧的横向叠层：左邻项、主表情、右邻项。
+ *
+ * 邻项不是缩小卡片，而是同一个原始表情：各自被裁进外侧 5dp 的窄条里，窄条有 1dp
+ * 压在中央表情框下，所以既与主表情重叠，又不会透过其透明区域显影，也不需要任何底色
+ * 或描边来遮挡。
+ */
+@Composable
+private fun MoodStackContent(
+    moods: List<Mood>,
+    front: Int,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+        if (moods.size > 1) {
+            val previous = if (front == 0) moods.lastIndex else front - 1
+            val next = (front + 1) % moods.size
+            MoodPeek(mood = moods[previous], leftSide = true)
+            MoodPeek(mood = moods[next], leftSide = false)
+        }
+        Box(
+            modifier = Modifier.size(MOOD_FACE_SIZE),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = moods[front].emoji(),
+                fontSize = 15.sp,
+                lineHeight = 20.sp,
+                maxLines = 1,
             )
         }
+    }
+}
 
-        AnimatedContent(
-            targetState = moods[frontIndex.coerceIn(0, moods.lastIndex)],
-            transitionSpec = {
-                if (!animationsEnabled || moods.size <= 1) {
-                    EnterTransition.None togetherWith ExitTransition.None
-                } else {
-                    val enter =
-                        fadeIn(animationSpec = CalendarMotion.state()) +
-                            scaleIn(
-                                initialScale = 0.72f,
-                                animationSpec = CalendarMotion.bouncy(),
-                            )
-                    val exit =
-                        fadeOut(animationSpec = CalendarMotion.exit()) +
-                            scaleOut(
-                                targetScale = 0.84f,
-                                animationSpec = CalendarMotion.state(),
-                            )
-                    enter togetherWith exit using SizeTransform(clip = false)
-                }
-            },
-            modifier = Modifier.size(MOOD_BADGE_SIZE),
-            contentKey = { it },
-            label = "moodStackCarousel",
-        ) { mood ->
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape)
-                    .border(
-                        1.dp,
-                        MaterialTheme.colorScheme.outlineVariant,
-                        CircleShape,
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = mood.emoji(),
-                    fontSize = 13.sp,
-                    lineHeight = 14.sp,
+/** 把相邻心情裁成只露外侧窄边的条；没有圆底、没有描边，只留表情本身。 */
+@Composable
+private fun BoxScope.MoodPeek(
+    mood: Mood,
+    leftSide: Boolean,
+) {
+    Box(
+        modifier = Modifier
+            .align(if (leftSide) Alignment.CenterStart else Alignment.CenterEnd)
+            .width(MOOD_PEEK_WIDTH)
+            .fillMaxHeight()
+            .clipToBounds(),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Box(
+            modifier = Modifier
+                .offset(
+                    x = if (leftSide) 0.dp else -(MOOD_FACE_SIZE - MOOD_PEEK_WIDTH),
                 )
-            }
+                .size(MOOD_FACE_SIZE)
+                .alpha(0.62f),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = mood.emoji(),
+                fontSize = 15.sp,
+                lineHeight = 20.sp,
+                maxLines = 1,
+            )
         }
+    }
+}
+
+/**
+ * 多心情日格的轮播视口。
+ *
+ * 轮换时整组叠层像垂直转盘：旧中心向上滑出，新中心从下方滑入，二者用同一方向衔接，
+ * 避免交叉淡入造成的“多张表情同时出现”。整个视口裁到 28×22dp，只有当前帧的一整张
+ * 表情和两条邻项窄边可见；外层轮询只改 [frontIndex]，不碰存储顺序。
+ */
+@Composable
+private fun MoodStackViewport(
+    moods: List<Mood>,
+    frontIndex: Int,
+    animationsEnabled: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    AnimatedContent(
+        targetState = frontIndex.coerceIn(0, moods.lastIndex),
+        transitionSpec = {
+            if (!animationsEnabled || moods.size <= 1) {
+                EnterTransition.None togetherWith ExitTransition.None
+            } else {
+                val enter =
+                    slideInVertically(
+                        animationSpec = CalendarMotion.slide(),
+                        initialOffsetY = { height -> height },
+                    ) + fadeIn(animationSpec = CalendarMotion.state())
+                val exit =
+                    slideOutVertically(
+                        animationSpec = CalendarMotion.exit(),
+                        targetOffsetY = { height -> -height },
+                    ) + fadeOut(animationSpec = CalendarMotion.exit())
+                enter togetherWith exit using SizeTransform(clip = false)
+            }
+        },
+        modifier = modifier
+            .size(MOOD_STACK_WIDTH, MOOD_STACK_HEIGHT)
+            .clipToBounds(),
+        contentKey = { it },
+        label = "moodStackCarousel",
+    ) { index ->
+        MoodStackContent(
+            moods = moods,
+            front = index,
+            modifier = Modifier.fillMaxSize(),
+        )
     }
 }
 

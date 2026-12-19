@@ -918,9 +918,10 @@ feature 内需要同样的时长时，用同值常量并在注释里说明来源
 ### §15.3 动效纪律
 
 - 无限动画（spinner、shimmer）必须能"离屏即停"，否则是常驻耗电源。
-- 日历日格的多心情叠层每 `MotionTokens.MoodCarouselMillis`（2.8 s）轮换一张前景表情，
-  后面最多两张只露出错开的卡片边。它受 `animationsEnabled`、生命周期 `STARTED` 与日格窗口
-  可见性三重门控；关掉动效、退到后台或滚出窗口时停在当前心情，不创建动画时钟。
+- 日历日格的多心情叠层每 `MotionTokens.MoodCarouselMillis`（2.8 s）轮换中心表情，
+  表情不带圆底或描边，左右相邻心情只露出外侧窄边；轮换时整组叠层上下滑动衔接。它受
+  `animationsEnabled`、生命周期 `STARTED` 与日格窗口可见性三重门控；关掉动效、退到后台
+  或滚出窗口时停在当前心情，不创建动画时钟。
 - 列表用 `Modifier.animateItem()`（LazyItemScope 的成员，**不是可 import 的扩展**）。
 - Lazy 列表的 `key` **不得包含下标**——插入一项会让其后所有 key 失效。
 - 新增动画先问：它是否受 `LocalAnimationsEnabled` 约束？
