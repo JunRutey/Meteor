@@ -1372,6 +1372,10 @@ fun MeteorNavHost(
             val settings by viewModel.settings.collectAsStateWithLifecycle()
             val notificationsAllowed by viewModel.notificationsAllowed
                 .collectAsStateWithLifecycle()
+            val dailyReminderAllowed by viewModel.dailyReminderAllowed
+                .collectAsStateWithLifecycle()
+            val questionReminderAllowed by viewModel.questionReminderAllowed
+                .collectAsStateWithLifecycle()
             val canScheduleExactAlarms by viewModel.canScheduleExactAlarms
                 .collectAsStateWithLifecycle()
 
@@ -1380,7 +1384,12 @@ fun MeteorNavHost(
             NotificationSettingsScreen(
                 settings = settings,
                 notificationsAllowed = notificationsAllowed,
+                dailyReminderAllowed = dailyReminderAllowed,
+                questionReminderAllowed = questionReminderAllowed,
                 canScheduleExactAlarms = canScheduleExactAlarms,
+                onHeadsUpNotificationsEnabledChanged = { enabled ->
+                    hapticToggle { viewModel.setHeadsUpNotificationsEnabled(enabled) }
+                },
                 onDiaryReminderEnabledChanged = { enabled ->
                     hapticToggle { viewModel.setDiaryReminderEnabled(enabled) }
                 },
@@ -1390,8 +1399,17 @@ fun MeteorNavHost(
                 onUpdateNotificationEnabledChanged = { enabled ->
                     hapticToggle { viewModel.setUpdateNotificationEnabled(enabled) }
                 },
+                onOpenDailyReminderSettings = {
+                    hapticTap { viewModel.openDailyReminderNotificationSettings() }
+                },
+                onOpenQuestionReminderSettings = {
+                    hapticTap { viewModel.openQuestionReminderNotificationSettings() }
+                },
                 onOpenExactAlarmSettings = {
                     hapticTap { viewModel.openExactAlarmSettings() }
+                },
+                onOpenBackgroundRestrictionSettings = {
+                    hapticTap { viewModel.openBackgroundRestrictionSettings() }
                 },
                 onOpenNotificationSettings = {
                     hapticTap { viewModel.openNotificationSettings() }

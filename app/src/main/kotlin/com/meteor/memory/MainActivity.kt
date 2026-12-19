@@ -11,7 +11,7 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import com.meteor.memory.core.log.AppLog
 import com.meteor.memory.feature.settings.SettingsRepository
-import com.meteor.memory.system.AndroidNotificationFeature
+import com.meteor.memory.system.NotificationContract
 import com.meteor.memory.ui.MeteorRoot
 import com.meteor.memory.ui.question.QuestionOpenRequest
 import com.meteor.memory.update.UpdateNotificationRequest
@@ -161,9 +161,11 @@ class MainActivity : FragmentActivity() {
     private fun handleNotificationIntent(intent: Intent?) {
         val notificationIntent = intent ?: return
         when (notificationIntent.action) {
-            AndroidNotificationFeature.ACTION_OPEN_QUESTION -> {
+            NotificationContract.ACTION_OPEN_QUESTION -> {
                 val questionId =
-                    notificationIntent.getStringExtra(AndroidNotificationFeature.EXTRA_QUESTION_ID)
+                    notificationIntent.getStringExtra(NotificationContract.EXTRA_QUESTION_ID)
+                        ?.takeIf { it.isNotBlank() }
+                        ?: NotificationContract.questionIdFrom(notificationIntent.data)
                 if (questionId.isNullOrBlank()) {
                     appLog.warn(TAG, "reminder tap without a question id")
                     return
@@ -171,7 +173,7 @@ class MainActivity : FragmentActivity() {
                 appLog.info(TAG, "reminder tap opened question")
                 questionOpenRequest.request(questionId)
             }
-            AndroidNotificationFeature.ACTION_OPEN_UPDATE -> {
+            NotificationContract.ACTION_OPEN_UPDATE -> {
                 appLog.info(TAG, "update notification tapped")
                 updateNotificationRequest.request()
             }

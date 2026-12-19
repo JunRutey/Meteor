@@ -36,6 +36,7 @@ object SettingsSnapshotCodec {
         // who opted into prereleases on one phone wants the same on the next.
         put(KEY_UPDATE_CHANNEL, settings.updateChannel.name)
         put(KEY_NOTIFICATIONS_ENABLED, settings.notificationsEnabled)
+        put(KEY_HEADS_UP_NOTIFICATIONS_ENABLED, settings.headsUpNotificationsEnabled)
         put(KEY_DIARY_REMINDER_ENABLED, settings.diaryReminderEnabled)
         put(KEY_QUESTION_REMINDER_ENABLED, settings.questionReminderEnabled)
         put(KEY_UPDATE_NOTIFICATION_ENABLED, settings.updateNotificationEnabled)
@@ -89,6 +90,10 @@ object SettingsSnapshotCodec {
                 defaults.updateChannel,
             ),
             notificationsEnabled = root.optBoolean(KEY_NOTIFICATIONS_ENABLED, defaults.notificationsEnabled),
+            headsUpNotificationsEnabled = root.optBoolean(
+                KEY_HEADS_UP_NOTIFICATIONS_ENABLED,
+                defaults.headsUpNotificationsEnabled,
+            ),
             diaryReminderEnabled =
                 root.optBoolean(KEY_DIARY_REMINDER_ENABLED, defaults.diaryReminderEnabled),
             questionReminderEnabled =
@@ -171,6 +176,7 @@ object SettingsSnapshotCodec {
     private const val KEY_AUTO_CHECK_FOR_UPDATES = "autoCheckForUpdates"
     private const val KEY_UPDATE_CHANNEL = "updateChannel"
     private const val KEY_NOTIFICATIONS_ENABLED = "notificationsEnabled"
+    private const val KEY_HEADS_UP_NOTIFICATIONS_ENABLED = "headsUpNotificationsEnabled"
     private const val KEY_DIARY_REMINDER_ENABLED = "diaryReminderEnabled"
     private const val KEY_QUESTION_REMINDER_ENABLED = "questionReminderEnabled"
     private const val KEY_UPDATE_NOTIFICATION_ENABLED = "updateNotificationEnabled"

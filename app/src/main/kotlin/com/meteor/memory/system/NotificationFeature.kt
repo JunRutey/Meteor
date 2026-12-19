@@ -13,7 +13,17 @@ interface NotificationFeature {
     fun canPostQuestionReminder(): Boolean
     fun canScheduleExactAlarms(): Boolean
     fun openNotificationSettings()
+    /** Opens the system channel page used by the current heads-up choice. */
+    fun openDailyReminderNotificationSettings()
+    fun openQuestionReminderNotificationSettings()
     fun openExactAlarmSettings()
+    /**
+     * Opens the system battery-optimisation list. HyperOS, MIUI and other OEM
+     * builds may additionally require their own autostart permission; there is
+     * no public API for that switch, so the UI explains it instead of invoking
+     * a private vendor activity.
+     */
+    fun openBackgroundRestrictionSettings()
     suspend fun syncReminder()
     suspend fun handleReminderAlarm()
 
