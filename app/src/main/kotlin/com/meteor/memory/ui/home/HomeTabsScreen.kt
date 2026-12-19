@@ -6,7 +6,6 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.fadeIn
@@ -19,7 +18,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -33,7 +31,7 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -54,6 +53,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
@@ -70,24 +70,48 @@ import com.meteor.memory.core.ui.meteorBackdropSource
 import com.meteor.memory.core.ui.rememberMeteorBackdropState
 import com.meteor.memory.feature.calendar.CalendarHeader
 import com.meteor.memory.ui.components.MeteorFloatingBar
-import com.meteor.memory.ui.components.MeteorRadii
 import com.meteor.memory.ui.components.MeteorSpacing
 import com.meteor.memory.ui.theme.Accent
 import com.meteor.memory.ui.theme.LocalAccents
 import com.meteor.memory.ui.theme.LocalMeteorHapticFeedback
 import com.meteor.memory.ui.theme.MeteorHapticKind
 import com.meteor.memory.ui.theme.MotionTokens
+import kotlin.math.roundToInt
 
-/** The floating bar's own height; its content decides nothing about the surface. */
-private val HomeTabBarHeight = 68.dp
+/** The floating capsule's height. It is a capsule, so its radius is half of this. */
+private val FloatingBarHeight = 76.dp
+
+/** Between the capsule's outline and the selection pill inside it. */
+private val FloatingBarPadding = 8.dp
 
 /**
- * What the tab content has to leave free at the bottom of the page: the bar,
- * the gap it hangs off the screen edge by, and a little air above it. Content
- * scrolls *under* the bar, so a scroll container that ends with less than this
- * leaves its last item hidden behind it.
+ * One tab's width in the capsule. Two of them plus the padding is the whole
+ * bar, so the bar is 224dp wide whatever the labels say — a fixed width is also
+ * what keeps a long label from being cut off by the row's intrinsic width.
  */
-private val HomeTabBarInset = HomeTabBarHeight + MeteorSpacing.md + MeteorSpacing.sm
+private val FloatingTabWidth = 104.dp
+
+/**
+ * What the tab content has to leave free at the bottom of the page when the bar
+ * floats: the capsule, the gap it hangs off the screen edge by, and a little
+ * air above it. Content scrolls *under* the floating bar, so a scroll container
+ * that ends with less than this leaves its last item hidden behind it. The
+ * docked bar sits below the content and needs nothing.
+ */
+private val FloatingBarInset = FloatingBarHeight + MeteorSpacing.md + MeteorSpacing.sm
+
+/** The docked bar's height; it is the bottom edge of the page. */
+private val DockedBarHeight = 72.dp
+
+/** Between the docked bar's top hairline and the selection pill inside it. */
+private val DockedBarPadding = 6.dp
+
+/**
+ * The selection pill's width in the docked bar, where a tab is as wide as the
+ * page allows. The control itself is this wide too, so the press wash and the
+ * pill share one outline.
+ */
+private val DockedPillWidth = 84.dp
 
 @Composable
 fun HomeTabsScreen(
@@ -101,10 +125,15 @@ fun HomeTabsScreen(
     onOpenAi: (() -> Unit)?,
     selectedTab: Int,
     onSelectTab: (Int) -> Unit,
-    /** The life tab, given the space [HomeTabBarInset] that the floating bar covers. */
+    /** The life tab, given the space the floating bar covers at the bottom (0 when docked). */
     lifeContent: @Composable (Dp) -> Unit,
-    /** The diary tab, given the space [HomeTabBarInset] that the floating bar covers. */
+    /** The diary tab, given the space the floating bar covers at the bottom (0 when docked). */
     diaryContent: @Composable (Dp) -> Unit,
+    /**
+     * 悬浮底栏: the bar floats over the content as a capsule; off, it is docked
+     * to the bottom of the page and the content stops above it.
+     */
+    floatingTabBar: Boolean = true,
     animationsEnabled: Boolean = true,
     drawerOrder: List<String> = DEFAULT_DRAWER_ORDER,
     drawerVisibleItems: Set<String> = DEFAULT_DRAWER_VISIBLE_ITEMS,
@@ -185,23 +214,39 @@ fun HomeTabsScreen(
                     label = "home-tab",
                 ) { tab ->
                     tabStateHolder.SaveableStateProvider(tab) {
-                        if (tab == 0) lifeContent(HomeTabBarInset) else diaryContent(HomeTabBarInset)
+                        val inset = if (floatingTabBar) FloatingBarInset else 0.dp
+                        if (tab == 0) lifeContent(inset) else diaryContent(inset)
                     }
                 }
             }
+            // Docked, the bar is the last row of the page: nothing scrolls
+            // under it and nothing has to be padded out of its way.
+            if (!floatingTabBar) {
+                HomeTabBar(
+                    floating = false,
+                    selectedTab = selectedTab,
+                    onSelect = onSelectTab,
+                    animationsEnabled = animationsEnabled,
+                    backdrop = backdrop,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
 
-        // The bar is a sibling of the page, not the last row of it: it floats over
-        // the content, which scrolls underneath and reserves [HomeTabBarInset] of
-        // room at its end. Being on top of the content is also what gives the blur
-        // something to show.
-        HomeTabBar(
-            selectedTab = selectedTab,
-            onSelect = onSelectTab,
-            animationsEnabled = animationsEnabled,
-            backdrop = backdrop,
-            modifier = Modifier.align(Alignment.BottomCenter),
-        )
+        // Floating, the bar is a sibling of the page rather than its last row: it
+        // sits over the content, which scrolls underneath and reserves
+        // [FloatingBarInset] of room at its end. Being on top of the content is
+        // also what gives the blur something to show.
+        if (floatingTabBar) {
+            HomeTabBar(
+                floating = true,
+                selectedTab = selectedTab,
+                onSelect = onSelectTab,
+                animationsEnabled = animationsEnabled,
+                backdrop = backdrop,
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        }
 
         // 侧边栏（ADR-071）：遮罩与面板分开动画，遮罩只淡入淡出，面板从左侧滑入。
         AnimatedVisibility(
@@ -293,26 +338,25 @@ private fun HomeHeader(
 }
 
 /**
- * Bottom navigation: a floating bar, 68dp tall, that sits *over* the page.
+ * The home's bottom navigation, in one of two shapes.
  *
- * Each tab owns an accent, and the selection is one soft container that glides
- * from tab to tab and takes the selected tab's hue with it, instead of each tab
- * fading its own pill in and out. The glyph and the label inside it follow the
- * same state: colour first, then a small bounce of the glyph, so the selection
- * never depends on telling two hues apart.
+ * **Floating** ([floating] true) is a capsule that sits *over* the page: a
+ * 224dp-wide, 76dp-tall pill with the glyph above its label, hanging clear of
+ * the screen edges and letting the content scroll underneath. It is not as wide
+ * as the page on purpose — two tabs stretched across the full width make each
+ * one half a screen wide, and the selection then reads as a big coloured button
+ * taking over half the bar rather than as "this tab is selected".
  *
- * **Why a card and not a strip.** Every other surface in the app is a rounded,
- * hairline-outlined card on the tinted backdrop; the bar used to be a full-bleed
- * white strip with a divider line on top, which read as a different product. It
- * now uses the same vocabulary ([MeteorRadii.sheet] corners, an
- * `outlineVariant` hairline, `surface` fill) through [MeteorFloatingBar], and
- * the divider is gone — the hairline already separates the bar from the page.
+ * **Docked** (false) is the bottom edge of the page: full width, a hairline on
+ * top, nothing scrolling under it. It is the choice for anyone who wants the
+ * navigation to be furniture rather than an overlay.
  *
- * The bar hangs clear of the screen edges, so it reads as one more card resting
- * on the page rather than as a strip welded to the bottom.
+ * Both share the same tab, the same accents and the same gliding selection
+ * pill; only the surface around them differs.
  */
 @Composable
 private fun HomeTabBar(
+    floating: Boolean,
     selectedTab: Int,
     onSelect: (Int) -> Unit,
     animationsEnabled: Boolean,
@@ -320,64 +364,164 @@ private fun HomeTabBar(
     modifier: Modifier = Modifier,
 ) {
     val accents = LocalAccents.current
+    val scheme = MaterialTheme.colorScheme
     val tabs = listOf(
         TabSpec(stringResource(R.string.home_tab_life), accents.sky, star = true),
         TabSpec(stringResource(R.string.home_tab_diary), accents.coral, star = false),
     )
-    MeteorFloatingBar(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(
-                start = MeteorSpacing.lg,
-                end = MeteorSpacing.lg,
-                bottom = MeteorSpacing.md,
-            ),
-        backdrop = backdrop,
-    ) {
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(HomeTabBarHeight),
+    // 0f is the first tab, 1f the second: the pill travels exactly one tab.
+    val travel by animateFloatAsState(
+        targetValue = selectedTab.toFloat(),
+        animationSpec = if (animationsEnabled) MotionTokens.glide() else snap(),
+        label = "tab-indicator-travel",
+    )
+    val indicatorColor by animateColorAsState(
+        targetValue = tabs[selectedTab].accent.container,
+        animationSpec = if (animationsEnabled) MotionTokens.state() else snap(),
+        label = "tab-indicator-color",
+    )
+    if (floating) {
+        MeteorFloatingBar(
+            modifier = modifier.padding(bottom = MeteorSpacing.md),
+            backdrop = backdrop,
+            shape = CircleShape,
         ) {
-            // Every tab gets the same slot, so the indicator's travel is exact
-            // and needs no measurement of the tabs themselves.
-            val slotWidth = maxWidth / tabs.size
-            val indicatorOffset by animateDpAsState(
-                targetValue = slotWidth * selectedTab,
-                animationSpec = if (animationsEnabled) MotionTokens.glide() else snap(),
-                label = "tab-indicator-offset",
+            HomeTabRow(
+                tabs = tabs,
+                selectedTab = selectedTab,
+                onSelect = onSelect,
+                animationsEnabled = animationsEnabled,
+                travel = travel,
+                indicatorColor = indicatorColor,
+                tabWidth = FloatingTabWidth,
+                pillWidth = null,
+                modifier = Modifier
+                    .height(FloatingBarHeight)
+                    .padding(FloatingBarPadding),
             )
-            val indicatorColor by animateColorAsState(
-                targetValue = tabs[selectedTab].accent.container,
-                animationSpec = if (animationsEnabled) MotionTokens.state() else snap(),
-                label = "tab-indicator-color",
+        }
+    } else {
+        Column(modifier.fillMaxWidth()) {
+            // The docked bar is part of the page, so it is separated from it by
+            // a hairline rather than by a shadow.
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(scheme.outlineVariant),
             )
             Box(
                 Modifier
-                    .offset(x = indicatorOffset)
-                    .width(slotWidth)
-                    .fillMaxHeight()
-                    .padding(
-                        horizontal = MeteorSpacing.md,
-                        vertical = MeteorSpacing.sm,
+                    .fillMaxWidth()
+                    .height(DockedBarHeight)
+                    .background(scheme.surface)
+                    .padding(vertical = DockedBarPadding),
+            ) {
+                HomeTabRow(
+                    tabs = tabs,
+                    selectedTab = selectedTab,
+                    onSelect = onSelect,
+                    animationsEnabled = animationsEnabled,
+                    travel = travel,
+                    indicatorColor = indicatorColor,
+                    tabWidth = null,
+                    pillWidth = DockedPillWidth,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * The tabs and the pill that glides behind the selected one.
+ *
+ * @param tabWidth a fixed width per tab (the capsule), or `null` to share the
+ *   row's width between them (docked).
+ * @param pillWidth a fixed pill width (docked, where a tab is as wide as the
+ *   page allows), or `null` for a pill exactly as wide as the tab (capsule).
+ */
+@Composable
+private fun HomeTabRow(
+    tabs: List<TabSpec>,
+    selectedTab: Int,
+    onSelect: (Int) -> Unit,
+    animationsEnabled: Boolean,
+    travel: Float,
+    indicatorColor: Color,
+    tabWidth: Dp?,
+    pillWidth: Dp?,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier) {
+        // The pill is placed in its own layout pass, where it can see how wide
+        // the row is, so it needs no measurement of the tabs themselves.
+        Box(Modifier.matchParentSize()) {
+            Box(
+                Modifier
+                    .layout { measurable, constraints ->
+                        val placeable = measurable.measure(constraints)
+                        val slot = if (pillWidth != null) {
+                            constraints.maxWidth / tabs.size
+                        } else {
+                            placeable.width
+                        }
+                        val start = if (pillWidth != null) {
+                            (slot - placeable.width) / 2f
+                        } else {
+                            0f
+                        }
+                        layout(placeable.width, placeable.height) {
+                            placeable.place((slot * travel + start).roundToInt(), 0)
+                        }
+                    }
+                    .then(
+                        if (pillWidth != null) {
+                            Modifier.width(pillWidth)
+                        } else {
+                            Modifier.fillMaxWidth(0.5f)
+                        },
                     )
-                    .clip(RoundedCornerShape(MeteorRadii.card))
+                    .fillMaxHeight()
+                    .clip(CircleShape)
                     .background(indicatorColor),
             )
-            Row(
-                modifier = Modifier.fillMaxSize(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                tabs.forEachIndexed { index, tab ->
+        }
+        Row(
+            modifier = Modifier.fillMaxHeight(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            tabs.forEachIndexed { index, tab ->
+                val onClick = { onSelect(index) }
+                if (tabWidth != null) {
+                    // The capsule: the tab is exactly one pill wide.
                     HomeTabItem(
                         label = tab.label,
                         selected = selectedTab == index,
                         accent = tab.accent,
                         star = tab.star,
-                        onClick = { onSelect(index) },
+                        onClick = onClick,
                         animationsEnabled = animationsEnabled,
-                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                        modifier = Modifier.width(tabWidth).fillMaxHeight(),
                     )
+                } else {
+                    // Docked: the tab gets half the bar, and the control inside
+                    // it is only as wide as the pill, so the press wash and the
+                    // selection share one outline instead of the wash covering
+                    // half the screen.
+                    Box(
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        HomeTabItem(
+                            label = tab.label,
+                            selected = selectedTab == index,
+                            accent = tab.accent,
+                            star = tab.star,
+                            onClick = onClick,
+                            animationsEnabled = animationsEnabled,
+                            modifier = Modifier.width(pillWidth ?: DockedPillWidth).fillMaxHeight(),
+                        )
+                    }
                 }
             }
         }
@@ -388,7 +532,7 @@ private fun HomeTabBar(
 private data class TabSpec(val label: String, val accent: Accent, val star: Boolean)
 
 /** The box each tab glyph is drawn in; both paths are normalised to it. */
-private val TabGlyphSize = 22.dp
+private val TabGlyphSize = 26.dp
 
 @Composable
 private fun HomeTabItem(
@@ -421,7 +565,7 @@ private fun HomeTabItem(
     )
     // The glyph outline depends only on its box, so it is built once per density
     // instead of once per draw. Building it inside the draw lambda allocated two
-    // `Path`s on every frame for the whole ~200 ms the indicator and the glyph are
+    // `Path`s on every frame for the whole ~200 ms the pill and the glyph are
     // animating — the one moment this bar is redrawing at the display rate.
     val density = LocalDensity.current
     val glyphPath = remember(star, density) {
@@ -430,21 +574,12 @@ private fun HomeTabItem(
     }
     // A `Stroke` is immutable, so it only has to be rebuilt when the density does.
     val glyphStroke = remember(density) {
-        Stroke(width = with(density) { 1.8.dp.toPx() }, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        Stroke(width = with(density) { 2.dp.toPx() }, cap = StrokeCap.Round, join = StrokeJoin.Round)
     }
     Column(
         modifier = modifier
             .selectable(
                 selected = selected,
-                // No press wash on the tab bar. `selectable` defaults to the
-                // global `MeteorPress`, whose wash fills the control's own
-                // bounds — and half the bar is a large rounded rectangle, so the
-                // feedback showed as a big grey slab taking over the selected
-                // side of the bar rather than as a tap on a tab. The indicator
-                // and the glyph already answer the tap (colour, then scale), so
-                // the selection change is the feedback here.
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
                 onClick = {
                     haptics.perform(MeteorHapticKind.Select)
                     onClick()
@@ -467,10 +602,11 @@ private fun HomeTabItem(
         }
         Text(
             text = label,
-            modifier = Modifier.padding(top = 4.dp),
+            modifier = Modifier.padding(top = 2.dp),
             color = tint,
-            fontSize = 12.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            fontSize = 13.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            maxLines = 1,
         )
     }
 }

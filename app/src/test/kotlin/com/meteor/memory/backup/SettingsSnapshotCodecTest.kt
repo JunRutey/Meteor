@@ -19,6 +19,7 @@ class SettingsSnapshotCodecTest {
         animationsEnabled = false,
         shadowsEnabled = false,
         blurEnabled = false,
+        floatingTabBar = false,
         hapticsEnabled = false,
         hapticsStrength = HapticStrength.STRONG,
         fontScale = FontScale.LARGE,
@@ -95,15 +96,16 @@ class SettingsSnapshotCodecTest {
     }
 
     @Test
-    fun `a snapshot still carrying the retired tab bar choice loads its other fields`() {
-        // The floating tab bar is no longer a preference: the bar is always
-        // floating. A backup written while the switch existed still carries the
-        // key, and restoring must ignore it rather than fail.
+    fun `a snapshot's tab bar choice is restored`() {
+        // The switch was retired for a while and is back (ADR-089), under the
+        // same key, so a backup written while it existed still decides how the
+        // home bar looks.
         val decoded = SettingsSnapshotCodec.decode(
             """{"version":1,"hideStatusBar":true,"floatingTabBar":false}""",
         )
 
         assertTrue(decoded.hideStatusBar)
+        assertFalse(decoded.floatingTabBar)
     }
 
     @Test

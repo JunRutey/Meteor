@@ -33,6 +33,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
             animationsEnabled = prefs[KEY_ANIMATIONS] ?: true,
             shadowsEnabled = prefs[KEY_SHADOWS] ?: true,
             blurEnabled = prefs[KEY_BLUR] ?: true,
+            floatingTabBar = prefs[KEY_FLOATING_TAB_BAR] ?: true,
             hapticsEnabled = prefs[KEY_HAPTICS] ?: true,
             hapticsStrength = prefs[KEY_HAPTIC_STRENGTH]
                 ?.let { runCatching { HapticStrength.valueOf(it) }.getOrNull() }
@@ -116,6 +117,16 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
     suspend fun setShadowsEnabled(enabled: Boolean) = store.edit { it[KEY_SHADOWS] = enabled }
 
     suspend fun setBlurEnabled(enabled: Boolean) = store.edit { it[KEY_BLUR] = enabled }
+
+    /**
+     * Chooses between the floating and the docked home tab bar.
+     *
+     * The key is the one the retired switch of the same name wrote, so an
+     * install that explicitly turned the floating bar off years ago still gets
+     * the docked bar it asked for; an install that never touched it gets the
+     * default (on).
+     */
+    suspend fun setFloatingTabBar(enabled: Boolean) = store.edit { it[KEY_FLOATING_TAB_BAR] = enabled }
 
     suspend fun setHapticsEnabled(enabled: Boolean) = store.edit { it[KEY_HAPTICS] = enabled }
 
@@ -356,6 +367,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         prefs[KEY_ANIMATIONS] = snapshot.animationsEnabled
         prefs[KEY_SHADOWS] = snapshot.shadowsEnabled
         prefs[KEY_BLUR] = snapshot.blurEnabled
+        prefs[KEY_FLOATING_TAB_BAR] = snapshot.floatingTabBar
         prefs[KEY_HAPTICS] = snapshot.hapticsEnabled
         prefs[KEY_HAPTIC_STRENGTH] = snapshot.hapticsStrength.name
         prefs[KEY_FONT_SCALE] = snapshot.fontScale.name
@@ -404,6 +416,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         val KEY_ANIMATIONS = booleanPreferencesKey("animations_enabled")
         val KEY_SHADOWS = booleanPreferencesKey("shadows_enabled")
         val KEY_BLUR = booleanPreferencesKey("blur_enabled")
+        val KEY_FLOATING_TAB_BAR = booleanPreferencesKey("floating_tab_bar")
         val KEY_HAPTICS = booleanPreferencesKey("haptics_enabled")
         val KEY_HAPTIC_STRENGTH = stringPreferencesKey("haptic_strength")
         val KEY_FONT_SCALE = stringPreferencesKey("font_scale")
