@@ -142,4 +142,71 @@ class MeteorDepthTokensTest {
         assertTrue(meteorDepthSpec(MeteorDepthLevel.Card, dark = false).rimAlpha > 0f)
         assertTrue(meteorDepthSpec(MeteorDepthLevel.Floating, dark = true).rimAlpha > 0f)
     }
+
+    @Test
+    fun `text depth is two layers plus a lit gradient`() {
+        listOf(true, false).forEach { dark ->
+            val depth = meteorTextDepth(ink = ink, tint = tint, dark = dark)
+            assertTrue(depth.key.offsetY > 0.dp)
+            assertTrue(depth.ambient.offsetY > depth.key.offsetY)
+            assertTrue(depth.ambient.blur > depth.key.blur)
+            assertTrue(depth.key.color.alpha > 0f)
+            assertTrue(depth.ambient.color.alpha > 0f)
+            assertTrue(depth.key.color.alpha < 1f)
+            assertTrue(depth.ambient.color.alpha <= depth.key.color.alpha)
+            assertNotEquals(depth.top, depth.bottom)
+        }
+    }
+
+    @Test
+    fun `light mode lights the top of the glyphs and darkens the bottom`() {
+        val depth = meteorTextDepth(ink = ink, tint = tint, dark = false)
+        assertEquals(tint, depth.top)
+        assertTrue(depth.bottom.luminance() < depth.top.luminance())
+        // The shadow under a light-mode number is the same tinted ink the
+        // surfaces use, so text and cards never disagree about what a shadow is.
+        val expected = meteorShadowColor(ink = ink, tint = tint, dark = false)
+        assertEquals(expected.red, depth.key.color.red, 0.001f)
+        assertEquals(expected.green, depth.key.color.green, 0.001f)
+        assertEquals(expected.blue, depth.key.color.blue, 0.001f)
+    }
+
+    @Test
+    fun `dark mode keeps the glyphs' own value at the bottom`() {
+        val depth = meteorTextDepth(ink = ink, tint = tint, dark = true)
+        // The page is dark, so the bottom of the glyph must not get darker:
+        // that is where the contrast against the page is decided.
+        assertEquals(tint, depth.bottom)
+        assertTrue(depth.top.luminance() > depth.bottom.luminance())
+    }
+
+    @Test
+    fun `text geometry scales with size and opacity scales with emphasis`() {
+        val reference = meteorTextDepth(ink = ink, tint = tint, dark = false)
+        val bigger = meteorTextDepth(ink = ink, tint = tint, dark = false, scale = 2f)
+        assertEquals(reference.key.offsetY * 2, bigger.key.offsetY)
+        assertEquals(reference.ambient.blur * 2, bigger.ambient.blur)
+        // Geometry only: a bigger number must not become a darker one.
+        assertEquals(reference.key.color.alpha, bigger.key.color.alpha, 0.0001f)
+
+        val louder = meteorTextDepth(ink = ink, tint = tint, dark = false, emphasis = 2f)
+        assertTrue(louder.key.color.alpha > reference.key.color.alpha)
+        assertEquals(reference.key.offsetY, louder.key.offsetY)
+    }
+
+    @Test
+    fun `text opacity never leaves the legal range`() {
+        listOf(0f, 0.5f, 1f, 4f, -1f).forEach { emphasis ->
+            listOf(true, false).forEach { dark ->
+                val depth = meteorTextDepth(ink = ink, tint = tint, dark = dark, emphasis = emphasis)
+                assertTrue(depth.key.color.alpha in 0f..1f)
+                assertTrue(depth.ambient.color.alpha in 0f..1f)
+            }
+        }
+        listOf(0f, 0.1f, 1f, 9f).forEach { scale ->
+            val depth = meteorTextDepth(ink = ink, tint = tint, dark = false, scale = scale)
+            assertTrue(depth.key.offsetY >= 0.dp)
+            assertTrue(depth.ambient.blur >= 0.dp)
+        }
+    }
 }

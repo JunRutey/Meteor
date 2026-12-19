@@ -404,7 +404,7 @@ private fun HomeTabItem(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onClick = {
-                    haptics.perform(MeteorHapticKind.Toggle)
+                    haptics.perform(MeteorHapticKind.Select)
                     onClick()
                 },
                 role = Role.Tab,

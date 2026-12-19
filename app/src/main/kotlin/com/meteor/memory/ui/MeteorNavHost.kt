@@ -361,6 +361,14 @@ fun MeteorNavHost(
         haptics.perform(MeteorHapticKind.Toggle)
         action()
     }
+    fun hapticSelect(action: () -> Unit) {
+        haptics.perform(MeteorHapticKind.Select)
+        action()
+    }
+    fun hapticMood(action: () -> Unit) {
+        haptics.perform(MeteorHapticKind.Mood)
+        action()
+    }
     fun hapticConfirm(action: () -> Unit) {
         haptics.perform(MeteorHapticKind.Confirm)
         action()
@@ -507,10 +515,12 @@ fun MeteorNavHost(
                         diaryDates = diaryDates,
                         onPreviousMonth = { hapticTap { viewModel.previousMonth() } },
                         onNextMonth = { hapticTap { viewModel.nextMonth() } },
-                        onToday = { hapticTap { viewModel.goToToday() } },
-                        onSelectDate = { date -> hapticTap { viewModel.selectDate(date) } },
+                        onToday = { hapticSelect { viewModel.goToToday() } },
+                        onSelectDate = { date ->
+                            hapticSelect { viewModel.selectDate(date) }
+                        },
                         onToggleMood = { date, mood ->
-                            hapticToggle { viewModel.toggleMood(date, mood) }
+                            hapticMood { viewModel.toggleMood(date, mood) }
                         },
                         onOpenSettings = { hapticTap { navController.navigate(ROUTE_SETTINGS) } },
                         onOpenDiary = { date ->
@@ -1350,10 +1360,16 @@ fun MeteorNavHost(
                     hapticToggle { viewModel.setShadowsEnabled(enabled) }
                 },
                 onHapticsChanged = { enabled ->
-                    hapticToggle { viewModel.setHapticsEnabled(enabled) }
+                    if (enabled) {
+                        haptics.perform(MeteorHapticKind.Confirm, settings.hapticsStrength)
+                    } else {
+                        haptics.perform(MeteorHapticKind.Toggle)
+                    }
+                    viewModel.setHapticsEnabled(enabled)
                 },
                 onHapticsStrengthChanged = { strength ->
-                    hapticToggle { viewModel.setHapticsStrength(strength) }
+                    haptics.perform(MeteorHapticKind.Toggle, strength)
+                    viewModel.setHapticsStrength(strength)
                 },
                 onHideStatusBarChanged = { enabled ->
                     hapticToggle { viewModel.setHideStatusBar(enabled) }

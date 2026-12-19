@@ -15,14 +15,26 @@ enum class MeteorHapticKind {
     Tick,
     /** 切换：开关、选中态改变。 */
     Toggle,
+    /** 选择：日历选中日期等明确的选中动作。 */
+    Select,
+    /** 心情：选中 / 取消一天的心情，较饱满的触感。 */
+    Mood,
     /** 确认：保存、分享完成等成功动作。 */
     Confirm,
     /** 拒绝 / 失败。 */
     Reject,
 }
 
-fun interface MeteorHapticFeedback {
+interface MeteorHapticFeedback {
     fun perform(kind: MeteorHapticKind)
+
+    /**
+     * 以指定档位立即反馈（例如设置里试选强度时用新档位预览）；总开关关闭时
+     * 普通调用仍然静默，只有显式传入档位的预览/开启确认才生效。
+     */
+    fun perform(kind: MeteorHapticKind, strengthOverride: HapticStrength?) {
+        perform(kind)
+    }
 }
 
 private object NoOpMeteorHapticFeedback : MeteorHapticFeedback {
@@ -47,21 +59,25 @@ internal object MeteorHapticPattern {
      */
     fun forEvent(kind: MeteorHapticKind, strength: HapticStrength): MeteorHapticPulse {
         val baseDuration = when (kind) {
-            MeteorHapticKind.Tick -> 14L
-            MeteorHapticKind.Toggle -> 22L
-            MeteorHapticKind.Confirm -> 32L
-            MeteorHapticKind.Reject -> 48L
+            MeteorHapticKind.Tick -> 20L
+            MeteorHapticKind.Toggle -> 32L
+            MeteorHapticKind.Select -> 38L
+            MeteorHapticKind.Mood -> 56L
+            MeteorHapticKind.Confirm -> 42L
+            MeteorHapticKind.Reject -> 56L
         }
         val baseAmplitude = when (kind) {
-            MeteorHapticKind.Tick -> 150f
-            MeteorHapticKind.Toggle -> 180f
-            MeteorHapticKind.Confirm -> 215f
-            MeteorHapticKind.Reject -> 235f
+            MeteorHapticKind.Tick -> 190f
+            MeteorHapticKind.Toggle -> 225f
+            MeteorHapticKind.Select -> 235f
+            MeteorHapticKind.Mood -> 255f
+            MeteorHapticKind.Confirm -> 245f
+            MeteorHapticKind.Reject -> 255f
         }
         val (durationFactor, amplitudeFactor) = when (strength) {
-            HapticStrength.LIGHT -> 0.75f to 0.45f
-            HapticStrength.MEDIUM -> 1.0f to 0.72f
-            HapticStrength.STRONG -> 1.25f to 1.0f
+            HapticStrength.LIGHT -> 0.85f to 0.62f
+            HapticStrength.MEDIUM -> 1.0f to 0.88f
+            HapticStrength.STRONG -> 1.2f to 1.0f
         }
         return MeteorHapticPulse(
             durationMs = (baseDuration * durationFactor).roundToInt().coerceAtLeast(5).toLong(),
@@ -93,6 +109,15 @@ internal class AndroidMeteorHapticFeedback(
 
     override fun perform(kind: MeteorHapticKind) {
         val level = strength ?: return
+        vibrate(kind, level)
+    }
+
+    override fun perform(kind: MeteorHapticKind, strengthOverride: HapticStrength?) {
+        val level = strengthOverride ?: strength ?: return
+        vibrate(kind, level)
+    }
+
+    private fun vibrate(kind: MeteorHapticKind, level: HapticStrength) {
         val device = vibrator ?: return
         if (!device.hasVibrator()) return
         val pulse = MeteorHapticPattern.forEvent(kind, level)

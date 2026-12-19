@@ -27,6 +27,10 @@ dependencies {
     // that only calls `meteorDepth` still has to compile against those types.
     api(platform(libs.compose.bom))
     api(libs.compose.ui)
+    // `MeteorDepthText` composes a `Box` and a `Text`, so foundation is part of
+    // this module's own code (material3 would also bring it transitively, but a
+    // module that calls foundation directly should say so).
+    implementation(libs.compose.foundation)
     // Only the default arguments read `MaterialTheme`, and a Kotlin default is
     // evaluated inside the declaring module, so material3 stays internal.
     implementation(libs.compose.material3)

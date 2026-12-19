@@ -1281,7 +1281,7 @@ feature 的 Composable 一律通过参数接收状态、通过回调向上报告
 | `feature-people` | `PeopleListScreen`、`PersonDetailScreen`、`PersonEditScreen`、`PeopleTagLibrary` | `availableTags`、标签持久化、媒体路由 |
 | `feature-question` | `QuestionListScreen`、`QuestionComposeScreen`、`QuestionDetailScreen`、`QuestionRow`/`QuestionDetailUi`/`ReminderRow`/`AnswerRow`/`ReminderPick`、`QuestionFormat`、`QuestionSchedule` | 已格式化的展示模型（时间标签由宿主算好）、`.delete` 只发意图、保存/删除须在写盘后才回调；提问草稿由 `:app` 的 `QuestionComposeViewModel` 持有 |
 | `feature-ai` | `AiModule`、`MeteorAiModule`、`AiScreen`、`AiSettingsScreen`、`AiProtocol`、`ArchiveTools` | `AiConfig`、对话记录、朗读、工具批准决策 |
-| `core-ui` | `LocalShadowsEnabled`、`MeteorDepthLevel`、`meteorDepthSpec`/`meteorShadowColor`/`meteorRimColor`、`Modifier.meteorDepth`、`Modifier.meteorRimLight` | 在主题里 provide 一次 `LocalShadowsEnabled`（默认 `true`，不 provide 也能编译） |
+| `core-ui` | `LocalShadowsEnabled`、`MeteorDepthLevel`、`meteorDepthSpec`/`meteorShadowColor`/`meteorRimColor`、`Modifier.meteorDepth`、`Modifier.meteorRimLight`、`meteorTextDepth`、`MeteorDepthText` | 在主题里 provide 一次 `LocalShadowsEnabled`（默认 `true`，不 provide 也能编译） |
 
 `feature-media` 的播放与缩略图组件通过 `LocalMediaHost` 拿档案句柄
 （由 `:app` 的 `ProvideMediaHost` 提供）。**没装这个 local 时它们会降级而不是崩溃**，
@@ -1306,7 +1306,7 @@ feature 的 Composable 一律通过参数接收状态、通过回调向上报告
 | feature-people | 2 | 13 | 标签库、媒体格式 |
 | feature-settings | 1 | 13 | 偏好与迁移 |
 | core-time | 1 | 12 | 时间水印 `stamp`/`strip`/`readStamp` |
-| core-ui | 1 | 11 | 层级 token 的单调性、阴影 / 辉光 / 受光边的颜色规则（ADR-085） |
+| core-ui | 1 | 17 | 层级 token 的单调性、阴影 / 辉光 / 受光边的颜色规则（ADR-085）、文本立体的渐变与缩放（ADR-086） |
 | feature-question | 1 | 10 | 提醒算术（`QuestionSchedule`） |
 | feature-gallery | 1 | 6 | 筛选胶囊的可见性规则（`GalleryCounts`，ADR-078） |
 | **feature-calendar** | **0** | **0** | **唯一缺口**（§20.2） |
