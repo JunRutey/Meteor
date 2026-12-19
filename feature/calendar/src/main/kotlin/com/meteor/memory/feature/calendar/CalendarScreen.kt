@@ -1,6 +1,17 @@
 package com.meteor.memory.feature.calendar
 
+import android.view.View
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.SpringSpec
@@ -39,8 +50,13 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -55,9 +71,14 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -67,6 +88,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.meteor.memory.core.storage.Mood
 import com.meteor.memory.core.ui.LocalShadowsEnabled
 import com.meteor.memory.core.ui.MeteorDepthLevel
@@ -77,6 +101,7 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.TextStyle
 import java.util.Locale
+import kotlinx.coroutines.delay
 
 /**
  * 弹簧与 tween 规格，与 `:app` 的 `ui/theme/MotionTokens.kt` **同值**（开发手册 §15.2）。
@@ -89,8 +114,17 @@ import java.util.Locale
  */
 private object CalendarMotion {
 
+    /**
+     * MotionTokens.MoodCarouselMillis：多心情叠层每张停留的时长。
+     * 与 `:app` 同值，feature 不能反向依赖 MotionTokens（§15.2）。
+     */
+    const val MOOD_CAROUSEL_MILLIS = 2_800L
+
     /** MotionTokens.state()：留在屏上的控件改颜色，200 ms、无过冲。 */
     fun <T> state(): TweenSpec<T> = tween(durationMillis = 200, easing = FastOutSlowInEasing)
+
+    /** MotionTokens.exit()：退场比进场短，150 ms、加速离开。 */
+    fun <T> exit(): TweenSpec<T> = tween(durationMillis = 150, easing = FastOutLinearInEasing)
 
     /** MotionTokens.bouncy()：小而脆，胶囊 / 图标被点了一下。 */
     fun <T> bouncy(): SpringSpec<T> =
@@ -160,6 +194,11 @@ private const val HUE_COUNT = CalendarRules.HUE_COUNT
 
 /** 日格高度（设计稿 `docs/design/home.html`）。选中指示块与格子共用这一个值。 */
 private val DAY_CELL_HEIGHT = 52.dp
+
+/** 多心情叠层留给背景卡片向右下错位的空间。 */
+private val MOOD_STACK_WIDTH = 28.dp
+private val MOOD_STACK_HEIGHT = 26.dp
+private val MOOD_BADGE_SIZE = 22.dp
 
 /**
  * 选中日指示块的阴影强度：比普通 `Card` 更实，但仍远低于「脏」。
@@ -570,6 +609,8 @@ private fun MonthGrid(
     animationsEnabled: Boolean,
     onSelectDate: (LocalDate) -> Unit,
 ) {
+    val lifecycleStarted = rememberLifecycleStarted()
+    val carouselRunning = animationsEnabled && lifecycleStarted
     val leading = month.atDay(1).dayOfWeek.value - 1
     val cells: List<LocalDate?> = remember(month) {
         List(leading) { null } + (1..month.lengthOfMonth()).map { month.atDay(it) }
@@ -650,6 +691,7 @@ private fun MonthGrid(
                                     isSelected = date == selectedDate,
                                     hasDiary = date in diaryDates,
                                     animationsEnabled = animationsEnabled,
+                                    carouselRunning = carouselRunning,
                                     onClick = { onSelectDate(date) },
                                 )
                             }
@@ -660,6 +702,30 @@ private fun MonthGrid(
             }
         }
     }
+}
+
+/** 应用不在前台时停掉所有无限轮播，回到前台再恢复（§15.3）。 */
+@Composable
+private fun rememberLifecycleStarted(): Boolean {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var started by remember { mutableStateOf(false) }
+    DisposableEffect(lifecycleOwner) {
+        val lifecycle = lifecycleOwner.lifecycle
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> started = true
+                Lifecycle.Event.ON_STOP -> started = false
+                else -> Unit
+            }
+        }
+        lifecycle.addObserver(observer)
+        started = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+        onDispose {
+            lifecycle.removeObserver(observer)
+            started = false
+        }
+    }
+    return started
 }
 
 /**
@@ -699,10 +765,21 @@ private fun DayCell(
     isSelected: Boolean,
     hasDiary: Boolean,
     animationsEnabled: Boolean,
+    carouselRunning: Boolean,
     onClick: () -> Unit,
 ) {
     val surface = MaterialTheme.colorScheme
     val weekend = date.isWeekend()
+    val moodLabels = moods.map { mood -> mood.label() }
+    val dayDescription = if (moodLabels.isEmpty()) {
+        date.dayOfMonth.toString()
+    } else {
+        stringResource(
+            R.string.calendar_day_description,
+            date.dayOfMonth,
+            moodLabels.joinToString(stringResource(R.string.calendar_mood_separator)),
+        )
+    }
 
     // 语义分配（§15.1.1：feature 只能读 colorScheme 的角色，三色相已经够区分）：
     //   选中日   → 指示块用「该日色相」的 container 填充 + 同色相描边 + onContainer 文字
@@ -740,7 +817,7 @@ private fun DayCell(
             .clickable(onClick = onClick)
             .semantics {
                 role = Role.Button
-                contentDescription = date.dayOfMonth.toString()
+                contentDescription = dayDescription
             },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
@@ -762,18 +839,132 @@ private fun DayCell(
             )
         }
         if (moods.isNotEmpty()) {
-            Row(horizontalArrangement = Arrangement.spacedBy(1.dp)) {
-                moods.forEach { mood ->
-                    Text(
-                        text = mood.emoji(),
-                        fontSize = when (moods.size) {
-                            1 -> 13.sp
-                            2 -> 11.sp
-                            else -> 9.sp
-                        },
-                        lineHeight = 12.sp,
-                    )
+            MoodStack(
+                moods = moods,
+                animationsEnabled = animationsEnabled,
+                carouselRunning = carouselRunning,
+            )
+        }
+    }
+}
+
+/** 保存日格在窗口中的布局坐标；每次轮询只读它判断是否离屏，不触发重组。 */
+private class MoodStackCoordinates {
+    var value: LayoutCoordinates? = null
+}
+
+/** 日格中心是否还与宿主窗口相交。滚出屏幕时轮播停在当前帧，不白白占动画时钟。 */
+private fun LayoutCoordinates?.isVisibleIn(view: View): Boolean {
+    val coordinates = this ?: return false
+    if (!coordinates.isAttached) return false
+    val bounds = coordinates.boundsInWindow()
+    if (bounds.width <= 0f || bounds.height <= 0f) return false
+    val origin = IntArray(2)
+    view.getLocationInWindow(origin)
+    val viewportLeft = origin[0].toFloat()
+    val viewportTop = origin[1].toFloat()
+    return bounds.right > viewportLeft &&
+        bounds.left < viewportLeft + view.width &&
+        bounds.bottom > viewportTop &&
+        bounds.top < viewportTop + view.height
+}
+
+/**
+ * 一天的心情叠成一副小卡片：只让最前面那张露出表情，后面最多两张各向右下错开一点。
+ *
+ * 多选时按 [CalendarMotion.MOOD_CAROUSEL_MILLIS] 轮换前景心情；前景以小弹簧从叠层里
+ * 浮起，旧表情缩短为退场淡出。动画关闭、应用退到后台或日格滚出窗口时停在当前心情。
+ * 表情变化仅用于视觉，完整日期与全部心情由 [DayCell] 的语义节点一次读出。
+ */
+@Composable
+private fun MoodStack(
+    moods: List<Mood>,
+    animationsEnabled: Boolean,
+    carouselRunning: Boolean,
+) {
+    var frontIndex by remember(moods) { mutableIntStateOf(0) }
+    val view = LocalView.current
+    val coordinates = remember { MoodStackCoordinates() }
+    val rotate = animationsEnabled && carouselRunning && moods.size > 1
+
+    LaunchedEffect(rotate, moods.size) {
+        if (!rotate) return@LaunchedEffect
+        while (true) {
+            delay(CalendarMotion.MOOD_CAROUSEL_MILLIS)
+            if (coordinates.value.isVisibleIn(view)) {
+                frontIndex = CalendarRules.nextCarouselIndex(frontIndex, moods.size)
+            }
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .size(MOOD_STACK_WIDTH, MOOD_STACK_HEIGHT)
+            .onGloballyPositioned { coordinates.value = it }
+            .clearAndSetSemantics { },
+        contentAlignment = Alignment.Center,
+    ) {
+        // 从最底层往最近一层画，前景永远盖在最上面；背景卡不放表情，只露边。
+        for (depth in moods.lastIndex downTo 1) {
+            val backFill = when (depth) {
+                1 -> MaterialTheme.colorScheme.secondaryContainer
+                else -> MaterialTheme.colorScheme.tertiaryContainer
+            }
+            Box(
+                modifier = Modifier
+                    .size(MOOD_BADGE_SIZE)
+                    .offset(x = (depth * 2).dp, y = (depth * 1.5).dp)
+                    .scale(1f - depth * 0.08f)
+                    .background(backFill, CircleShape)
+                    .border(
+                        1.dp,
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                        CircleShape,
+                    ),
+            )
+        }
+
+        AnimatedContent(
+            targetState = moods[frontIndex.coerceIn(0, moods.lastIndex)],
+            transitionSpec = {
+                if (!animationsEnabled || moods.size <= 1) {
+                    EnterTransition.None togetherWith ExitTransition.None
+                } else {
+                    val enter =
+                        fadeIn(animationSpec = CalendarMotion.state()) +
+                            scaleIn(
+                                initialScale = 0.72f,
+                                animationSpec = CalendarMotion.bouncy(),
+                            )
+                    val exit =
+                        fadeOut(animationSpec = CalendarMotion.exit()) +
+                            scaleOut(
+                                targetScale = 0.84f,
+                                animationSpec = CalendarMotion.state(),
+                            )
+                    enter togetherWith exit using SizeTransform(clip = false)
                 }
+            },
+            modifier = Modifier.size(MOOD_BADGE_SIZE),
+            contentKey = { it },
+            label = "moodStackCarousel",
+        ) { mood ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape)
+                    .border(
+                        1.dp,
+                        MaterialTheme.colorScheme.outlineVariant,
+                        CircleShape,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = mood.emoji(),
+                    fontSize = 13.sp,
+                    lineHeight = 14.sp,
+                )
             }
         }
     }

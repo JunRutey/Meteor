@@ -540,6 +540,7 @@ fun MeteorNavHost(
                         onOpenAlbum = { hapticTap { navController.navigate("album") } },
                         onOpenPeople = { hapticTap { navController.navigate(ROUTE_PEOPLE) } },
                         showHeader = false,
+                        animationsEnabled = animationsEnabled,
                         contentBottomInset = contentBottomInset,
                     )
                     }

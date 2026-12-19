@@ -96,4 +96,25 @@ class CalendarRulesTest {
     fun `happy is the grinning face`() {
         assertEquals("😆", CalendarRules.emoji(Mood.HAPPY))
     }
+
+    // --- mood carousel ----------------------------------------------------
+
+    @Test
+    fun `carousel steps through every selected mood`() {
+        assertEquals(1, CalendarRules.nextCarouselIndex(0, count = 3))
+        assertEquals(2, CalendarRules.nextCarouselIndex(1, count = 3))
+    }
+
+    @Test
+    fun `carousel wraps from the last mood back to the first`() {
+        assertEquals(0, CalendarRules.nextCarouselIndex(2, count = 3))
+    }
+
+    @Test
+    fun `a lone mood stays put and invalid indices recover to the first`() {
+        assertEquals(0, CalendarRules.nextCarouselIndex(0, count = 1))
+        assertEquals(0, CalendarRules.nextCarouselIndex(5, count = 3))
+        assertEquals(0, CalendarRules.nextCarouselIndex(-1, count = 3))
+        assertEquals(0, CalendarRules.nextCarouselIndex(1, count = 0))
+    }
 }
