@@ -1,22 +1,12 @@
 package com.meteor.memory.ui.diary
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -26,30 +16,21 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.meteor.memory.R
-import com.meteor.memory.core.ui.MeteorDepthLevel
-import com.meteor.memory.core.ui.meteorDepth
 import com.meteor.memory.feature.editor.MarkdownPreview
 import com.meteor.memory.feature.editor.MediaBlockState
 import com.meteor.memory.feature.media.MediaGlyph
 import com.meteor.memory.feature.media.MediaGlyphKind
 import com.meteor.memory.ui.components.MeteorCard
 import com.meteor.memory.ui.components.MeteorEmptyState
-import com.meteor.memory.ui.components.MeteorRadii
 import com.meteor.memory.ui.components.MeteorSpacing
 import com.meteor.memory.ui.share.DiaryShareBody
 import com.meteor.memory.ui.share.DiaryShareCaptures
@@ -60,12 +41,9 @@ import com.meteor.memory.ui.share.ShareImageFile
 import com.meteor.memory.ui.share.ShareItem
 import com.meteor.memory.ui.share.rememberShareItems
 import com.meteor.memory.ui.share.shareChromeHeightPx
-import com.meteor.memory.ui.theme.Accent
 import com.meteor.memory.ui.theme.LocalAccents
-import com.meteor.memory.ui.theme.LocalAnimationsEnabled
 import com.meteor.memory.ui.theme.LocalMeteorHapticFeedback
 import com.meteor.memory.ui.theme.MeteorHapticKind
-import com.meteor.memory.ui.theme.MotionTokens
 import kotlinx.coroutines.launch
 
 /**
@@ -147,11 +125,7 @@ fun DiaryPreviewScreen(
                 onBack = onBack,
                 actions = {
                     if (state.exists) {
-                        DiaryShareButton(
-                            label = shareLabel,
-                            enabled = !sharePending && sharePages == null,
-                            loading = sharePending,
-                            accent = accents.sky,
+                        IconButton(
                             onClick = {
                                 haptics.perform(MeteorHapticKind.Tick)
                                 if (!sharePending && sharePages == null) {
@@ -172,7 +146,16 @@ fun DiaryPreviewScreen(
                                     }
                                 }
                             },
-                        )
+                            modifier = Modifier
+                                .size(44.dp)
+                                .semantics { contentDescription = shareLabel },
+                        ) {
+                            MediaGlyph(
+                                kind = MediaGlyphKind.Share,
+                                iconSize = 22.dp,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                         IconButton(
                             onClick = {
                                 haptics.perform(MeteorHapticKind.Tick)
@@ -255,76 +238,5 @@ fun DiaryPreviewScreen(
             onDismiss = { sharePages = null },
             onShareLaunched = onSystemScreenOpened,
         )
-    }
-}
-
-/**
- * 日记图片分享的主操作：实心主题色胶囊 + 图标与文字，而不是一个容易被
- * 当成次要工具的灰色小图标。按压有轻微回弹，生成图片时在同位置显示进度。
- */
-@Composable
-private fun DiaryShareButton(
-    label: String,
-    enabled: Boolean,
-    loading: Boolean,
-    accent: Accent,
-    onClick: () -> Unit,
-) {
-    val animationsEnabled = LocalAnimationsEnabled.current
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.94f else 1f,
-        animationSpec = if (animationsEnabled) MotionTokens.bouncy() else snap(),
-        label = "diary-share-button-scale",
-    )
-    val shape = RoundedCornerShape(MeteorRadii.pill)
-    val contentColor = MaterialTheme.colorScheme.onPrimary
-    Box(
-        modifier = Modifier
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .meteorDepth(level = MeteorDepthLevel.Control, shape = shape, tint = accent.base)
-            .height(44.dp)
-            .clip(shape)
-            .background(if (enabled) accent.base else accent.base.copy(alpha = 0.55f))
-            .clickable(
-                enabled = enabled,
-                role = Role.Button,
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick,
-            )
-            .padding(horizontal = 16.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            if (loading) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(17.dp),
-                    color = contentColor,
-                    strokeWidth = 2.dp,
-                )
-            } else {
-                MediaGlyph(
-                    kind = MediaGlyphKind.Share,
-                    iconSize = 18.dp,
-                    tint = contentColor,
-                )
-            }
-            Text(
-                text = label,
-                color = contentColor,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                softWrap = false,
-            )
-        }
     }
 }
