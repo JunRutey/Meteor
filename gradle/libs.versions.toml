@@ -84,6 +84,9 @@ androidx-biometric = { group = "androidx.biometric", name = "biometric", version
 compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
 compose-animation = { group = "androidx.compose.animation", name = "animation" }
 compose-ui = { group = "androidx.compose.ui", name = "ui" }
+# `:core-ui` composes a Box and a Text itself (MeteorDepthText), so it depends
+# on foundation directly instead of leaning on material3's transitive copy.
+compose-foundation = { group = "androidx.compose.foundation", name = "foundation" }
 compose-material3 = { group = "androidx.compose.material3", name = "material3" }
 # compose-ui already pulls ui-graphics transitively (see the ui POM), but the
 # app compiles against Color/Path/Stroke directly, so the alias stays.

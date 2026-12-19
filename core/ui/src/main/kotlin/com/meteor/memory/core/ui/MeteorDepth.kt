@@ -63,7 +63,8 @@ val LocalShadowsEnabled: ProvidableCompositionLocal<Boolean> =
  * @param tint the hue the shadow carries; defaults to `colorScheme.primary`.
  * @param strength multiplier on every layer's opacity, for surfaces whose lift
  *   animates (a tab pill that rises when it is selected). `0f` draws nothing at
- *   all, so an unselected control costs no blur.
+ *   all, so an unselected control costs no blur; above `1f` it is an emphasis,
+ *   and the opacity is clamped at fully opaque.
  */
 @Composable
 fun Modifier.meteorDepth(
@@ -178,7 +179,7 @@ private class MeteorShadowPainter {
             )
             sigmaPx = sigma
         }
-        paint.color = base.copy(alpha = base.alpha * layer.alpha).toArgb()
+        paint.color = base.copy(alpha = (base.alpha * layer.alpha).coerceIn(0f, 1f)).toArgb()
         val spread = with(scope) { layer.spread.toPx() }
         val offsetY = with(scope) { layer.offsetY.toPx() }
         val outline = shape.createOutline(scope.size, scope.layoutDirection, scope)

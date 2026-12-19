@@ -18,7 +18,9 @@ import androidx.compose.ui.unit.dp
  *   Reading surfaces, list rows and the tiles *inside* a card stay flat: a
  *   shadow on a tile that already sits on a card only darkens the card.
  * - [Control] — a small control resting on the page: chips, icon tiles, the
- *   selected pill of a tab bar, a wheel row. Tight, almost contact-only.
+ *   selected pill of a tab bar, a wheel row, a button. Tight, almost
+ *   contact-only. A control may sit *on a card* as well as on the page — what
+ *   has to stay flat is a surface inside a surface, not a button on a card.
  * - [Card] — a surface that carries content and rests on the backdrop.
  * - [Floating] — something above the page: a bottom bar, a floating action, a
  *   drawer, a sheet, a dialog.
@@ -170,3 +172,117 @@ fun meteorRimColor(tint: Color, dark: Boolean): Color =
  * coloured light under this card".
  */
 private const val SHADOW_TINT_MIX = 0.34f
+
+/**
+ * One blurred copy of the glyphs themselves.
+ *
+ * @param color the copy's colour, alpha included.
+ * @param offsetY how far the copy is pushed down.
+ * @param blur blur radius of the copy.
+ */
+@Immutable
+data class MeteorTextShadowLayer(
+    val color: Color,
+    val offsetY: Dp,
+    val blur: Dp,
+)
+
+/**
+ * The depth of a piece of text: a tight key shadow, a wide ambient shadow and
+ * the two ends of the lit-from-above gradient the glyphs are filled with.
+ *
+ * The gradient is what makes the glyphs read as an object rather than as ink:
+ * the top is where the light lands, the bottom is where it falls off, and both
+ * ends stay inside the palette's own hue so the contrast a palette guarantees
+ * for [tint] survives.
+ */
+@Immutable
+data class MeteorTextDepth(
+    val key: MeteorTextShadowLayer,
+    val ambient: MeteorTextShadowLayer,
+    val top: Color,
+    val bottom: Color,
+)
+
+/**
+ * The tokens for a piece of text in the given mode.
+ *
+ * [scale] multiplies the geometry (not the opacity) so that a 76sp hero number
+ * and a 28sp counter carry a shadow of the same *relative* weight; a shadow
+ * sized for a headline under a small label reads as a smudge, and the reverse
+ * reads as no shadow at all. Callers derive it from the font size.
+ *
+ * [emphasis] multiplies the opacity, for text whose lift should be stronger
+ * than its size suggests (a selected tab's label, a hero number).
+ *
+ * Both shadow layers use [meteorShadowColor], so text and surfaces share one
+ * rule: a tinted shadow in light mode, a low same-hue glow in dark mode.
+ */
+fun meteorTextDepth(
+    ink: Color,
+    tint: Color,
+    dark: Boolean,
+    scale: Float = 1f,
+    emphasis: Float = 1f,
+): MeteorTextDepth {
+    val base = meteorShadowColor(ink = ink, tint = tint, dark = dark)
+    val geometry = scale.coerceIn(0.5f, 2.5f)
+    val opacity = emphasis.coerceIn(0f, 2f)
+    return if (dark) {
+        MeteorTextDepth(
+            key = MeteorTextShadowLayer(
+                color = base.copy(alpha = (TEXT_KEY_ALPHA_DARK * opacity).coerceIn(0f, 1f)),
+                offsetY = TEXT_KEY_OFFSET_DARK * geometry,
+                blur = TEXT_KEY_BLUR_DARK * geometry,
+            ),
+            ambient = MeteorTextShadowLayer(
+                color = base.copy(alpha = (TEXT_AMBIENT_ALPHA_DARK * opacity).coerceIn(0f, 1f)),
+                offsetY = TEXT_AMBIENT_OFFSET_DARK * geometry,
+                blur = TEXT_AMBIENT_BLUR_DARK * geometry,
+            ),
+            // The page is dark, so the light lands on the *top* of the glyphs and
+            // the bottom stays the accent's own value — darkening it here would
+            // cost contrast against a dark page.
+            top = lerp(tint, Color.White, TEXT_HIGHLIGHT_DARK),
+            bottom = tint,
+        )
+    } else {
+        MeteorTextDepth(
+            key = MeteorTextShadowLayer(
+                color = base.copy(alpha = (TEXT_KEY_ALPHA_LIGHT * opacity).coerceIn(0f, 1f)),
+                offsetY = TEXT_KEY_OFFSET_LIGHT * geometry,
+                blur = TEXT_KEY_BLUR_LIGHT * geometry,
+            ),
+            ambient = MeteorTextShadowLayer(
+                color = base.copy(alpha = (TEXT_AMBIENT_ALPHA_LIGHT * opacity).coerceIn(0f, 1f)),
+                offsetY = TEXT_AMBIENT_OFFSET_LIGHT * geometry,
+                blur = TEXT_AMBIENT_BLUR_LIGHT * geometry,
+            ),
+            top = tint,
+            bottom = lerp(tint, ink, TEXT_SHADE_LIGHT),
+        )
+    }
+}
+
+/*
+ * Text shadow tokens are quoted for a 28sp counter, which is the smallest size
+ * this system is used at; `scale` carries everything else. They are stronger
+ * than the surface tokens on purpose — a shadow has to be visible under a shape
+ * only a few glyph strokes wide, where a card's shadow can lean on the whole
+ * outline — and they stay well under opaque so a number never looks bruised.
+ */
+private val TEXT_KEY_OFFSET_LIGHT = 1.5.dp
+private val TEXT_KEY_BLUR_LIGHT = 2.dp
+private const val TEXT_KEY_ALPHA_LIGHT = 0.34f
+private val TEXT_AMBIENT_OFFSET_LIGHT = 5.dp
+private val TEXT_AMBIENT_BLUR_LIGHT = 8.dp
+private const val TEXT_AMBIENT_ALPHA_LIGHT = 0.20f
+private const val TEXT_SHADE_LIGHT = 0.20f
+
+private val TEXT_KEY_OFFSET_DARK = 1.dp
+private val TEXT_KEY_BLUR_DARK = 2.5.dp
+private const val TEXT_KEY_ALPHA_DARK = 0.22f
+private val TEXT_AMBIENT_OFFSET_DARK = 4.dp
+private val TEXT_AMBIENT_BLUR_DARK = 9.dp
+private const val TEXT_AMBIENT_ALPHA_DARK = 0.18f
+private const val TEXT_HIGHLIGHT_DARK = 0.30f

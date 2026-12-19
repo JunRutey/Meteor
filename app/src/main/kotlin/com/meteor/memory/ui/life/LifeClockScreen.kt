@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,6 +37,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.meteor.memory.R
 import com.meteor.memory.core.ui.MeteorDepthLevel
+import com.meteor.memory.core.ui.MeteorDepthText
 import com.meteor.memory.core.ui.meteorDepth
 import com.meteor.memory.ui.components.MeteorCard
 import com.meteor.memory.ui.components.MeteorEmptyState
@@ -258,20 +260,28 @@ private fun LifeClockContent(
                     modifier = Modifier.padding(top = 6.dp),
                     verticalAlignment = Alignment.Bottom,
                 ) {
-                    Text(
+                    // The age is the page's one hero, and it changes every
+                    // second. [MeteorDepthText] gives it a lit fill and a
+                    // two-layer shadow derived from its own accent; with the
+                    // shadow switch off it is the plain text it always was.
+                    MeteorDepthText(
                         text = wholeAge,
-                        fontSize = 76.sp,
-                        lineHeight = 80.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = accents.sky.base,
+                        tint = accents.sky.base,
+                        style = LocalTextStyle.current.copy(
+                            fontSize = 76.sp,
+                            lineHeight = 80.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
                         maxLines = 1,
                     )
-                    Text(
+                    MeteorDepthText(
                         text = fractionAge,
-                        fontSize = 32.sp,
-                        lineHeight = 40.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = accents.teal.base,
+                        tint = accents.teal.base,
+                        style = LocalTextStyle.current.copy(
+                            fontSize = 32.sp,
+                            lineHeight = 40.sp,
+                            fontWeight = FontWeight.Medium,
+                        ),
                         maxLines = 1,
                     )
                     // The unit is a footnote to the number: bottom-aligned with the
@@ -415,12 +425,16 @@ private fun CountdownUnit(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            Text(
+            // 天 / 时 / 分 / 秒：数字本身带层次，而不是只有外框。秒这一格每秒
+            // 变一次，两层投影每变一次各排一次版——对几个数字来说可以忽略。
+            MeteorDepthText(
                 text = value.toString(),
-                fontSize = 28.sp,
-                lineHeight = 32.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = accent.base,
+                tint = accent.base,
+                style = LocalTextStyle.current.copy(
+                    fontSize = 28.sp,
+                    lineHeight = 32.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
                 maxLines = 1,
             )
             Text(

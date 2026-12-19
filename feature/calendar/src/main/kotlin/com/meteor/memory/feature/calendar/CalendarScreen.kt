@@ -159,6 +159,14 @@ private const val HUE_COUNT = CalendarRules.HUE_COUNT
 /** 日格高度（设计稿 `docs/design/home.html`）。选中指示块与格子共用这一个值。 */
 private val DAY_CELL_HEIGHT = 52.dp
 
+/**
+ * 选中日指示块的阴影强度：比普通 `Card` 更实，但仍远低于「脏」。
+ *
+ * 指示块只有一层低透明度的 container 填充，没有描边也没有内容，它的存在感
+ * 全部来自「浮起来」这件事，所以它的投影要比一张内容卡片更明确。
+ */
+private const val SELECTION_STRENGTH = 1.6f
+
 /** 周六 / 周日。规则在 [CalendarRules]，那里可以单测。 */
 private fun LocalDate.isWeekend(): Boolean = CalendarRules.isWeekend(this)
 
@@ -600,11 +608,15 @@ private fun MonthGrid(
                     // The selected day is the one thing on this page that is
                     // lifted: the block carries its own hue into the shadow, so
                     // the selection reads as a tile resting on the grid rather
-                    // than as a differently coloured cell.
+                    // than as a differently coloured cell. It is the page's
+                    // primary state, so its shadow is pushed past the plain
+                    // `Card` rung — a selection that only *looks* like a fill
+                    // is exactly what made this read as "no shadow" before.
                     .meteorDepth(
                         level = MeteorDepthLevel.Card,
                         shape = RoundedCornerShape(14.dp),
                         tint = hueBase(selectedHue),
+                        strength = SELECTION_STRENGTH,
                     )
                     .background(indicatorFill, RoundedCornerShape(14.dp)),
             )
@@ -907,6 +919,19 @@ private fun DayCard(
                             .size(40.dp)
                             .alpha(if (enabled) 1f else MOOD_DISABLED_ALPHA)
                             .scale(pressScale)
+                            // Every mood button is a button, so every one of
+                            // them sits a little proud of the card; the selected
+                            // one takes the next rung, which is what makes the
+                            // halo read as "picked up" rather than "tinted".
+                            .meteorDepth(
+                                level = if (selected) {
+                                    MeteorDepthLevel.Card
+                                } else {
+                                    MeteorDepthLevel.Control
+                                },
+                                shape = CircleShape,
+                                tint = MaterialTheme.colorScheme.secondary,
+                            )
                             .moodGlow(selected = selected, animationsEnabled = animationsEnabled)
                             .background(color = fill, shape = CircleShape)
                             .then(
@@ -965,7 +990,17 @@ private fun DayCard(
             ) {
                 Button(
                     onClick = onLeftClick,
-                    modifier = Modifier.weight(1f).height(48.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        // The two actions of the selected day are the card's
+                        // only controls, so they take the control rung: clearly
+                        // pressable, but not a second card floating on the card.
+                        .meteorDepth(
+                            level = MeteorDepthLevel.Control,
+                            shape = RoundedCornerShape(24.dp),
+                            tint = MaterialTheme.colorScheme.secondary,
+                        ),
                     shape = RoundedCornerShape(24.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.secondaryContainer,
@@ -981,7 +1016,14 @@ private fun DayCard(
                 }
                 Button(
                     onClick = onRightClick,
-                    modifier = Modifier.weight(1.3f).height(48.dp),
+                    modifier = Modifier
+                        .weight(1.3f)
+                        .height(48.dp)
+                        .meteorDepth(
+                            level = MeteorDepthLevel.Control,
+                            shape = RoundedCornerShape(24.dp),
+                            tint = MaterialTheme.colorScheme.primary,
+                        ),
                     shape = RoundedCornerShape(24.dp),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
                 ) {
