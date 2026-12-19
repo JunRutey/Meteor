@@ -201,6 +201,13 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun setFloatingTabBar(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.setFloatingTabBar(enabled)
+            appLog.info(TAG, "floating tab bar=$enabled")
+        }
+    }
+
     fun setHideStatusBar(enabled: Boolean) {
         viewModelScope.launch {
             repository.setHideStatusBar(enabled)

@@ -25,6 +25,7 @@ class SettingsRepositoryTest {
         assertEquals(HapticStrength.MEDIUM, defaults.hapticsStrength)
         assertTrue(defaults.shadowsEnabled)
         assertTrue(defaults.blurEnabled)
+        assertTrue(defaults.floatingTabBar)
 
         repository.setHapticsEnabled(false)
         repository.setHapticsStrength(HapticStrength.STRONG)
@@ -59,6 +60,28 @@ class SettingsRepositoryTest {
         assertEquals(HapticStrength.LIGHT, restored.hapticsStrength)
         assertFalse(restored.shadowsEnabled)
         assertFalse(restored.blurEnabled)
+    }
+
+    @Test
+    fun floatingTabBarDefaultsOnAndHonoursTheRetiredSwitchKey() = runBlocking {
+        val repository = SettingsRepository(FakePreferencesDataStore(mutablePreferencesOf()))
+
+        assertTrue(repository.settings.first().floatingTabBar)
+
+        repository.setFloatingTabBar(false)
+
+        assertFalse(repository.settings.first().floatingTabBar)
+
+        // The key is the one the retired switch of the same name wrote, so an
+        // install that turned the floating bar off back then keeps the docked
+        // bar it asked for (ADR-089).
+        val legacy = SettingsRepository(
+            FakePreferencesDataStore(
+                mutablePreferencesOf(booleanPreferencesKey("floating_tab_bar") to false),
+            ),
+        )
+
+        assertFalse(legacy.settings.first().floatingTabBar)
     }
 
     @Test

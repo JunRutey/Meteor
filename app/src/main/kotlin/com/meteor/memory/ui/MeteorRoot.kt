@@ -207,6 +207,7 @@ fun MeteorRoot(versionName: String, onContentReady: () -> Unit = {}) {
                                 MeteorNavHost(
                                     versionName = versionName,
                                     animationsEnabled = settings.animationsEnabled,
+                                    floatingTabBar = settings.floatingTabBar,
                                     aiEnabled = settings.aiEnabled,
                                     mediaPickerMode = settings.mediaPickerMode,
                                     drawerOrder = settings.drawerOrder,
