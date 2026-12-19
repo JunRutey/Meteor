@@ -1161,7 +1161,7 @@ fun MeteorNavHost(
             )
         }
 
-        composable(ROUTE_SEARCH) {
+        composable(ROUTE_SEARCH) { backStackEntry ->
             val viewModel: SearchViewModel = hiltViewModel()
             val state by viewModel.state.collectAsStateWithLifecycle()
             val query by viewModel.query.collectAsStateWithLifecycle()
@@ -1169,7 +1169,7 @@ fun MeteorNavHost(
             // Search is opened from the home screen, which stays below it on
             // the back stack. Reuse its view model so a mood hit can focus
             // that day on the calendar after popping back.
-            val calendarEntry = remember(navController) {
+            val calendarEntry = remember(backStackEntry) {
                 runCatching { navController.getBackStackEntry(ROUTE_CALENDAR) }.getOrNull()
             }
             val calendarViewModel: CalendarViewModel? = if (calendarEntry != null) {
