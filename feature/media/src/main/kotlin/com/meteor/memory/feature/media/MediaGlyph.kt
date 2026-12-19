@@ -273,24 +273,23 @@ private fun DrawScope.drawMediaGlyph(kind: MediaGlyphKind, color: Color) {
         }
 
         MediaGlyphKind.Share -> {
-            // 圆角方框在右上角留口，弯箭头从框内向右上方分享出去。
+            // 开口盒 + 居中的向上箭头。盒口整段打开，箭头居中穿过盒口，
+            // 与两侧盒壁、盒底及箭头两翼都留出呼吸空间；比原先挤在右上角
+            // 的弯箭头在 22dp 下更舒展、对称。
             path {
-                move(12.5f, 5.5f)
-                line(7.5f, 5.5f)
-                cubic(5.84f, 5.5f, 4.5f, 6.84f, 4.5f, 8.5f)
+                move(4.5f, 11.8f)
                 line(4.5f, 17.5f)
                 cubic(4.5f, 19.16f, 5.84f, 20.5f, 7.5f, 20.5f)
                 line(16.5f, 20.5f)
                 cubic(18.16f, 20.5f, 19.5f, 19.16f, 19.5f, 17.5f)
-                line(19.5f, 14.8f)
+                line(19.5f, 11.8f)
             }
             path {
-                move(10.75f, 17.25f)
-                cubic(10.75f, 13.2f, 12.4f, 10.9f, 16.4f, 10.9f)
-                line(20.75f, 10.9f)
-                move(17.5f, 7.7f)
-                line(20.75f, 10.9f)
-                line(17.5f, 14.1f)
+                move(12f, 15.4f)
+                line(12f, 3.4f)
+                move(7.9f, 7.4f)
+                line(12f, 3.4f)
+                line(16.1f, 7.4f)
             }
         }
 
