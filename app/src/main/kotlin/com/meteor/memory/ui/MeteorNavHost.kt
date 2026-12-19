@@ -31,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -300,6 +301,7 @@ private fun versionLabel(versionName: String, prerelease: Boolean): String =
 private fun LifeTab(
     viewModel: LifeViewModel,
     onOpenBirthDate: () -> Unit,
+    contentBottomInset: Dp,
 ) {
     // Collected here, not at the route level: the once-per-second tick otherwise
     // recomposes the header, the tab bar and the diary tab as well.
@@ -310,6 +312,7 @@ private fun LifeTab(
         onStart = viewModel::refresh,
         onStop = viewModel::stop,
         onOpenBirthDate = onOpenBirthDate,
+        contentBottomInset = contentBottomInset,
     )
 }
 
@@ -475,13 +478,14 @@ fun MeteorNavHost(
                 drawerVisibleItems = drawerVisibleItems,
                 onDrawerConfigChanged = onDrawerConfigChanged,
                 drawerFullscreen = drawerFullscreen,
-                lifeContent = {
+                lifeContent = { contentBottomInset ->
                     LifeTab(
                         viewModel = lifeViewModel,
                         onOpenBirthDate = { hapticTap { navController.navigate(ROUTE_BIRTH_DATE) } },
+                        contentBottomInset = contentBottomInset,
                     )
                 },
-                diaryContent = {
+                diaryContent = { contentBottomInset ->
                     // The diary tab carries the meteor shower. `MeteorBackdrop`
                     // lives in `:app`, and `CalendarScreen` is a feature-module
                     // composable that must not depend on it (R1), so the shower is
@@ -536,6 +540,7 @@ fun MeteorNavHost(
                         onOpenAlbum = { hapticTap { navController.navigate("album") } },
                         onOpenPeople = { hapticTap { navController.navigate(ROUTE_PEOPLE) } },
                         showHeader = false,
+                        contentBottomInset = contentBottomInset,
                     )
                     }
                 },
@@ -1340,6 +1345,9 @@ fun MeteorNavHost(
                 },
                 onShadowsChanged = { enabled ->
                     hapticToggle { viewModel.setShadowsEnabled(enabled) }
+                },
+                onBlurChanged = { enabled ->
+                    hapticToggle { viewModel.setBlurEnabled(enabled) }
                 },
                 onHapticsChanged = { enabled ->
                     if (enabled) {

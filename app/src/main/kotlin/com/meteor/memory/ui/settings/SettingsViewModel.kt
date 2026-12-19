@@ -194,6 +194,13 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun setBlurEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.setBlurEnabled(enabled)
+            appLog.info(TAG, "blur=$enabled")
+        }
+    }
+
     fun setHideStatusBar(enabled: Boolean) {
         viewModelScope.launch {
             repository.setHideStatusBar(enabled)

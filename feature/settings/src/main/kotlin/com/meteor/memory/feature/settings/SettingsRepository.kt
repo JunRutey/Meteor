@@ -32,6 +32,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
             dynamicFlowEnabled = prefs[KEY_DYNAMIC_FLOW] ?: false,
             animationsEnabled = prefs[KEY_ANIMATIONS] ?: true,
             shadowsEnabled = prefs[KEY_SHADOWS] ?: true,
+            blurEnabled = prefs[KEY_BLUR] ?: true,
             hapticsEnabled = prefs[KEY_HAPTICS] ?: true,
             hapticsStrength = prefs[KEY_HAPTIC_STRENGTH]
                 ?.let { runCatching { HapticStrength.valueOf(it) }.getOrNull() }
@@ -113,6 +114,8 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
     suspend fun setAnimationsEnabled(enabled: Boolean) = store.edit { it[KEY_ANIMATIONS] = enabled }
 
     suspend fun setShadowsEnabled(enabled: Boolean) = store.edit { it[KEY_SHADOWS] = enabled }
+
+    suspend fun setBlurEnabled(enabled: Boolean) = store.edit { it[KEY_BLUR] = enabled }
 
     suspend fun setHapticsEnabled(enabled: Boolean) = store.edit { it[KEY_HAPTICS] = enabled }
 
@@ -352,6 +355,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         prefs[KEY_DYNAMIC_FLOW] = snapshot.dynamicFlowEnabled
         prefs[KEY_ANIMATIONS] = snapshot.animationsEnabled
         prefs[KEY_SHADOWS] = snapshot.shadowsEnabled
+        prefs[KEY_BLUR] = snapshot.blurEnabled
         prefs[KEY_HAPTICS] = snapshot.hapticsEnabled
         prefs[KEY_HAPTIC_STRENGTH] = snapshot.hapticsStrength.name
         prefs[KEY_FONT_SCALE] = snapshot.fontScale.name
@@ -399,6 +403,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         val KEY_DYNAMIC_FLOW = booleanPreferencesKey("dynamic_flow_enabled")
         val KEY_ANIMATIONS = booleanPreferencesKey("animations_enabled")
         val KEY_SHADOWS = booleanPreferencesKey("shadows_enabled")
+        val KEY_BLUR = booleanPreferencesKey("blur_enabled")
         val KEY_HAPTICS = booleanPreferencesKey("haptics_enabled")
         val KEY_HAPTIC_STRENGTH = stringPreferencesKey("haptic_strength")
         val KEY_FONT_SCALE = stringPreferencesKey("font_scale")

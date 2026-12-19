@@ -24,6 +24,7 @@ object SettingsSnapshotCodec {
         put(KEY_DYNAMIC_FLOW, settings.dynamicFlowEnabled)
         put(KEY_ANIMATIONS, settings.animationsEnabled)
         put(KEY_SHADOWS, settings.shadowsEnabled)
+        put(KEY_BLUR, settings.blurEnabled)
         put(KEY_HAPTICS, settings.hapticsEnabled)
         put(KEY_HAPTIC_STRENGTH, settings.hapticsStrength.name)
         put(KEY_FONT_SCALE, settings.fontScale.name)
@@ -74,6 +75,7 @@ object SettingsSnapshotCodec {
             dynamicFlowEnabled = root.optBoolean(KEY_DYNAMIC_FLOW, defaults.dynamicFlowEnabled),
             animationsEnabled = root.optBoolean(KEY_ANIMATIONS, defaults.animationsEnabled),
             shadowsEnabled = root.optBoolean(KEY_SHADOWS, defaults.shadowsEnabled),
+            blurEnabled = root.optBoolean(KEY_BLUR, defaults.blurEnabled),
             hapticsEnabled = root.optBoolean(KEY_HAPTICS, defaults.hapticsEnabled),
             hapticsStrength = enumOrDefault(
                 root.optString(KEY_HAPTIC_STRENGTH, defaults.hapticsStrength.name),
@@ -166,6 +168,7 @@ object SettingsSnapshotCodec {
     private const val KEY_DYNAMIC_FLOW = "dynamicFlowEnabled"
     private const val KEY_ANIMATIONS = "animationsEnabled"
     private const val KEY_SHADOWS = "shadowsEnabled"
+    private const val KEY_BLUR = "blurEnabled"
     private const val KEY_HAPTICS = "hapticsEnabled"
     private const val KEY_HAPTIC_STRENGTH = "hapticsStrength"
     private const val KEY_FONT_SCALE = "fontScale"
