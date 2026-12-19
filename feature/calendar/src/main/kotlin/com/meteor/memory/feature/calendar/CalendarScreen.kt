@@ -32,6 +32,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -825,6 +826,12 @@ private fun DayCard(
         date.dayOfWeek.getDisplayName(TextStyle.SHORT, locale),
     )
     val atLimit = moods.size >= Mood.MAX_PER_DAY
+    val moodSummary = if (moods.isNotEmpty() && !date.isAfter(today)) {
+        val separator = stringResource(R.string.calendar_mood_separator)
+        moods.map { it.label() }.joinToString(separator)
+    } else {
+        null
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -850,28 +857,30 @@ private fun DayCard(
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             if (hasDiary && !date.isAfter(today)) DoubleCheckMark()
-        }
-
-        // 心情标签独占一行。放在日期行右侧时，「今日心情 · emm、生气、难过」这一串
-        // 只剩半张卡片的宽度，只能截成省略号，或者靠满选时缩一号字硬挤——大字号下
-        // 两者都会把标签吃掉。独占一行后它有整张卡片的宽度，不限行数、不截断，
-        // 标签在任何字号下都完整可读。
-        if (moods.isNotEmpty() && !date.isAfter(today)) {
-            val separator = stringResource(R.string.calendar_mood_separator)
-            val labels = moods.map { it.label() }
-            Text(
-                text = if (date == today) {
-                    stringResource(R.string.calendar_mood_today, labels.joinToString(separator))
-                } else {
-                    labels.joinToString(separator)
-                },
-                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
-                color = MaterialTheme.colorScheme.secondary,
-            )
+            // 心情直接接在日期同一行，不再单开一行，也不再带「今日心情」前缀。
+            // 字距收紧并让字号在窄屏/大字号下按半磅步进缩小，最多三个心情也能
+            // 完整留在一行里，而不是被挤成省略号。
+            if (moodSummary != null) {
+                Text(
+                    text = moodSummary,
+                    modifier = Modifier.weight(1f),
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                    letterSpacing = 0.sp,
+                    color = MaterialTheme.colorScheme.secondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    autoSize = TextAutoSize.StepBased(
+                        minFontSize = 10.sp,
+                        maxFontSize = 14.sp,
+                        stepSize = 0.5.sp,
+                    ),
+                )
+            }
         }
 
         if (date.isAfter(today)) {
