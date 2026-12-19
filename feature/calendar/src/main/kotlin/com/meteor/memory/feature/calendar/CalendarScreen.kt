@@ -8,8 +8,8 @@ import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutLinearInEasing
@@ -34,14 +34,12 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
@@ -65,14 +63,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -203,11 +205,15 @@ private const val HUE_COUNT = CalendarRules.HUE_COUNT
 /** 日格高度（设计稿 `docs/design/home.html`）。选中指示块与格子共用这一个值。 */
 private val DAY_CELL_HEIGHT = 52.dp
 
-/** 多心情横向叠层：20dp 主表情 + 左右各 4dp 的邻项露边。 */
-private val MOOD_STACK_WIDTH = 28.dp
+/** 多心情横向叠层：20dp 主表情，左右邻项各向外错开 5dp，共 30dp。 */
+private val MOOD_STACK_WIDTH = 30.dp
 private val MOOD_STACK_HEIGHT = 22.dp
 private val MOOD_FACE_SIZE = 20.dp
-private val MOOD_PEEK_WIDTH = 5.dp
+private val MOOD_PEEK_OFFSET = 5.dp
+
+/** 邻项在中央圆形范围内被遮住，切边藏在表情轮廓里，不会出现直角截断。 */
+private val MOOD_PEEK_MASK_RADIUS = 8.5.dp
+private const val MOOD_PEEK_ALPHA = 0.68f
 
 /**
  * 选中日指示块的阴影强度：比普通 `Card` 更实，但仍远低于「脏」。
@@ -879,12 +885,12 @@ private fun LayoutCoordinates?.isVisibleIn(view: View): Boolean {
 }
 
 /**
- * 一天的心情横向叠放：正中只完整显示一个表情，左右邻项各只露出最外侧 4dp。
+ * 一天的心情横向叠放：正中只完整显示一个表情，左右邻项在它身后只露出一弯弧形边。
  *
  * 表情不带圆底或描边。多选时按 [CalendarMotion.MOOD_CAROUSEL_MILLIS] 轮换中心心情：
- * 旧的一组向上滑出、新的一组从下向上滑入，左右邻项也跟着循环换位。动画关闭、应用退到
- * 后台或日格滚出窗口时停在当前心情。表情变化仅用于视觉，完整日期与全部心情由
- * [DayCell] 的语义节点一次读出。
+ * 旧的一组向左滑出、下一组从右侧滑入，左右邻项也跟着循环换位。动画关闭、应用退到后台
+ * 或日格滚出窗口时停在当前心情。表情变化仅用于视觉，完整日期与全部心情由 [DayCell]
+ * 的语义节点一次读出。
  */
 @Composable
 private fun MoodStack(
@@ -918,11 +924,11 @@ private fun MoodStack(
 }
 
 /**
- * 当前这一帧的横向叠层：左邻项、主表情、右邻项。
+ * 当前这一帧的横向叠层：左右邻项放在中央表情后方，只在表情轮廓外自然露出。
  *
- * 邻项不是缩小卡片，而是同一个原始表情：各自被裁进外侧 5dp 的窄条里，窄条有 1dp
- * 压在中央表情框下，所以既与主表情重叠，又不会透过其透明区域显影，也不需要任何底色
- * 或描边来遮挡。
+ * 邻项保持完整表情，不做矩形裁条：整个邻项层在中央画一个透明圆，把切边藏进主表情的
+ * 圆形脸部轮廓里，所以露出来的是自然的弧形边，不是被直线截断的半张脸。邻项没有圆底、
+ * 描边或卡片背板。
  */
 @Composable
 private fun MoodStackContent(
@@ -934,8 +940,15 @@ private fun MoodStackContent(
         if (moods.size > 1) {
             val previous = if (front == 0) moods.lastIndex else front - 1
             val next = (front + 1) % moods.size
-            MoodPeek(mood = moods[previous], leftSide = true)
-            MoodPeek(mood = moods[next], leftSide = false)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .moodPeekMask(),
+                contentAlignment = Alignment.Center,
+            ) {
+                MoodPeek(mood = moods[previous], offsetX = -MOOD_PEEK_OFFSET)
+                MoodPeek(mood = moods[next], offsetX = MOOD_PEEK_OFFSET)
+            }
         }
         Box(
             modifier = Modifier.size(MOOD_FACE_SIZE),
@@ -951,35 +964,58 @@ private fun MoodStackContent(
     }
 }
 
-/** 把相邻心情裁成只露外侧窄边的条；没有圆底、没有描边，只留表情本身。 */
+/** 邻项也是原始表情，只是整体后退一层；没有圆底与描边。 */
 @Composable
-private fun BoxScope.MoodPeek(
+private fun MoodPeek(
     mood: Mood,
-    leftSide: Boolean,
+    offsetX: Dp,
 ) {
     Box(
         modifier = Modifier
-            .align(if (leftSide) Alignment.CenterStart else Alignment.CenterEnd)
-            .width(MOOD_PEEK_WIDTH)
-            .fillMaxHeight()
-            .clipToBounds(),
-        contentAlignment = Alignment.CenterStart,
+            .offset(x = offsetX)
+            .size(MOOD_FACE_SIZE)
+            .alpha(MOOD_PEEK_ALPHA),
+        contentAlignment = Alignment.Center,
     ) {
-        Box(
-            modifier = Modifier
-                .offset(
-                    x = if (leftSide) 0.dp else -(MOOD_FACE_SIZE - MOOD_PEEK_WIDTH),
-                )
-                .size(MOOD_FACE_SIZE)
-                .alpha(0.62f),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = mood.emoji(),
-                fontSize = 15.sp,
-                lineHeight = 20.sp,
-                maxLines = 1,
-            )
+        Text(
+            text = mood.emoji(),
+            fontSize = 15.sp,
+            lineHeight = 20.sp,
+            maxLines = 1,
+        )
+    }
+}
+
+/**
+ * 把邻项层裁成「整块矩形减去中央圆形」。
+ *
+ * 遮罩边界完全落在主表情的圆形轮廓下方：眼睛看到的是邻项从主表情背后露出的一弯弧边，
+ * 而不是垂直截断的窄条。使用 [drawWithCache] 让 Path 只随尺寸变化重建，动画过程中不
+ * 逐帧分配。
+ */
+private fun Modifier.moodPeekMask(): Modifier = drawWithCache {
+    val center = Offset(size.width / 2f, size.height / 2f)
+    val radius = MOOD_PEEK_MASK_RADIUS.toPx()
+    val centerHole = Path().apply {
+        addOval(
+            Rect(
+                left = center.x - radius,
+                top = center.y - radius,
+                right = center.x + radius,
+                bottom = center.y + radius,
+            ),
+        )
+    }
+    val outsideCenter = Path().apply {
+        op(
+            Path().apply { addRect(Rect(0f, 0f, size.width, size.height)) },
+            centerHole,
+            PathOperation.Difference,
+        )
+    }
+    onDrawWithContent {
+        clipPath(outsideCenter) {
+            this@onDrawWithContent.drawContent()
         }
     }
 }
@@ -987,9 +1023,9 @@ private fun BoxScope.MoodPeek(
 /**
  * 多心情日格的轮播视口。
  *
- * 轮换时整组叠层像垂直转盘：旧中心向上滑出，新中心从下方滑入，二者用同一方向衔接，
- * 避免交叉淡入造成的“多张表情同时出现”。整个视口裁到 28×22dp，只有当前帧的一整张
- * 表情和两条邻项窄边可见；外层轮询只改 [frontIndex]，不碰存储顺序。
+ * 轮换时整组叠层像横向转盘：旧中心向左滑出，下一张从右侧滑入。整个视口裁到 30×22dp；
+ * 静止时两个邻项都完整落在视口内，只在中央表情后方露出弧形边，所以裁切只发生在滑动
+ * 过程中。外层轮询只改 [frontIndex]，不碰存储顺序。
  */
 @Composable
 private fun MoodStackViewport(
@@ -1005,14 +1041,14 @@ private fun MoodStackViewport(
                 EnterTransition.None togetherWith ExitTransition.None
             } else {
                 val enter =
-                    slideInVertically(
+                    slideInHorizontally(
                         animationSpec = CalendarMotion.slide(),
-                        initialOffsetY = { height -> height },
+                        initialOffsetX = { width -> width },
                     ) + fadeIn(animationSpec = CalendarMotion.state())
                 val exit =
-                    slideOutVertically(
+                    slideOutHorizontally(
                         animationSpec = CalendarMotion.exit(),
-                        targetOffsetY = { height -> -height },
+                        targetOffsetX = { width -> -width },
                     ) + fadeOut(animationSpec = CalendarMotion.exit())
                 enter togetherWith exit using SizeTransform(clip = false)
             }
