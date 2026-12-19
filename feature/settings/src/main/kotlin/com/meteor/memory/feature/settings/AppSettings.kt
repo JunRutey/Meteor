@@ -33,6 +33,12 @@ data class AppSettings(
     /** 立体阴影效果：关闭后所有页面退回干净的扁平 UI。 */
     val shadowsEnabled: Boolean = true,
     /**
+     * 背景模糊效果：悬浮在页面之上的表面（首页底栏、侧边抽屉）把身后的内容
+     * 模糊后透出来。Android 12 以下没有 `RenderEffect`，开关在这些设备上不生效，
+     * 表面保持不透明。
+     */
+    val blurEnabled: Boolean = true,
+    /**
      * 触感反馈：轻触、切换、确认与失败时的轻微震动。默认开启；系统里关掉
      * 触感时仍由应用内开关独立控制（直接驱动震动器）。
      */

@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -70,6 +71,12 @@ fun LifeClockScreen(
     onStart: () -> Unit,
     onStop: () -> Unit,
     onOpenBirthDate: () -> Unit,
+    /**
+     * Space the host keeps free at the bottom of the page for something floating
+     * over it (the home tab bar): the scroll column ends with this much extra
+     * room so the footer can scroll clear of it.
+     */
+    contentBottomInset: Dp = 0.dp,
     modifier: Modifier = Modifier,
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -140,6 +147,7 @@ fun LifeClockScreen(
                 LifeClockContent(
                     profile = state.profile,
                     metrics = state.metrics,
+                    contentBottomInset = contentBottomInset,
                 )
             }
         }
@@ -150,6 +158,7 @@ fun LifeClockScreen(
 private fun LifeClockContent(
     profile: BirthProfile,
     metrics: BirthdayMetrics,
+    contentBottomInset: Dp,
 ) {
     val accents = LocalAccents.current
     val locale = LocalLocale.current.platformLocale
@@ -397,6 +406,7 @@ private fun LifeClockContent(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
+        Spacer(Modifier.height(contentBottomInset))
     }
 }
 

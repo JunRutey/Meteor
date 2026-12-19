@@ -64,6 +64,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.meteor.memory.core.storage.Mood
@@ -245,6 +246,13 @@ fun CalendarScreen(
      * 关掉时所有状态切换直接落到终值（`snap`），不播放过渡。带默认值，不改调用方。
      */
     animationsEnabled: Boolean = true,
+    /**
+     * Space the host keeps free at the bottom of the page for something floating
+     * over it (the home tab bar). The scroll column ends with this much extra
+     * room so the last row can scroll clear of it, and the floating AI entry is
+     * lifted by the same amount so it sits above it instead of on top of it.
+     */
+    contentBottomInset: Dp = 0.dp,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier = modifier.fillMaxSize()) {
@@ -309,8 +317,13 @@ fun CalendarScreen(
             )
 
             // Leave room for the floating AI entry so it never covers the
-            // quick-action row when the page is scrolled to the bottom.
-            Spacer(Modifier.height(if (onOpenAi != null) 84.dp else 24.dp))
+            // quick-action row when the page is scrolled to the bottom, and for
+            // whatever the host floats over the page.
+            Spacer(
+                Modifier.height(
+                    (if (onOpenAi != null) 84.dp else 24.dp) + contentBottomInset,
+                ),
+            )
         }
 
         onOpenAi?.let { open ->
@@ -318,7 +331,7 @@ fun CalendarScreen(
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = 16.dp, bottom = 8.dp)
+                    .padding(end = 16.dp, bottom = 8.dp + contentBottomInset)
                     .size(48.dp)
                     // The one thing on the page that floats above the scroll
                     // column, so it takes the top rung — and, having no hairline

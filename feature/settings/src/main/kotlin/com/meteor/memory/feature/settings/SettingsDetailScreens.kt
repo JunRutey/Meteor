@@ -53,6 +53,7 @@ fun AppearanceSettingsScreen(
     onDynamicColorChanged: (Boolean) -> Unit,
     onAnimationsChanged: (Boolean) -> Unit,
     onShadowsChanged: (Boolean) -> Unit = {},
+    onBlurChanged: (Boolean) -> Unit = {},
     onHapticsChanged: (Boolean) -> Unit = {},
     onHapticsStrengthChanged: (HapticStrength) -> Unit = {},
     onHideStatusBarChanged: (Boolean) -> Unit,
@@ -119,6 +120,13 @@ fun AppearanceSettingsScreen(
                     subtitle = stringResource(R.string.settings_shadows_desc),
                     checked = settings.shadowsEnabled,
                     onCheckedChange = onShadowsChanged,
+                )
+                Hairline()
+                ToggleRow(
+                    title = stringResource(R.string.settings_blur),
+                    subtitle = stringResource(R.string.settings_blur_desc),
+                    checked = settings.blurEnabled,
+                    onCheckedChange = onBlurChanged,
                 )
                 Hairline()
                 ToggleRow(

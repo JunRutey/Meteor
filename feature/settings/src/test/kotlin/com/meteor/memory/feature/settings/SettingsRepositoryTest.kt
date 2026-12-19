@@ -24,15 +24,18 @@ class SettingsRepositoryTest {
         assertTrue(defaults.hapticsEnabled)
         assertEquals(HapticStrength.MEDIUM, defaults.hapticsStrength)
         assertTrue(defaults.shadowsEnabled)
+        assertTrue(defaults.blurEnabled)
 
         repository.setHapticsEnabled(false)
         repository.setHapticsStrength(HapticStrength.STRONG)
         repository.setShadowsEnabled(false)
+        repository.setBlurEnabled(false)
 
         val updated = repository.settings.first()
         assertFalse(updated.hapticsEnabled)
         assertEquals(HapticStrength.STRONG, updated.hapticsStrength)
         assertFalse(updated.shadowsEnabled)
+        assertFalse(updated.blurEnabled)
         // Turning haptics off must not turn interface animations off with it.
         assertTrue(updated.animationsEnabled)
     }
@@ -47,6 +50,7 @@ class SettingsRepositoryTest {
                 hapticsEnabled = false,
                 hapticsStrength = HapticStrength.LIGHT,
                 shadowsEnabled = false,
+                blurEnabled = false,
             ),
         )
 
@@ -54,6 +58,7 @@ class SettingsRepositoryTest {
         assertFalse(restored.hapticsEnabled)
         assertEquals(HapticStrength.LIGHT, restored.hapticsStrength)
         assertFalse(restored.shadowsEnabled)
+        assertFalse(restored.blurEnabled)
     }
 
     @Test

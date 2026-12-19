@@ -27,6 +27,10 @@ dependencies {
     // that only calls `meteorDepth` still has to compile against those types.
     api(platform(libs.compose.bom))
     api(libs.compose.ui)
+    // The backdrop blur records into a `GraphicsLayer` and blurs it with a
+    // `RenderEffect`, both from ui-graphics. `compose-ui` already pulls it
+    // transitively, but this module names those types directly.
+    implementation(libs.compose.ui.graphics)
     // `MeteorDepthText` composes a `Box` and a `Text`, so foundation is part of
     // this module's own code (material3 would also bring it transitively, but a
     // module that calls foundation directly should say so).

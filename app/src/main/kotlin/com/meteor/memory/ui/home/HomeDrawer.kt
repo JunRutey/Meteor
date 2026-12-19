@@ -83,7 +83,9 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
 import com.meteor.memory.R
+import com.meteor.memory.core.ui.MeteorBackdropState
 import com.meteor.memory.core.ui.MeteorDepthLevel
+import com.meteor.memory.core.ui.meteorBackdropBlur
 import com.meteor.memory.core.ui.meteorDepth
 import com.meteor.memory.feature.calendar.R as CalendarR
 import com.meteor.memory.ui.theme.Accent
@@ -150,6 +152,11 @@ internal fun HomeDrawer(
      */
     seamlessTop: Boolean = false,
     animationsEnabled: Boolean = true,
+    /**
+     * The home page's backdrop state: with the blur on, the panel becomes glass
+     * over the page it slides across instead of an opaque slab.
+     */
+    backdrop: MeteorBackdropState? = null,
 ) {
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
@@ -201,6 +208,9 @@ internal fun HomeDrawer(
         topEnd = if (seamlessTop) 0.dp else 24.dp,
         bottomEnd = 24.dp,
     )
+    // Glass only when there is a blurred backdrop to look through; otherwise the
+    // panel stays the opaque sheet it has always been.
+    val glass = backdrop?.active == true
     Surface(
         modifier = modifier
             .width(300.dp)
@@ -212,11 +222,28 @@ internal fun HomeDrawer(
                 level = if (seamlessTop) MeteorDepthLevel.Flat else MeteorDepthLevel.Floating,
                 shape = panelShape,
                 tint = accents.sky.base,
+            )
+            // After `meteorDepth` and before Surface's own fill, like every other
+            // floating surface: the backdrop is cut to the panel's outline and
+            // the panel's colour is painted over it.
+            .then(
+                if (glass) {
+                    Modifier
+                        .clip(panelShape)
+                        .meteorBackdropBlur(backdrop!!)
+                } else {
+                    Modifier
+                },
             ),
         shape = panelShape,
         // 面板与页面同底色，而不是卡片那种纯白：侧边栏盖在首页之上，用页面的
-        // 底色才像「从页面里滑出来的一层」，不像贴上去的另一块白板。
-        color = MaterialTheme.colorScheme.background,
+        // 底色才像「从页面里滑出来的一层」，不像贴上去的另一块白板。开启模糊时
+        // 底色转为半透明，让身后那一页模糊后透上来。
+        color = if (glass) {
+            MaterialTheme.colorScheme.background.copy(alpha = 0.86f)
+        } else {
+            MaterialTheme.colorScheme.background
+        },
     ) {
         Column(
             modifier = Modifier
