@@ -229,11 +229,17 @@ private fun HapticStrengthRow(
 fun NotificationSettingsScreen(
     settings: AppSettings,
     notificationsAllowed: Boolean,
+    dailyReminderAllowed: Boolean,
+    questionReminderAllowed: Boolean,
     canScheduleExactAlarms: Boolean,
+    onHeadsUpNotificationsEnabledChanged: (Boolean) -> Unit,
     onDiaryReminderEnabledChanged: (Boolean) -> Unit,
     onQuestionReminderEnabledChanged: (Boolean) -> Unit,
     onUpdateNotificationEnabledChanged: (Boolean) -> Unit,
+    onOpenDailyReminderSettings: () -> Unit,
+    onOpenQuestionReminderSettings: () -> Unit,
     onOpenExactAlarmSettings: () -> Unit,
+    onOpenBackgroundRestrictionSettings: () -> Unit,
     onOpenNotificationSettings: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
@@ -260,6 +266,14 @@ fun NotificationSettingsScreen(
                 )
             }
             SettingsSection(title = stringResource(R.string.settings_section_notifications)) {
+                ToggleRow(
+                    title = stringResource(R.string.settings_heads_up_notifications),
+                    subtitle = stringResource(R.string.settings_heads_up_notifications_desc),
+                    checked = settings.headsUpNotificationsEnabled,
+                    onCheckedChange = onHeadsUpNotificationsEnabledChanged,
+                    enabled = enabled,
+                )
+                Hairline()
                 ToggleRow(
                     title = stringResource(R.string.settings_diary_reminder),
                     subtitle = stringResource(R.string.settings_diary_reminder_desc),
@@ -291,6 +305,26 @@ fun NotificationSettingsScreen(
                             action = stringResource(R.string.settings_open_notification_settings),
                             onAction = onOpenNotificationSettings,
                         )
+                    } else {
+                        // Channel checks are only meaningful once app-level
+                        // notifications are allowed. Each reminder opens its own
+                        // currently selected channel page (heads-up or quiet).
+                        if (!dailyReminderAllowed) {
+                            Hairline()
+                            StatusActionRow(
+                                text = stringResource(R.string.settings_daily_channel_unavailable),
+                                action = stringResource(R.string.settings_open_daily_channel_settings),
+                                onAction = onOpenDailyReminderSettings,
+                            )
+                        }
+                        if (!questionReminderAllowed) {
+                            Hairline()
+                            StatusActionRow(
+                                text = stringResource(R.string.settings_question_channel_unavailable),
+                                action = stringResource(R.string.settings_open_question_channel_settings),
+                                onAction = onOpenQuestionReminderSettings,
+                            )
+                        }
                     }
                     // Exact alarms are only surfaced when the system withholds
                     // them; reminders still fire with inexact precision.
@@ -302,6 +336,12 @@ fun NotificationSettingsScreen(
                             onAction = onOpenExactAlarmSettings,
                         )
                     }
+                    Hairline()
+                    StatusActionRow(
+                        text = stringResource(R.string.settings_background_restrictions_hint),
+                        action = stringResource(R.string.settings_open_background_settings),
+                        onAction = onOpenBackgroundRestrictionSettings,
+                    )
                 }
             }
         }

@@ -56,9 +56,17 @@ class SettingsViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val _notificationsAllowed =
-        MutableStateFlow(notificationFeature.canPostDailyReminder())
+        MutableStateFlow(notificationFeature.canPostNotifications())
     val notificationsAllowed: StateFlow<Boolean> =
         _notificationsAllowed.asStateFlow()
+
+    private val _dailyReminderAllowed =
+        MutableStateFlow(notificationFeature.canPostDailyReminder())
+    val dailyReminderAllowed: StateFlow<Boolean> = _dailyReminderAllowed.asStateFlow()
+
+    private val _questionReminderAllowed =
+        MutableStateFlow(notificationFeature.canPostQuestionReminder())
+    val questionReminderAllowed: StateFlow<Boolean> = _questionReminderAllowed.asStateFlow()
 
     private val _canScheduleExactAlarms = MutableStateFlow(notificationFeature.canScheduleExactAlarms())
     val canScheduleExactAlarms: StateFlow<Boolean> = _canScheduleExactAlarms.asStateFlow()
@@ -244,6 +252,17 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun setHeadsUpNotificationsEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.setHeadsUpNotificationsEnabled(enabled)
+            // syncReminder refreshes the cached switch before the permission
+            // checks below choose the heads-up or quiet channel.
+            notificationFeature.syncReminder()
+            refreshNotificationPermissions()
+            appLog.info(TAG, "heads-up notifications enabled=$enabled")
+        }
+    }
+
     fun setDiaryReminderEnabled(enabled: Boolean) {
         viewModelScope.launch {
             repository.setDiaryReminderEnabled(enabled)
@@ -269,9 +288,13 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun refreshNotificationPermissions() {
-        _notificationsAllowed.value = notificationFeature.canPostDailyReminder()
-        _canScheduleExactAlarms.value = notificationFeature.canScheduleExactAlarms()
-        viewModelScope.launch { notificationFeature.syncReminder() }
+        viewModelScope.launch {
+            notificationFeature.syncReminder()
+            _notificationsAllowed.value = notificationFeature.canPostNotifications()
+            _dailyReminderAllowed.value = notificationFeature.canPostDailyReminder()
+            _questionReminderAllowed.value = notificationFeature.canPostQuestionReminder()
+            _canScheduleExactAlarms.value = notificationFeature.canScheduleExactAlarms()
+        }
     }
 
     fun openNotificationSettings() {
@@ -279,9 +302,24 @@ class SettingsViewModel @Inject constructor(
         notificationFeature.openNotificationSettings()
     }
 
+    fun openDailyReminderNotificationSettings() {
+        appLog.info(TAG, "opened daily reminder channel settings")
+        notificationFeature.openDailyReminderNotificationSettings()
+    }
+
+    fun openQuestionReminderNotificationSettings() {
+        appLog.info(TAG, "opened question reminder channel settings")
+        notificationFeature.openQuestionReminderNotificationSettings()
+    }
+
     fun openExactAlarmSettings() {
         appLog.info(TAG, "opened exact alarm settings")
         notificationFeature.openExactAlarmSettings()
+    }
+
+    fun openBackgroundRestrictionSettings() {
+        appLog.info(TAG, "opened background restriction settings")
+        notificationFeature.openBackgroundRestrictionSettings()
     }
 
     fun setVerboseLogging(enabled: Boolean) {

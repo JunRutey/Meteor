@@ -954,11 +954,11 @@ feature 内需要同样的时长时，用同值常量并在注释里说明来源
 - 所有版本集中在 `gradle/libs.versions.toml`，**禁止在模块里硬编码版本号**。
 - 升级前先读目标 AAR 的 `META-INF/com/android/build/gradle/aar-metadata.properties`，
   确认 `minCompileSdk` 与 `minAndroidGradlePluginVersion` 不高于当前配置。
-- 当前约束：`compileSdk = 36`（[ADR-077](adr/ADR-077-agp9-build-chain-upgrade.md)）。
+- 当前约束：`compileSdk = targetSdk = 37`（Android 17，见
+  [ADR-087](adr/ADR-087-notification-platform-refactor.md)）。
   要求 36 的依赖已解锁：media3 已随 ADR-077 升到 1.10.1；core-ktx 1.17+、
   lifecycle 2.11、navigation 2.10、hilt-navigation-compose 1.4、biometric 1.4
-  仍按 §17.2 各自单独提交。要求 37 的依赖（Compose BOM 2026.08+ 的 ui 1.12+ 等）
-  必须等下一次独立的 compileSdk 升级。
+  以及要求 37 的 Compose BOM 2026.08+ 等，仍按 §17.2 各自单独提交。
 - 显式声明你直接使用的东西，不要靠传递依赖编译。
 
 ### §17.4 禁止入库
