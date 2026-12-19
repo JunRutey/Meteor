@@ -1,9 +1,9 @@
 [versions]
-# AGP 9.5.3 is the newest stable 9.x line (9.6 is alpha only). AGP 9 brings
+# AGP 9.5.3 is the newest stable 9.x line (a later 9.x line is not yet stable). AGP 9 brings
 # built-in Kotlin (the Kotlin Gradle plugin is pinned at 2.2.10 for the whole
 # 9.0-9.5 line) and the newer R8 whose resource shrinking now runs inside the
-# compiler. AGP 9.5 requires Gradle >= 9.6.0; the four workflows pin that
-# version in sync (see docs/DEVELOPMENT.md §2.1 and ADR-077).
+# compiler. AGP 9.5 requires Gradle >= 9.6.0; the five build workflows pin
+# Gradle 9.9.4 in sync (see docs/DEVELOPMENT.md §2.1 and ADR-077).
 agp = "9.5.3"
 # Only the Compose compiler plugin still takes an explicit Kotlin version:
 # kotlin-android is gone under AGP 9's built-in Kotlin, and declaring
@@ -16,7 +16,7 @@ kotlin = "2.2.10"
 # trips AGP 9's "kotlin.sourceSets DSL is not allowed" error. KSP 2.3.x
 # satisfies AGP 9.0-9.5's runtime constraint on the KSP gradle plugin, and
 # Hilt's processor has been KSP2-capable since Dagger 2.54.
-ksp = "2.3.14"
+ksp = "2.3.16"
 # Hilt 2.59+ is required under AGP 9: the Hilt Gradle plugin only gained AGP 9
 # support in 2.59. The 2.60.x line is built with Kotlin 2.3.x and does not line
 # up with the KGP 2.2.10 that AGP 9.0-9.5 ships, so 2.59.2 is the coherent
@@ -30,26 +30,26 @@ compileSdk = "37"
 minSdk = "26"
 targetSdk = "37"
 
-# Compose BOM 2026.06.01 (ui 1.11.4, material3 1.4.0): kept unchanged in the
-# SDK bump because Compose upgrades are a separate toolchain commit (AGENTS §5).
-# See ADR-077.
-composeBom = "2026.06.01"
-coreKtx = "1.16.0"
-lifecycle = "2.10.0"
-activityCompose = "1.10.1"
-navigationCompose = "2.9.5"
-hiltNavigationCompose = "1.3.0"
+# Compose BOM 2026.12.00 is the latest stable monthly line compatible with the
+# existing compileSdk 37 setup. Compose upgrades remain a separate commit
+# category from AGP/Kotlin toolchain upgrades under AGENTS §5.
+composeBom = "2026.12.00"
+coreKtx = "1.19.1"
+lifecycle = "2.11.1"
+activityCompose = "1.13.0"
+navigationCompose = "2.10.0"
+hiltNavigationCompose = "1.4.0"
 datastore = "1.2.0"
-coroutines = "1.10.2"
+coroutines = "1.11.0"
 splashscreen = "1.2.0"
 
 # Media (ADR-052 / ADR-053): playback plus image metadata stay on AndroidX only.
 # No FFmpeg: ffmpeg-kit was archived in 2025, and ExoPlayer +
 # MediaMetadataRetriever + ExifInterface already cover play, frames and metadata.
-# media3 1.10.1 (newest 1.10.x patch): 1.10.0 raised minCompileSdk to 36 and
-# compileSdk is now 36 (verified against the AAR metadata). It still pulls
-# guava 33.3.1-android transitively, see the guava entry below.
-media3 = "1.10.1"
+# media3 1.11.1 is the latest stable AndroidX line checked against compileSdk 37.
+# Its older 1.10.x transitives pulled guava 33.3.1-android; keep the explicit
+# patched guava constraint below for dependency resolution.
+media3 = "1.11.1"
 exifinterface = "1.4.2"
 
 # security-crypto 1.1.0 is the first stable release since the 2020 alpha line;
@@ -59,11 +59,11 @@ exifinterface = "1.4.2"
 securityCrypto = "1.1.0"
 biometric = "1.2.0-alpha05"
 
-# media3 1.10.1 still transitively pulls guava 33.3.1-android, which carries a
+# media3 still pulls a guava Android variant transitively; an older 33.3.1 line carried a
 # deserialization resource-exhaustion advisory (CompactHashMap and friends).
 # This entry exists so the constraint in feature-media can lift it to the
 # patched line without hardcoding a version outside this catalog.
-guava = "33.7.2-android"
+guava = "33.8.0-android"
 
 junit = "4.13.2"
 # JVM-only JSON for unit tests: Android's org.json is a stub on the test

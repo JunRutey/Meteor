@@ -86,10 +86,10 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Gradle 9.6.0
+      - name: Set up Gradle 9.9.4
         uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: '9.6.0'
+          gradle-version: '9.9.4'
 
       # Secret names are shared by every app I ship; the material for this one
       # lives under meteor/ in the private repo JunRutey/android-signing-keys.

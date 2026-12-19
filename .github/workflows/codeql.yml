@@ -97,11 +97,11 @@ jobs:
           languages: actions
 
       # Same Gradle version as ci.yml. No wrapper in this repo by design.
-      - name: Set up Gradle 9.6.0
+      - name: Set up Gradle 9.9.4
         if: matrix.language == 'java-kotlin'
         uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: '9.6.0'
+          gradle-version: '9.9.4'
 
       # :app depends on every module (see app/build.gradle.kts), so this one
       # task compiles all Kotlin/Java sources that CodeQL needs to see.
