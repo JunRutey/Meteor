@@ -15,6 +15,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
@@ -242,18 +243,23 @@ internal fun backdropRegion(
 ): IntRect? {
     if (sourceSize.width <= 0 || sourceSize.height <= 0) return null
     if (sourceOrigin == Offset.Unspecified) return null
-    var union: Rect? = null
+    var left = Float.POSITIVE_INFINITY
+    var top = Float.POSITIVE_INFINITY
+    var right = Float.NEGATIVE_INFINITY
+    var bottom = Float.NEGATIVE_INFINITY
     for (request in requests) {
         if (request.isEmpty) continue
-        union = union?.expandToContain(request) ?: request
+        if (request.left < left) left = request.left
+        if (request.top < top) top = request.top
+        if (request.right > right) right = request.right
+        if (request.bottom > bottom) bottom = request.bottom
     }
-    if (union == null) return null
-    val local = union.translate(-sourceOrigin.x, -sourceOrigin.y)
+    if (left >= right || top >= bottom) return null
     val grown = Rect(
-        left = local.left - marginPx,
-        top = local.top - marginPx,
-        right = local.right + marginPx,
-        bottom = local.bottom + marginPx,
+        left = left - sourceOrigin.x - marginPx,
+        top = top - sourceOrigin.y - marginPx,
+        right = right - sourceOrigin.x + marginPx,
+        bottom = bottom - sourceOrigin.y + marginPx,
     )
     val source = Rect(0f, 0f, sourceSize.width.toFloat(), sourceSize.height.toFloat())
     val clipped = grown.intersect(source)
