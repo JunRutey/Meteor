@@ -40,12 +40,12 @@ Meteor 是本地优先的个人记忆档案。以下不变量**任何改动都�
 `gradle/` 下只有 `libs.versions.toml`，**没有** `gradlew`、`gradlew.bat`、`gradle/wrapper/`。
 这是有意的：CI 通过 `gradle/actions/setup-gradle` 注入固定版本。
 
-- CI 使用的 Gradle 版本：**9.6.0**（`.github/workflows/` 下 `ci.yml`、`shrink.yml`、
+- CI 使用的 Gradle 版本：**9.9.4**（`.github/workflows/` 下 `ci.yml`、`shrink.yml`、
   `codeql.yml`、`release.yml`、`dependency-submission.yml` 五处一致；
   `prerelease.yml` 不含 Gradle）。
 - AGP 9.5.x 的最低要求是 Gradle 9.6.0（升级记录见 [ADR-077](adr/ADR-077-agp9-build-chain-upgrade.md)），
   升级 AGP 时必须同步核对这五个 workflow。
-- 本地想构建的话，自行安装 ≥9.6.0 的 Gradle 并直接执行 `gradle <task>`。
+- 本地想构建的话，自行安装 ≥9.9.4 的 Gradle 并直接执行 `gradle <task>`。
 
 ### §2.2 验证以 CI 为准
 
@@ -158,7 +158,7 @@ APK 里读回的 `versionName` 与注入值一致、`main` 上必须已签名；
 `org.gradle.configuration-cache.parallel=true` 让缓存条目并行存取（Gradle 9.x 孵化特性），
 `org.gradle.tooling.parallel=true` 并行化 Tooling API 动作（只影响 IDE sync）。
 两者都是纯优化，出问题时同样降级处理而不是硬撑。
-**Isolated Projects 暂不启用**：Gradle 9.6 里仍属实验性、违规即硬失败，
+**Isolated Projects 暂不启用**：Gradle 9.9 里仍属实验性、违规即硬失败，
 不适合无人值守的 CI 首发；启用与否需另写 ADR。
 
 ---

@@ -68,7 +68,7 @@
 - 打 `v<major>.<minor>.<patch>` 标签 → 触发 [`Release · 正式版发布`](.github/workflows/release.yml)，
   从该 tag 独立重建、验签并发布正式版
 
-CI 固定使用 Gradle 9.6.0。R8 与资源压缩在独立的 `Shrink` 工作流里，
+CI 固定使用 Gradle 9.9.4。R8 与资源压缩在独立的 `Shrink` 工作流里，
 只在 **PR（含草稿）、合并到 `main`、手动派发**时触发；开发分支推送只跑 debug 构建、单测与 lint——
 日常迭代不必为收缩器排队，而收缩规则写错仍然会拦在 PR 上。
 
@@ -80,7 +80,7 @@ CI 固定使用 Gradle 9.6.0。R8 与资源压缩在独立的 `Shrink` 工作流
 预发行与正式版**同包名**，不能同时安装；应用内「设置 → 应用更新 → 更新渠道」
 可以在两者之间切换。详见 [ADR-079](docs/adr/ADR-079-branch-ci-and-prerelease-channels.md)。
 
-本地想构建的话自行安装 ≥9.6.0 的 Gradle；验证仍以 CI 为准。
+本地想构建的话自行安装 ≥9.9.4 的 Gradle；验证仍以 CI 为准。
 详见 [开发手册 §2](docs/DEVELOPMENT.md#2-环境与验证闭环) 与 [AGENTS.md](AGENTS.md)。
 
 ## 模块结构
