@@ -208,6 +208,34 @@ class SettingsRepositoryTest {
     }
 
     @Test
+    fun headsUpNotificationsDefaultOnAndPersistIndependently() = runBlocking {
+        val store = FakePreferencesDataStore(mutablePreferencesOf())
+        val repository = SettingsRepository(store)
+
+        assertTrue(repository.settings.first().headsUpNotificationsEnabled)
+
+        repository.setHeadsUpNotificationsEnabled(false)
+
+        val updated = repository.settings.first()
+        assertFalse(updated.headsUpNotificationsEnabled)
+        // Turning the banner off must not mute the reminders themselves.
+        assertTrue(updated.notificationsEnabled)
+        assertTrue(updated.diaryReminderEnabled)
+        assertTrue(updated.questionReminderEnabled)
+        assertTrue(updated.updateNotificationEnabled)
+    }
+
+    @Test
+    fun backupSnapshotRestoresHeadsUpNotificationChoice() = runBlocking {
+        val store = FakePreferencesDataStore(mutablePreferencesOf())
+        val repository = SettingsRepository(store)
+
+        repository.applyBackupSnapshot(AppSettings(headsUpNotificationsEnabled = false))
+
+        assertFalse(repository.settings.first().headsUpNotificationsEnabled)
+    }
+
+    @Test
     fun drawerConfigDefaultsToEveryItemAndPersistsOrderAndVisibility() = runBlocking {
         val store = FakePreferencesDataStore(mutablePreferencesOf())
         val repository = SettingsRepository(store)

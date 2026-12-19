@@ -29,6 +29,7 @@ class SettingsSnapshotCodecTest {
         autoCheckForUpdates = false,
         updateChannel = UpdateChannel.PRERELEASE,
         notificationsEnabled = false,
+        headsUpNotificationsEnabled = false,
         diaryReminderEnabled = false,
         questionReminderEnabled = false,
         updateNotificationEnabled = false,
@@ -77,6 +78,8 @@ class SettingsSnapshotCodecTest {
 
         assertEquals(DarkMode.DARK, decoded.darkMode)
         assertTrue(decoded.notificationsEnabled)
+        // Upgrades and older backups enable heads-up by default (ADR-087).
+        assertTrue(decoded.headsUpNotificationsEnabled)
         // The new fine-grained switches default on so an upgrade keeps the
         // reminders the old build already sent.
         assertTrue(decoded.diaryReminderEnabled)

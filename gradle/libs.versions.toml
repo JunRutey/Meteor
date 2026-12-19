@@ -23,15 +23,16 @@ ksp = "2.3.14"
 # choice for this toolchain.
 hilt = "2.59.2"
 
-# compileSdk/targetSdk 36: AGP 9.5 supports up to API 37, and 36 unlocks the
-# minCompileSdk-36 dependency line (media3 1.10.x). See ADR-077.
-compileSdk = "36"
+# compileSdk/targetSdk 37: Android 17. AGP 9.5 supports up to API 37; the
+# notification refactor builds against the current platform and opts into
+# Android 17's target-SDK behaviour. See ADR-077.
+compileSdk = "37"
 minSdk = "26"
-targetSdk = "36"
+targetSdk = "37"
 
-# Compose BOM 2026.06.01 (ui 1.11.4, material3 1.4.0): the newest BOM whose
-# artifacts accept compileSdk 36. BOM 2026.08+ maps ui 1.12.x, whose AAR
-# metadata requires minCompileSdk 37. See ADR-077.
+# Compose BOM 2026.06.01 (ui 1.11.4, material3 1.4.0): kept unchanged in the
+# SDK bump because Compose upgrades are a separate toolchain commit (AGENTS §5).
+# See ADR-077.
 composeBom = "2026.06.01"
 coreKtx = "1.16.0"
 lifecycle = "2.10.0"

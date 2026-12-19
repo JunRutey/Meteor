@@ -61,6 +61,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
             notificationsEnabled = prefs[KEY_NOTIFICATIONS_ENABLED]
                 ?: prefs[KEY_DIARY_REMINDER_ENABLED]
                 ?: true,
+            headsUpNotificationsEnabled = prefs[KEY_HEADS_UP_NOTIFICATIONS_ENABLED] ?: true,
             diaryReminderEnabled = prefs[KEY_DIARY_REMINDER_SWITCH] ?: true,
             questionReminderEnabled = prefs[KEY_QUESTION_REMINDER_ENABLED] ?: true,
             updateNotificationEnabled = prefs[KEY_UPDATE_NOTIFICATION_ENABLED] ?: true,
@@ -141,6 +142,9 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
 
     suspend fun setNotificationsEnabled(enabled: Boolean) =
         store.edit { it[KEY_NOTIFICATIONS_ENABLED] = enabled }
+
+    suspend fun setHeadsUpNotificationsEnabled(enabled: Boolean) =
+        store.edit { it[KEY_HEADS_UP_NOTIFICATIONS_ENABLED] = enabled }
 
     suspend fun setDiaryReminderEnabled(enabled: Boolean) =
         store.edit { it[KEY_DIARY_REMINDER_SWITCH] = enabled }
@@ -362,6 +366,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         prefs[KEY_AUTO_CHECK_FOR_UPDATES] = snapshot.autoCheckForUpdates
         prefs[KEY_UPDATE_CHANNEL] = snapshot.updateChannel.name
         prefs[KEY_NOTIFICATIONS_ENABLED] = snapshot.notificationsEnabled
+        prefs[KEY_HEADS_UP_NOTIFICATIONS_ENABLED] = snapshot.headsUpNotificationsEnabled
         prefs[KEY_DIARY_REMINDER_SWITCH] = snapshot.diaryReminderEnabled
         prefs[KEY_QUESTION_REMINDER_ENABLED] = snapshot.questionReminderEnabled
         prefs[KEY_UPDATE_NOTIFICATION_ENABLED] = snapshot.updateNotificationEnabled
@@ -416,6 +421,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         val KEY_QUESTION_REMINDER_ENABLED = booleanPreferencesKey("question_reminder_enabled")
         val KEY_UPDATE_NOTIFICATION_ENABLED = booleanPreferencesKey("update_notification_enabled")
         val KEY_NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
+        val KEY_HEADS_UP_NOTIFICATIONS_ENABLED = booleanPreferencesKey("heads_up_notifications_enabled")
         val KEY_REMINDER_LAST_SENT_DATE = stringPreferencesKey("reminder_last_sent_local_date")
         val KEY_SKIPPED_UPDATE_VERSION = stringPreferencesKey("update_skipped_version")
         val KEY_AI_ENABLED = booleanPreferencesKey("ai_enabled")

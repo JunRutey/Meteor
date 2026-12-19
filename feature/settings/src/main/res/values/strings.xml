@@ -50,6 +50,8 @@
     <string name="settings_update_error_download">下载更新失败，请重试。</string>
     <string name="settings_update_error_install">无法打开系统安装器，请稍后重试。</string>
     <string name="settings_notifications_enabled">通知总开关</string>
+    <string name="settings_heads_up_notifications">悬浮通知</string>
+    <string name="settings_heads_up_notifications_desc">提醒到达时在屏幕顶部弹出横幅，默认开启；若系统单独关闭了悬浮通知，仍以系统设置为准</string>
     <string name="settings_diary_reminder">日记提醒</string>
     <string name="settings_diary_reminder_desc">每天 20:00–21:00 随机提醒一次</string>
     <string name="settings_question_reminder">问题提醒</string>
@@ -58,11 +60,17 @@
     <string name="settings_update_notification_desc">显示下载进度与完成通知</string>
     <string name="settings_notifications_desc">关闭后所有提醒静音</string>
     <string name="settings_more_notifications">更多通知设置</string>
-    <string name="settings_more_notifications_desc">日记提醒、问题提醒与更新下载通知</string>
+    <string name="settings_more_notifications_desc">悬浮通知、提醒渠道与系统权限</string>
     <string name="settings_notifications_detail_off">通知总开关已关闭，开启后才能调整细分提醒。</string>
     <string name="settings_notifications_unavailable">系统通知权限未开启，通知无法显示。</string>
+    <string name="settings_daily_channel_unavailable">日记提醒的通知渠道已被系统关闭，提醒不会显示。</string>
+    <string name="settings_question_channel_unavailable">每日一问的通知渠道已被系统关闭，提醒不会显示。</string>
+    <string name="settings_open_daily_channel_settings">打开日记提醒设置</string>
+    <string name="settings_open_question_channel_settings">打开每日一问设置</string>
     <string name="settings_open_notification_settings">去设置</string>
     <string name="settings_exact_alarm_unavailable">精确闹钟未授权，提醒可能延迟。</string>
+    <string name="settings_background_restrictions_hint">部分系统（如小米澎湃 OS）会限制后台运行；若提醒不准时，请在系统设置中允许自启动并关闭省电限制。</string>
+    <string name="settings_open_background_settings">后台设置</string>
     <string name="settings_request_exact_alarm_settings">去授权</string>
     <string name="settings_notification_permission_denied_title">通知权限未开启</string>
     <string name="settings_notification_permission_denied_body">开启通知需要通知权限。你可以稍后在系统设置中允许 Meteor 发送通知，再回来打开通知总开关。</string>

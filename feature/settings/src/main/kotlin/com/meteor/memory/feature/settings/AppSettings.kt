@@ -93,6 +93,16 @@ data class AppSettings(
      */
     val notificationsEnabled: Boolean = true,
     /**
+     * 悬浮通知（顶部横幅）默认开启 (ADR-087).
+     *
+     * On Android 8+ the app cannot toggle heads-up on an existing channel.
+     * This preference instead selects between the HIGH-importance heads-up
+     * channel and a DEFAULT-importance quiet channel. The system still has the
+     * final say: a user who muted a channel, disabled app banners or enabled
+     * Do Not Disturb keeps that choice on AOSP and on HyperOS.
+     */
+    val headsUpNotificationsEnabled: Boolean = true,
+    /**
      * In-app fine-grained switches under [notificationsEnabled] (1.7.3).
      *
      * The master switch still mutes everything; these let one reminder be
