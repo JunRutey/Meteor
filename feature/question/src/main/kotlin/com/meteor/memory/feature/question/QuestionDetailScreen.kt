@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.meteor.memory.core.ui.MeteorDepthLevel
 import com.meteor.memory.core.ui.meteorDepth
+import com.meteor.memory.core.ui.meteorOpaqueFill
 import com.meteor.memory.feature.editor.MarkdownField
 import com.meteor.memory.feature.editor.MarkdownPreview
 import java.time.Instant
@@ -369,7 +370,11 @@ private fun EditingBody(
             shape = RoundedCornerShape(16.dp),
             // 引用的是问题本身：和阅读态的问题卡同一套 primary 角色，
             // 下面的编辑器因此是「在回答它」而不是另一件事。
-            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+            // 底色合成到页面底色上而不是半透明：这张卡带阴影，半透明会让阴影
+            // 从卡片内部透出来。
+            color = meteorOpaqueFill(
+                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+            ),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)),
         ) {
             Column(
@@ -461,7 +466,11 @@ private fun QuestionInfoCard(state: QuestionDetailUi) {
         shape = RoundedCornerShape(20.dp),
         // 问题是这一页的主体：primaryContainer 浅底 + primary 描边。
         // 回答（secondary）与提醒（tertiary）因此各自落在别的色相上。
-        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+        // 浅底合成到页面底色上而不是半透明：这张卡带阴影，半透明会让阴影从
+        // 卡片内部透出来，看上去像脏。
+        color = meteorOpaqueFill(
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+        ),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)),
     ) {
         Column(
@@ -507,7 +516,11 @@ private fun AnswerCard(
         // 回答是「已经写下的东西」：和列表页的回答预览同一套角色——
         // secondaryContainer 浅底 + onSecondaryContainer 墨色（contentColor 让
         // MarkdownPreview 的正文也落在同一个墨色上）。
-        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.4f),
+        // 浅底合成到页面底色上而不是半透明：这张卡带阴影，半透明会让阴影从卡片
+        // 内部透出来。
+        color = meteorOpaqueFill(
+            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.4f),
+        ),
         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
     ) {
         Column(
@@ -553,7 +566,9 @@ private fun PreviewChip(
         targetValue = if (enabled) {
             MaterialTheme.colorScheme.secondaryContainer
         } else {
-            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.4f)
+            // Composited rather than translucent: the chip lifts while previewing,
+            // and a translucent fill would let that shadow show through it.
+            meteorOpaqueFill(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.4f))
         },
         animationSpec = if (animationsEnabled) QuestionMotion.state() else snap(),
         label = "questionPreviewChipContainer",

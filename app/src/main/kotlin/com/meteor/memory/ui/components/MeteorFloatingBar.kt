@@ -62,6 +62,12 @@ fun MeteorFloatingBar(
                 tint = accent?.base ?: scheme.primary,
             )
             .clip(shape)
+            // An opaque base under the glass: the shadow is drawn behind this
+            // node, and until the blurred backdrop is recorded there is nothing
+            // between it and the translucent surface colour, so the shadow would
+            // show through the bar for a frame. The base is invisible once the
+            // blur paints over it.
+            .background(scheme.surface)
             .then(if (glass) Modifier.meteorBackdropBlur(backdrop!!) else Modifier)
             .background(
                 if (glass) scheme.surface.copy(alpha = glassAlpha) else scheme.surface,

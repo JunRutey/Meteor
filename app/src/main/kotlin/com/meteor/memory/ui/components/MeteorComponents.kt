@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.meteor.memory.core.ui.MeteorDepthLevel
 import com.meteor.memory.core.ui.meteorDepth
+import com.meteor.memory.core.ui.meteorOpaqueFill
 import com.meteor.memory.ui.decor.BackdropVariant
 import com.meteor.memory.ui.decor.MeteorBackdrop
 import com.meteor.memory.ui.theme.Accent
@@ -157,7 +158,10 @@ fun MeteorCard(
 ) {
     val scheme = MaterialTheme.colorScheme
     val wash = if (tinted && accent != null) {
-        accent.container.copy(alpha = 0.55f)
+        // Composited over the page rather than painted translucent: the card
+        // carries a shadow, and a translucent wash let that shadow show through
+        // the middle of the card — the smudge the birth-date page used to have.
+        meteorOpaqueFill(accent.container.copy(alpha = 0.55f))
     } else {
         scheme.surface
     }

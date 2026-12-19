@@ -209,4 +209,40 @@ class MeteorDepthTokensTest {
             assertTrue(depth.ambient.blur >= 0.dp)
         }
     }
+
+    @Test
+    fun `an opaque fill is left alone`() {
+        val opaque = Color(0xFF3B589B)
+        assertEquals(opaque, meteorOpaque(opaque, Color.White))
+    }
+
+    @Test
+    fun `a translucent fill keeps its wash but loses its hole`() {
+        val wash = tint.copy(alpha = 0.35f)
+        val solid = meteorOpaque(wash, Color.White)
+        // No hole left for a shadow to show through …
+        assertEquals(1f, solid.alpha, 0.0001f)
+        // … and the wash still reads as a wash: between the backdrop and the fill.
+        assertTrue(solid.red in wash.red..1f)
+        assertTrue(solid.blue in wash.blue..1f)
+        assertNotEquals(tint, solid)
+    }
+
+    @Test
+    fun `the backdrop decides what the wash looks like`() {
+        val wash = tint.copy(alpha = 0.35f)
+        val onLight = meteorOpaque(wash, Color.White)
+        val onDark = meteorOpaque(wash, Color(0xFF0F141C))
+        assertEquals(1f, onDark.alpha, 0.0001f)
+        assertTrue(onLight.luminance() > onDark.luminance())
+    }
+
+    @Test
+    fun `a fully transparent fill is just the backdrop`() {
+        val solid = meteorOpaque(Color.Transparent, Color.White)
+        assertEquals(1f, solid.alpha, 0.0001f)
+        assertEquals(1f, solid.red, 0.001f)
+        assertEquals(1f, solid.green, 0.001f)
+        assertEquals(1f, solid.blue, 0.001f)
+    }
 }

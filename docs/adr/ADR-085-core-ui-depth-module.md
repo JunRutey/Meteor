@@ -117,8 +117,33 @@
   Material 决定，替换需要逐个改写它们的容器。
 - 不改变任何布局、交互、文案与数据格式；所有改动只增加绘制。
 
+## 五、修订：带阴影的表面不能是半透明填充（2026-12-19）
+
+**问题**：阴影画在节点**背后**，而「一层淡淡的色相」在本仓库里通常写成
+`container.copy(alpha = 0.35f)` 这样的**半透明填充**——阴影于是从卡片内部透出来，
+浅色卡片中间压着一圈暗晕，看起来像脏。设置页的「用量统计」入口（`AiUsageSummaryCard`）
+是用户截图反馈的那一处，同类还有 `PersonaScreen` 的人格外貌卡、`QuestionDetailScreen`
+的问题卡 / 回答卡 / 引用卡 / 预览胶囊，以及 `MeteorCard(tinted = true)`。
+
+**决定**：`core-ui` 增加 `meteorOpaque(fill, backdrop)`（纯函数）与
+`meteorOpaqueFill(fill, backdrop = colorScheme.background)`（组合版）：把半透明填充
+合成到页面底色上，得到**外观相同**的不透明色。调用点改用它，不再直接降 alpha。
+`meteorDepth` 的 KDoc 加了「Translucent fills」一节写明这条规则。
+
+**不采用**：
+
+- *把这类表面的阴影去掉*：它们是入口卡与主体卡，去掉阴影等于回到「只有填充色」的
+  老问题；而且半透明本身没问题，问题只是阴影透出来。
+- *把阴影画在表面之上*：阴影在内容之下是它的定义。
+- *在 `meteorDepth` 里自动把填充变不透明*：modifier 不知道节点接下来画什么颜色。
+
+**范围**：全应用 60 处 `meteorDepth` / `meteorRimLight` 调用点逐一核对；除上述 6 处外，
+其余填充本来就是不透明色。`MeteorFloatingBar` 的玻璃态是**有意**的半透明，它在模糊层
+之下补了一层不透明底色，避免模糊内容尚未录制的那一帧透出阴影。
+
 ## 五、验收
 
 - `tools/check-module-graph.sh`：17 个模块、无环、边全部已声明。
-- `core/ui` 的 11 个单测钉住层级的单调性与「绝不出现纯黑 / 纯白 / 不透明层」。
+- `core/ui` 的单测钉住层级的单调性、「绝不出现纯黑 / 纯白 / 不透明层」，以及
+  半透明填充合成后必须不透明（§五）。
 - CI 的 `Build / Test / Lint` 与 `Shrink · R8`。

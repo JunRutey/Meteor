@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.meteor.memory.core.ui.MeteorDepthLevel
 import com.meteor.memory.core.ui.meteorDepth
+import com.meteor.memory.core.ui.meteorOpaqueFill
 
 /** One recurring term with how often it occurs. */
 data class PersonaTopicRow(val term: String, val count: Int)
@@ -264,7 +265,12 @@ fun PersonaScreen(
                         // The distilled body is the model's own writing about this
                         // person, so it sits on the assistant hue's container — the same
                         // fill a reply bubble wears — with a hairline of the base hue.
-                        color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.38f),
+                        // Composited over the page rather than translucent: this card
+                        // carries a shadow, and a translucent fill would let it show
+                        // through the card itself.
+                        color = meteorOpaqueFill(
+                            MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.38f),
+                        ),
                         shape = RoundedCornerShape(22.dp),
                         border = BorderStroke(
                             1.dp,
