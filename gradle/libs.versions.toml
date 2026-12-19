@@ -30,10 +30,9 @@ compileSdk = "37"
 minSdk = "26"
 targetSdk = "37"
 
-# Compose BOM 2026.11.00 is the latest stable monthly line compatible with the
-# existing compileSdk 37.0 setup. Compose upgrades remain a separate commit
-# category from AGP/Kotlin toolchain upgrades under AGENTS §5.
-composeBom = "2026.11.00"
+# Compose BOM 2026.06.01 was the latest verified stable line for compileSdk 36
+# and remains compatible with the current compileSdk 37.0 setup.
+composeBom = "2026.06.01"
 coreKtx = "1.19.1"
 lifecycle = "2.11.1"
 activityCompose = "1.13.0"
