@@ -328,6 +328,8 @@ private fun LifeTab(
 fun MeteorNavHost(
     versionName: String,
     animationsEnabled: Boolean = true,
+    /** 悬浮底栏: the home bar floats over the content instead of being docked. */
+    floatingTabBar: Boolean = true,
     aiEnabled: Boolean = false,
     /** Which picker the media insertion flows open (ADR-059). */
     mediaPickerMode: MediaPickerMode = MediaPickerMode.IN_APP,
@@ -473,6 +475,7 @@ fun MeteorNavHost(
                 },
                 selectedTab = homeTab,
                 onSelectTab = viewModel::selectHomeTab,
+                floatingTabBar = floatingTabBar,
                 animationsEnabled = animationsEnabled,
                 drawerOrder = drawerOrder,
                 drawerVisibleItems = drawerVisibleItems,
@@ -1349,6 +1352,9 @@ fun MeteorNavHost(
                 },
                 onBlurChanged = { enabled ->
                     hapticToggle { viewModel.setBlurEnabled(enabled) }
+                },
+                onFloatingTabBarChanged = { enabled ->
+                    hapticToggle { viewModel.setFloatingTabBar(enabled) }
                 },
                 onHapticsChanged = { enabled ->
                     if (enabled) {

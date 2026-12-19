@@ -97,6 +97,8 @@
     <string name="settings_shadows_desc">为卡片与按钮增加立体层次，自动适配当前配色与深色模式</string>
     <string name="settings_blur">模糊效果</string>
     <string name="settings_blur_desc">悬浮底栏与侧边抽屉把身后的内容模糊后透出来；Android 12 及以上生效</string>
+    <string name="settings_floating_tab_bar">悬浮底栏</string>
+    <string name="settings_floating_tab_bar_desc">首页底栏浮在内容上方；关闭后固定在页面底部</string>
     <string name="settings_haptics">触感反馈</string>
     <string name="settings_haptics_desc">轻触、切换、确认与错误时的分级震动；由应用独立控制，不跟随系统触感开关</string>
     <string name="settings_haptics_strength">震动强度</string>

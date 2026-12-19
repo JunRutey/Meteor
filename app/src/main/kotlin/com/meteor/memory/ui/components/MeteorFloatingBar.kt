@@ -6,7 +6,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -24,10 +23,11 @@ import com.meteor.memory.ui.theme.Accent
 /**
  * A bar that floats above the page instead of being welded to its bottom edge.
  *
- * It is the app's one bottom-bar surface: the top rung of the elevation ladder,
- * the sheet radius every other page-level container uses, and an
- * `outlineVariant` hairline — the same vocabulary as [MeteorCard], so the bar
- * reads as one more card resting on the page.
+ * It is the app's one bottom-bar surface: the top rung of the elevation ladder
+ * and an `outlineVariant` hairline — the same vocabulary as [MeteorCard], so
+ * the bar reads as one more surface resting on the page. Its outline is the
+ * caller's [shape]: the home bar is a full capsule, a wider bar would use
+ * [MeteorRadii.sheet].
  *
  * With a [backdrop] whose state is active — the blur switch is on and the device
  * is on Android 12 or newer — the bar becomes glass: the content behind it is
@@ -36,6 +36,9 @@ import com.meteor.memory.ui.theme.Accent
  * API level.
  *
  * The caller owns the bar's height and its content; this only owns the surface.
+ * The bar **wraps its content**: a capsule with two or three items should be as
+ * wide as those items, and a caller that wants a full-width bar says so with
+ * `Modifier.fillMaxWidth()`.
  *
  * @param backdrop the state whose source is the content behind the bar, or
  *   `null` for an opaque bar.
@@ -87,7 +90,6 @@ fun MeteorFloatingBar(
             ),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             content = content,
         )

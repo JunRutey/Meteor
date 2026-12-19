@@ -39,6 +39,12 @@ data class AppSettings(
      */
     val blurEnabled: Boolean = true,
     /**
+     * 悬浮底栏：首页底栏是浮在内容之上的胶囊。关闭后底栏固定在页面底部，
+     * 内容不再从它背后滚过。默认开；旧版本里显式关掉过它的人，升级后仍然是关的
+     * （DataStore 键沿用 `floating_tab_bar`）。
+     */
+    val floatingTabBar: Boolean = true,
+    /**
      * 触感反馈：轻触、切换、确认与失败时的轻微震动。默认开启；系统里关掉
      * 触感时仍由应用内开关独立控制（直接驱动震动器）。
      */

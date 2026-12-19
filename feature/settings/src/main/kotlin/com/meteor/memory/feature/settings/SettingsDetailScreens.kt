@@ -54,6 +54,7 @@ fun AppearanceSettingsScreen(
     onAnimationsChanged: (Boolean) -> Unit,
     onShadowsChanged: (Boolean) -> Unit = {},
     onBlurChanged: (Boolean) -> Unit = {},
+    onFloatingTabBarChanged: (Boolean) -> Unit = {},
     onHapticsChanged: (Boolean) -> Unit = {},
     onHapticsStrengthChanged: (HapticStrength) -> Unit = {},
     onHideStatusBarChanged: (Boolean) -> Unit,
@@ -127,6 +128,13 @@ fun AppearanceSettingsScreen(
                     subtitle = stringResource(R.string.settings_blur_desc),
                     checked = settings.blurEnabled,
                     onCheckedChange = onBlurChanged,
+                )
+                Hairline()
+                ToggleRow(
+                    title = stringResource(R.string.settings_floating_tab_bar),
+                    subtitle = stringResource(R.string.settings_floating_tab_bar_desc),
+                    checked = settings.floatingTabBar,
+                    onCheckedChange = onFloatingTabBarChanged,
                 )
                 Hairline()
                 ToggleRow(
