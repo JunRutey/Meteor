@@ -80,7 +80,7 @@ fun PersonaScreen(
     blockedMessage: String?,
     onDistill: () -> Unit,
     onOpenChat: () -> Unit,
-    onOpenSettings: () -> Unit,
+    onOpenAiSettings: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -223,7 +223,7 @@ fun PersonaScreen(
                                 Text(stringResource(R.string.persona_open_chat))
                             }
                             if (blocked != null) {
-                                TextButton(onClick = onOpenSettings) {
+                                TextButton(onClick = onOpenAiSettings) {
                                     Text(stringResource(R.string.ai_open_settings))
                                 }
                             }

@@ -345,12 +345,13 @@ class AndroidNotificationFeature @Inject constructor(
                     context.getString(R.string.update_notification_downloading_body)
                 },
             )
-            .setContentIntent(openAppPendingIntent(UPDATE_REQUEST_CODE))
+            .setContentIntent(updateNotificationPendingIntent())
             .setProgress(100, progress.percent, progress.totalBytes <= 0)
             .setOnlyAlertOnce(true)
             // Not ongoing: if the process dies mid-download, a stuck
             // "downloading" notification must still be swipeable.
             .setSilent(true)
+            .setAutoCancel(false)
             .build()
 
         NotificationManagerCompat.from(context).notify(UPDATE_NOTIFICATION_ID, notification)
@@ -368,8 +369,10 @@ class AndroidNotificationFeature @Inject constructor(
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
             .setContentTitle(context.getString(R.string.update_notification_ready_title, versionName))
             .setContentText(context.getString(R.string.update_notification_ready_body))
-            .setContentIntent(openAppPendingIntent(UPDATE_REQUEST_CODE))
-            .setAutoCancel(true)
+            .setContentIntent(updateNotificationPendingIntent())
+            // Stay in the shade after opening the installer: cancelling the
+            // system prompt must not remove the only way to reopen it.
+            .setAutoCancel(false)
             .setOnlyAlertOnce(true)
             .build()
 
@@ -542,6 +545,21 @@ class AndroidNotificationFeature @Inject constructor(
         )
 
     /**
+     * Tapping the update notification always goes through MainActivity so the
+     * request survives a cold start. During a download it reopens the foreground
+     * progress dialog; after the download it reopens the system installer.
+     */
+    private fun updateNotificationPendingIntent(): PendingIntent =
+        PendingIntent.getActivity(
+            context,
+            UPDATE_REQUEST_CODE,
+            Intent(context, MainActivity::class.java)
+                .setAction(ACTION_OPEN_UPDATE)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+    /**
      * Snapshot of the four switches. A data class (not four separate flows)
      * keeps one settings emission from triggering several syncReminder calls.
      */
@@ -565,6 +583,9 @@ class AndroidNotificationFeature @Inject constructor(
 
         /** `questionId` extra carried by [ACTION_OPEN_QUESTION]. */
         const val EXTRA_QUESTION_ID = "question_id"
+
+        /** Update notification tap: reopen progress while downloading or the installer once ready. */
+        const val ACTION_OPEN_UPDATE = "com.meteor.memory.action.OPEN_UPDATE"
 
         private const val TAG = "AndroidNotification"
         private const val DAILY_REMINDER_NOTIFICATION_ID = 2020

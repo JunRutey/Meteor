@@ -484,7 +484,7 @@ private fun AiScreenBody(
             onOpenConversations = { showConversations = true },
             onOpenChatSettings = {
                 if (blockedMessage != null) {
-                    onOpenSettings()
+                    onOpenAiSettings()
                 } else {
                     showChatSettings = true
                 }
@@ -496,7 +496,7 @@ private fun AiScreenBody(
         )
 
         if (blockedMessage != null) {
-            BlockedPanel(message = blockedMessage, onOpenSettings = onOpenSettings)
+            BlockedPanel(message = blockedMessage, onOpenSettings = onOpenAiSettings)
         } else {
             val showLive = streaming || liveContent.isNotBlank() || liveSteps.isNotEmpty()
             val continuePrompt = stringResource(R.string.ai_continue_prompt)

@@ -14,6 +14,7 @@ import com.meteor.memory.feature.settings.SettingsRepository
 import com.meteor.memory.system.AndroidNotificationFeature
 import com.meteor.memory.ui.MeteorRoot
 import com.meteor.memory.ui.question.QuestionOpenRequest
+import com.meteor.memory.update.UpdateNotificationRequest
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.catch
@@ -47,6 +48,13 @@ class MainActivity : FragmentActivity() {
      */
     @Inject
     lateinit var questionOpenRequest: QuestionOpenRequest
+
+    /**
+     * Receives update notification taps: while downloading the shell reopens the
+     * foreground progress dialog, and once ready it launches the installer again.
+     */
+    @Inject
+    lateinit var updateNotificationRequest: UpdateNotificationRequest
 
     /**
      * Set once [MeteorRoot] has resolved the lock preference and the onboarding
@@ -130,7 +138,7 @@ class MainActivity : FragmentActivity() {
     }
 
     /**
-     * The app is already running and the person tapped a reminder notification.
+     * The app is already running and the person tapped a notification.
      *
      * `launchMode` is the default, so the notification's intent arrives here as a
      * *new* intent on the existing instance (it carries
@@ -145,21 +153,29 @@ class MainActivity : FragmentActivity() {
     }
 
     /**
-     * Turns an "open question" action into a pending navigation request.
+     * Turns notification actions into pending shell requests.
      *
-     * Anything else — the launcher intent, the update download notification — is
-     * ignored here so this stays a single narrow branch rather than a routing
-     * table.
+     * The launcher intent and any other action are ignored here, so this stays
+     * a narrow routing table.
      */
     private fun handleNotificationIntent(intent: Intent?) {
-        if (intent?.action != AndroidNotificationFeature.ACTION_OPEN_QUESTION) return
-        val questionId = intent.getStringExtra(AndroidNotificationFeature.EXTRA_QUESTION_ID)
-        if (questionId.isNullOrBlank()) {
-            appLog.warn(TAG, "reminder tap without a question id")
-            return
+        val notificationIntent = intent ?: return
+        when (notificationIntent.action) {
+            AndroidNotificationFeature.ACTION_OPEN_QUESTION -> {
+                val questionId =
+                    notificationIntent.getStringExtra(AndroidNotificationFeature.EXTRA_QUESTION_ID)
+                if (questionId.isNullOrBlank()) {
+                    appLog.warn(TAG, "reminder tap without a question id")
+                    return
+                }
+                appLog.info(TAG, "reminder tap opened question")
+                questionOpenRequest.request(questionId)
+            }
+            AndroidNotificationFeature.ACTION_OPEN_UPDATE -> {
+                appLog.info(TAG, "update notification tapped")
+                updateNotificationRequest.request()
+            }
         }
-        appLog.info(TAG, "reminder tap opened question")
-        questionOpenRequest.request(questionId)
     }
 
     override fun onStop() {

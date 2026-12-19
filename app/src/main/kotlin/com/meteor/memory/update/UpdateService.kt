@@ -233,11 +233,15 @@ class UpdateService(
     }
 
     fun installDownloadedUpdate() {
-        val (versionName, apk) = downloadedUpdate ?: run {
+        val update = downloadedUpdate ?: recoverCachedUpdate()
+        if (update == null) {
             appLog.warn(TAG, "install requested without a downloaded update")
+            notificationFeature.hideUpdateNotification()
             _state.value = UpdateState.Failed(UpdateError.DOWNLOAD)
             return
         }
+        downloadedUpdate = update
+        val (versionName, apk) = update
         if (!apk.isFile || apk.length() == 0L || !looksLikeApk(apk)) {
             appLog.warn(TAG, "downloaded update is invalid, deleting it")
             downloadedUpdate = null
@@ -275,7 +279,9 @@ class UpdateService(
                 },
             )
             appLog.info(TAG, "installer opened for $versionName")
-            notificationFeature.hideUpdateNotification()
+            // Keep the ready notification until the package is actually
+            // installed. If the person cancels the system installer by mistake,
+            // tapping the notification again must reopen it.
         } catch (failure: ActivityNotFoundException) {
             appLog.warn(TAG, "install failed: no package installer", failure)
             _state.value = UpdateState.Failed(UpdateError.INSTALL)
@@ -286,6 +292,41 @@ class UpdateService(
             appLog.warn(TAG, "install failed: security policy", failure)
             _state.value = UpdateState.Failed(UpdateError.INSTALL)
         }
+    }
+
+    /**
+     * The process can be killed while the system installer is in front. The
+     * downloaded APK is still in our private cache, so a later notification tap
+     * recovers it instead of failing with "no downloaded update".
+     */
+    private fun recoverCachedUpdate(): Pair<String, File>? {
+        val directory = File(appContext.cacheDir, UPDATE_CACHE_DIRECTORY)
+        val best = directory.listFiles().orEmpty()
+            .asSequence()
+            .filter { it.isFile }
+            .mapNotNull { file ->
+                val version = cachedUpdateVersionOf(file.name, currentVersion)
+                    ?: return@mapNotNull null
+                if (file.length() == 0L || !looksLikeApk(file)) return@mapNotNull null
+                version to (version.toString() to file)
+            }
+            .maxByOrNull { it.first }
+            ?: return null
+        val (version, pair) = best
+        val (versionName, apk) = pair
+        val metadata = ReleaseMetadata(
+            version = version,
+            apkUrl = "",
+            sha256 = null,
+            sizeBytes = apk.length(),
+            notes = "",
+        )
+        if (runCatching { verifySigner(apk, metadata) }.isFailure) {
+            runCatching { apk.delete() }
+            return null
+        }
+        appLog.info(TAG, "recovered cached update $versionName")
+        return versionName to apk
     }
 
     fun refreshInstallPermission() {
@@ -674,7 +715,26 @@ class UpdateService(
         }
     }.getOrDefault(false)
 
-    private companion object {
+    internal companion object {
+        /**
+         * Parses the version encoded in a cached APK file name and rejects
+         * partial downloads, foreign files, and updates not newer than the
+         * running build.
+         */
+        fun cachedUpdateVersionOf(
+            fileName: String,
+            current: ReleaseVersion,
+        ): ReleaseVersion? {
+            if (!fileName.startsWith(UPDATE_FILE_PREFIX) || !fileName.endsWith(".apk")) {
+                return null
+            }
+            val versionName = fileName
+                .removePrefix(UPDATE_FILE_PREFIX)
+                .removeSuffix(".apk")
+            val version = ReleaseVersion.parse(versionName) ?: return null
+            return version.takeIf { it > current }
+        }
+
         const val TAG = "AppUpdate"
         const val LATEST_RELEASE_URL = "https://api.github.com/repos/JunRutey/Meteor/releases/latest"
         /**
