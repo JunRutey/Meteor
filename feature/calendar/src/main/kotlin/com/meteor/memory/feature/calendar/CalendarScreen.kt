@@ -1,6 +1,18 @@
 package com.meteor.memory.feature.calendar
 
+import android.view.View
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.SpringSpec
@@ -22,12 +34,14 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
@@ -39,12 +53,18 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -55,9 +75,14 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -67,6 +92,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.meteor.memory.core.storage.Mood
 import com.meteor.memory.core.ui.LocalShadowsEnabled
 import com.meteor.memory.core.ui.MeteorDepthLevel
@@ -77,6 +105,7 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.TextStyle
 import java.util.Locale
+import kotlinx.coroutines.delay
 
 /**
  * 弹簧与 tween 规格，与 `:app` 的 `ui/theme/MotionTokens.kt` **同值**（开发手册 §15.2）。
@@ -89,8 +118,21 @@ import java.util.Locale
  */
 private object CalendarMotion {
 
+    /**
+     * MotionTokens.MoodCarouselMillis：多心情叠层每张停留的时长。
+     * 与 `:app` 同值，feature 不能反向依赖 MotionTokens（§15.2）。
+     */
+    const val MOOD_CAROUSEL_MILLIS = 2_800L
+
     /** MotionTokens.state()：留在屏上的控件改颜色，200 ms、无过冲。 */
     fun <T> state(): TweenSpec<T> = tween(durationMillis = 200, easing = FastOutSlowInEasing)
+
+    /** MotionTokens.slide()：心情叠层上下流转，300 ms、强调减速。 */
+    fun <T> slide(): TweenSpec<T> =
+        tween(durationMillis = 300, easing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f))
+
+    /** MotionTokens.exit()：退场比进场短，150 ms、加速离开。 */
+    fun <T> exit(): TweenSpec<T> = tween(durationMillis = 150, easing = FastOutLinearInEasing)
 
     /** MotionTokens.bouncy()：小而脆，胶囊 / 图标被点了一下。 */
     fun <T> bouncy(): SpringSpec<T> =
@@ -160,6 +202,12 @@ private const val HUE_COUNT = CalendarRules.HUE_COUNT
 
 /** 日格高度（设计稿 `docs/design/home.html`）。选中指示块与格子共用这一个值。 */
 private val DAY_CELL_HEIGHT = 52.dp
+
+/** 多心情横向叠层：20dp 主表情 + 左右各 4dp 的邻项露边。 */
+private val MOOD_STACK_WIDTH = 28.dp
+private val MOOD_STACK_HEIGHT = 22.dp
+private val MOOD_FACE_SIZE = 20.dp
+private val MOOD_PEEK_WIDTH = 5.dp
 
 /**
  * 选中日指示块的阴影强度：比普通 `Card` 更实，但仍远低于「脏」。
@@ -570,6 +618,8 @@ private fun MonthGrid(
     animationsEnabled: Boolean,
     onSelectDate: (LocalDate) -> Unit,
 ) {
+    val lifecycleStarted = rememberLifecycleStarted()
+    val carouselRunning = animationsEnabled && lifecycleStarted
     val leading = month.atDay(1).dayOfWeek.value - 1
     val cells: List<LocalDate?> = remember(month) {
         List(leading) { null } + (1..month.lengthOfMonth()).map { month.atDay(it) }
@@ -650,6 +700,7 @@ private fun MonthGrid(
                                     isSelected = date == selectedDate,
                                     hasDiary = date in diaryDates,
                                     animationsEnabled = animationsEnabled,
+                                    carouselRunning = carouselRunning,
                                     onClick = { onSelectDate(date) },
                                 )
                             }
@@ -660,6 +711,30 @@ private fun MonthGrid(
             }
         }
     }
+}
+
+/** 应用不在前台时停掉所有无限轮播，回到前台再恢复（§15.3）。 */
+@Composable
+private fun rememberLifecycleStarted(): Boolean {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var started by remember { mutableStateOf(false) }
+    DisposableEffect(lifecycleOwner) {
+        val lifecycle = lifecycleOwner.lifecycle
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> started = true
+                Lifecycle.Event.ON_STOP -> started = false
+                else -> Unit
+            }
+        }
+        lifecycle.addObserver(observer)
+        started = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+        onDispose {
+            lifecycle.removeObserver(observer)
+            started = false
+        }
+    }
+    return started
 }
 
 /**
@@ -699,10 +774,21 @@ private fun DayCell(
     isSelected: Boolean,
     hasDiary: Boolean,
     animationsEnabled: Boolean,
+    carouselRunning: Boolean,
     onClick: () -> Unit,
 ) {
     val surface = MaterialTheme.colorScheme
     val weekend = date.isWeekend()
+    val moodLabels = moods.map { mood -> mood.label() }
+    val dayDescription = if (moodLabels.isEmpty()) {
+        date.dayOfMonth.toString()
+    } else {
+        stringResource(
+            R.string.calendar_day_description,
+            date.dayOfMonth,
+            moodLabels.joinToString(stringResource(R.string.calendar_mood_separator)),
+        )
+    }
 
     // 语义分配（§15.1.1：feature 只能读 colorScheme 的角色，三色相已经够区分）：
     //   选中日   → 指示块用「该日色相」的 container 填充 + 同色相描边 + onContainer 文字
@@ -740,7 +826,7 @@ private fun DayCell(
             .clickable(onClick = onClick)
             .semantics {
                 role = Role.Button
-                contentDescription = date.dayOfMonth.toString()
+                contentDescription = dayDescription
             },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
@@ -762,20 +848,186 @@ private fun DayCell(
             )
         }
         if (moods.isNotEmpty()) {
-            Row(horizontalArrangement = Arrangement.spacedBy(1.dp)) {
-                moods.forEach { mood ->
-                    Text(
-                        text = mood.emoji(),
-                        fontSize = when (moods.size) {
-                            1 -> 13.sp
-                            2 -> 11.sp
-                            else -> 9.sp
-                        },
-                        lineHeight = 12.sp,
-                    )
-                }
+            MoodStack(
+                moods = moods,
+                animationsEnabled = animationsEnabled,
+                carouselRunning = carouselRunning,
+            )
+        }
+    }
+}
+
+/** 保存日格在窗口中的布局坐标；每次轮询只读它判断是否离屏，不触发重组。 */
+private class MoodStackCoordinates {
+    var value: LayoutCoordinates? = null
+}
+
+/** 日格中心是否还与宿主窗口相交。滚出屏幕时轮播停在当前帧，不白白占动画时钟。 */
+private fun LayoutCoordinates?.isVisibleIn(view: View): Boolean {
+    val coordinates = this ?: return false
+    if (!coordinates.isAttached) return false
+    val bounds = coordinates.boundsInWindow()
+    if (bounds.width <= 0f || bounds.height <= 0f) return false
+    val origin = IntArray(2)
+    view.getLocationInWindow(origin)
+    val viewportLeft = origin[0].toFloat()
+    val viewportTop = origin[1].toFloat()
+    return bounds.right > viewportLeft &&
+        bounds.left < viewportLeft + view.width &&
+        bounds.bottom > viewportTop &&
+        bounds.top < viewportTop + view.height
+}
+
+/**
+ * 一天的心情横向叠放：正中只完整显示一个表情，左右邻项各只露出最外侧 4dp。
+ *
+ * 表情不带圆底或描边。多选时按 [CalendarMotion.MOOD_CAROUSEL_MILLIS] 轮换中心心情：
+ * 旧的一组向上滑出、新的一组从下向上滑入，左右邻项也跟着循环换位。动画关闭、应用退到
+ * 后台或日格滚出窗口时停在当前心情。表情变化仅用于视觉，完整日期与全部心情由
+ * [DayCell] 的语义节点一次读出。
+ */
+@Composable
+private fun MoodStack(
+    moods: List<Mood>,
+    animationsEnabled: Boolean,
+    carouselRunning: Boolean,
+) {
+    var frontIndex by remember(moods) { mutableIntStateOf(0) }
+    val view = LocalView.current
+    val coordinates = remember { MoodStackCoordinates() }
+    val rotate = animationsEnabled && carouselRunning && moods.size > 1
+
+    LaunchedEffect(rotate, moods.size) {
+        if (!rotate) return@LaunchedEffect
+        while (true) {
+            delay(CalendarMotion.MOOD_CAROUSEL_MILLIS)
+            if (coordinates.value.isVisibleIn(view)) {
+                frontIndex = CalendarRules.nextCarouselIndex(frontIndex, moods.size)
             }
         }
+    }
+
+    MoodStackViewport(
+        moods = moods,
+        frontIndex = frontIndex,
+        animationsEnabled = animationsEnabled,
+        modifier = Modifier
+            .onGloballyPositioned { coordinates.value = it }
+            .clearAndSetSemantics { },
+    )
+}
+
+/**
+ * 当前这一帧的横向叠层：左邻项、主表情、右邻项。
+ *
+ * 邻项不是缩小卡片，而是同一个原始表情：各自被裁进外侧 5dp 的窄条里，窄条有 1dp
+ * 压在中央表情框下，所以既与主表情重叠，又不会透过其透明区域显影，也不需要任何底色
+ * 或描边来遮挡。
+ */
+@Composable
+private fun MoodStackContent(
+    moods: List<Mood>,
+    front: Int,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+        if (moods.size > 1) {
+            val previous = if (front == 0) moods.lastIndex else front - 1
+            val next = (front + 1) % moods.size
+            MoodPeek(mood = moods[previous], leftSide = true)
+            MoodPeek(mood = moods[next], leftSide = false)
+        }
+        Box(
+            modifier = Modifier.size(MOOD_FACE_SIZE),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = moods[front].emoji(),
+                fontSize = 15.sp,
+                lineHeight = 20.sp,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+/** 把相邻心情裁成只露外侧窄边的条；没有圆底、没有描边，只留表情本身。 */
+@Composable
+private fun BoxScope.MoodPeek(
+    mood: Mood,
+    leftSide: Boolean,
+) {
+    Box(
+        modifier = Modifier
+            .align(if (leftSide) Alignment.CenterStart else Alignment.CenterEnd)
+            .width(MOOD_PEEK_WIDTH)
+            .fillMaxHeight()
+            .clipToBounds(),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Box(
+            modifier = Modifier
+                .offset(
+                    x = if (leftSide) 0.dp else -(MOOD_FACE_SIZE - MOOD_PEEK_WIDTH),
+                )
+                .size(MOOD_FACE_SIZE)
+                .alpha(0.62f),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = mood.emoji(),
+                fontSize = 15.sp,
+                lineHeight = 20.sp,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+/**
+ * 多心情日格的轮播视口。
+ *
+ * 轮换时整组叠层像垂直转盘：旧中心向上滑出，新中心从下方滑入，二者用同一方向衔接，
+ * 避免交叉淡入造成的“多张表情同时出现”。整个视口裁到 28×22dp，只有当前帧的一整张
+ * 表情和两条邻项窄边可见；外层轮询只改 [frontIndex]，不碰存储顺序。
+ */
+@Composable
+private fun MoodStackViewport(
+    moods: List<Mood>,
+    frontIndex: Int,
+    animationsEnabled: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    AnimatedContent(
+        targetState = frontIndex.coerceIn(0, moods.lastIndex),
+        transitionSpec = {
+            if (!animationsEnabled || moods.size <= 1) {
+                EnterTransition.None togetherWith ExitTransition.None
+            } else {
+                val enter =
+                    slideInVertically(
+                        animationSpec = CalendarMotion.slide(),
+                        initialOffsetY = { height -> height },
+                    ) + fadeIn(animationSpec = CalendarMotion.state())
+                val exit =
+                    slideOutVertically(
+                        animationSpec = CalendarMotion.exit(),
+                        targetOffsetY = { height -> -height },
+                    ) + fadeOut(animationSpec = CalendarMotion.exit())
+                enter togetherWith exit using SizeTransform(clip = false)
+            }
+        },
+        modifier = modifier
+            .size(MOOD_STACK_WIDTH, MOOD_STACK_HEIGHT)
+            .clipToBounds(),
+        contentKey = { it },
+        label = "moodStackCarousel",
+    ) { index ->
+        MoodStackContent(
+            moods = moods,
+            front = index,
+            modifier = Modifier.fillMaxSize(),
+        )
     }
 }
 

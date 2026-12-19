@@ -919,6 +919,10 @@ feature 内需要同样的时长时，用同值常量并在注释里说明来源
 ### §15.3 动效纪律
 
 - 无限动画（spinner、shimmer）必须能"离屏即停"，否则是常驻耗电源。
+- 日历日格的多心情叠层每 `MotionTokens.MoodCarouselMillis`（2.8 s）轮换中心表情，
+  表情不带圆底或描边，左右相邻心情只露出外侧窄边；轮换时整组叠层上下滑动衔接。它受
+  `animationsEnabled`、生命周期 `STARTED` 与日格窗口可见性三重门控；关掉动效、退到后台
+  或滚出窗口时停在当前心情，不创建动画时钟。
 - 列表用 `Modifier.animateItem()`（LazyItemScope 的成员，**不是可 import 的扩展**）。
 - Lazy 列表的 `key` **不得包含下标**——插入一项会让其后所有 key 失效。
 - 新增动画先问：它是否受 `LocalAnimationsEnabled` 约束？
@@ -1320,7 +1324,7 @@ feature 的 Composable 一律通过参数接收状态、通过回调向上报告
 | core-ui | 2 | 27 | 层级 token 的单调性、阴影 / 辉光 / 受光边的颜色规则（ADR-085）、文本立体的渐变与缩放（ADR-086）、半透明填充合成后必须不透明（ADR-085 §五）、模糊录制区域的裁剪几何（ADR-088） |
 | feature-question | 1 | 10 | 提醒算术（`QuestionSchedule`） |
 | feature-gallery | 1 | 6 | 筛选胶囊的可见性规则（`GalleryCounts`，ADR-078） |
-| **feature-calendar** | **0** | **0** | **唯一缺口**（§20.2） |
+| feature-calendar | 1 | 11 | 周末与色相规则、心情表情、叠层轮播索引 |
 
 `AlbumMapping` 的单测已补在 `app` 层（`ui/gallery/AlbumMappingTest`）：ADR-052 §6
 要求过，ADR-078 又让「计数 → 胶囊」成为承载行为的规则。
@@ -1343,21 +1347,17 @@ feature 的 Composable 一律通过参数接收状态、通过回调向上报告
 
 ### §20.2 现有覆盖与缺口
 
-零测试模块：**`feature-calendar`**（其余模块都已补齐，见 §19.5）。
+零测试模块：无（覆盖见 §19.5）。`feature-calendar` 的纯规则已补 JVM 测试。
 
-最值得补的（按风险）：
+仍值得补的高风险缺口：
 
-1. **`feature-calendar` 的纯函数**——它是应用的起始目的地，1,314 行里
-   `LocalDate.isWeekend()`、`hueIndex()`、`Mood.emoji()` 都不依赖 Android API，
-   可以直接 JVM 测试，却一个用例都没有。补测试时记得同时加
-   `testImplementation(libs.junit)`（§20.1）。
-2. `MediaStreamDataSource` 的 seek 与越界分支——流式播放是性能核心，
+1. `MediaStreamDataSource` 的 seek 与越界分支——流式播放是性能核心，
    目前 `feature-media` 的 25 个用例全部集中在导入逻辑上。
-3. `MediaShareFile`——文件名清洗是路径穿越防线。
-4. `EncryptedPrefsAppLock.unlock`——应用锁的身份门禁逻辑（含 `BiometricPrompt`
+2. `MediaShareFile`——文件名清洗是路径穿越防线。
+3. `EncryptedPrefsAppLock.unlock`——应用锁的身份门禁逻辑（含 `BiometricPrompt`
    回调状态机与重试）需要 instrumentation 才能测，而全仓没有 `androidTest`。
-   这是「结构上无法测试」而非「忘了写」。
-5. `UrlConnectionTransport`——AI 唯一的真网络代码（SSE 分行、multipart 分段、
+   这是「结构上无法测试」而非「忘了测」。
+4. `UrlConnectionTransport`——AI 唯一的真网络代码（SSE 分行、multipart 分段、
    超时、取消）零测试，现有测试都用 `FakeTransport` 绕开它。
 
 ---

@@ -48,4 +48,14 @@ internal object CalendarRules {
         Mood.ANGRY -> "😡"
         Mood.EMM -> "🥺"
     }
+
+    /**
+     * The next front mood in a day cell's carousel.
+     *
+     * The stored mood list stays in selection order; only the presentation index
+     * rotates. Invalid indices fall back to the first mood so a list shrinking
+     * under the carousel can never leave it blank.
+     */
+    fun nextCarouselIndex(current: Int, count: Int): Int =
+        if (current in 0 until count && count > 0) (current + 1) % count else 0
 }

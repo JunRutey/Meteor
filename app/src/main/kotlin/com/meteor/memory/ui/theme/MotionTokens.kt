@@ -32,6 +32,10 @@ object MotionTokens {
     const val Medium2 = 300
     const val Medium3 = 350
 
+    // --- ambient loops (ms) -------------------------------------------------
+    /** One front mood stays readable before the stacked day-cell carousel advances. */
+    const val MoodCarouselMillis = 2_800L
+
     // --- easings ------------------------------------------------------------
     /** In-place state change: symmetric, no overshoot. */
     val Standard: Easing = FastOutSlowInEasing
