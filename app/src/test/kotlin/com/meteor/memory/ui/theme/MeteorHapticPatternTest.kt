@@ -30,4 +30,21 @@ class MeteorHapticPatternTest {
             assertTrue(strong.durationMs >= 5)
         }
     }
+
+    @Test
+    fun `mood and selection haptics are tangible and stronger than a tick`() {
+        val tick = MeteorHapticPattern.forEvent(MeteorHapticKind.Tick, HapticStrength.MEDIUM)
+        val select = MeteorHapticPattern.forEvent(MeteorHapticKind.Select, HapticStrength.MEDIUM)
+        val toggle = MeteorHapticPattern.forEvent(MeteorHapticKind.Toggle, HapticStrength.MEDIUM)
+        val mood = MeteorHapticPattern.forEvent(MeteorHapticKind.Mood, HapticStrength.MEDIUM)
+
+        assertTrue(select.amplitude > tick.amplitude)
+        assertTrue(select.durationMs > tick.durationMs)
+        assertTrue(mood.amplitude > toggle.amplitude)
+        assertTrue(mood.durationMs > toggle.durationMs)
+        assertTrue(mood.amplitude >= 200)
+        assertTrue(mood.durationMs >= 45)
+        assertTrue(toggle.amplitude >= 180)
+        assertTrue(toggle.durationMs >= 28)
+    }
 }
