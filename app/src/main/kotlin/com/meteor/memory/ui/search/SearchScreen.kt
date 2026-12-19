@@ -2,6 +2,7 @@ package com.meteor.memory.ui.search
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -125,6 +127,9 @@ fun SearchScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                // 标签多于一行宽时横向滑动；padding 放在滚动容器内侧，右侧
+                // 末尾也能完整滚出来，而不是被裁掉。
+                .horizontalScroll(rememberScrollState())
                 .padding(start = 16.dp, end = 16.dp, top = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
