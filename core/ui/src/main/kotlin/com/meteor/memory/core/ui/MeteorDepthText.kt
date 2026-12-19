@@ -59,7 +59,7 @@ fun MeteorDepthText(
     if (!LocalShadowsEnabled.current) {
         Text(
             text = text,
-            style = style.copy(color = tint, brush = null, shadow = null),
+            style = style.copy(color = tint, shadow = null).copy(brush = null),
             modifier = modifier,
             maxLines = maxLines,
         )
@@ -96,7 +96,7 @@ fun MeteorDepthText(
         // and no alpha has to be guessed: only its shadow survives.
         Text(
             text = text,
-            style = style.copy(color = tint, brush = null, shadow = ambient),
+            style = style.copy(color = tint, shadow = ambient).copy(brush = null),
             maxLines = maxLines,
         )
         // The body, lit from above. The colour is kept alongside the brush on
@@ -105,7 +105,7 @@ fun MeteorDepthText(
         // falling back to the content colour.
         Text(
             text = text,
-            style = style.copy(color = tint, brush = lit, shadow = key),
+            style = style.copy(color = tint, shadow = key).copy(brush = lit),
             maxLines = maxLines,
         )
     }
