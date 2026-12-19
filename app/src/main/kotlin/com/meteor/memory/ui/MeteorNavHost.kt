@@ -1161,7 +1161,7 @@ fun MeteorNavHost(
                 onOpenChat = {
                     hapticTap { navController.navigate("ai?personId=${Uri.encode(personId)}") }
                 },
-                onOpenSettings = { hapticTap { navController.navigate(ROUTE_SETTINGS) } },
+                onOpenAiSettings = { hapticTap { navController.navigate(ROUTE_AI_SETTINGS) } },
                 onBack = { navController.popBackStack() },
             )
         }
