@@ -58,6 +58,12 @@ val LocalShadowsEnabled: ProvidableCompositionLocal<Boolean> =
  * [MeteorDepthLevel.Flat] draws nothing at all, and it is the right answer for
  * list rows, reading surfaces and anything nested inside another surface.
  *
+ * **Translucent fills.** The shadow is drawn *behind* the node's own content, so
+ * a translucent fill lets it show through the middle of the surface: a pale
+ * card with a dark halo inside it reads as a smudge, not as a card. Paint the
+ * surface with [meteorOpaqueFill] (the same wash, composited over the page
+ * colour) instead of lowering its alpha.
+ *
  * @param level which rung of the ladder; [MeteorDepthLevel.Flat] draws nothing.
  * @param shape the surface's own outline — pass the shape it clips to.
  * @param tint the hue the shadow carries; defaults to `colorScheme.primary`.

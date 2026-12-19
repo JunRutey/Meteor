@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.meteor.memory.core.ui.MeteorDepthLevel
 import com.meteor.memory.core.ui.meteorDepth
+import com.meteor.memory.core.ui.meteorOpaqueFill
 import java.text.NumberFormat
 
 /** Lifetime AI chat accounting, shown on the dedicated usage page and summaries. */
@@ -89,7 +90,12 @@ internal fun AiUsageSummaryCard(
         shape = RoundedCornerShape(16.dp),
         // An entry into another page, not a statistic itself: the secondary hue marks
         // it as chrome, so the primary one stays for the numbers on the usage page.
-        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f),
+        // The wash is composited over the page colour rather than painted
+        // translucent: the shadow is drawn behind this surface, and a
+        // translucent fill let it show through the middle of the card.
+        color = meteorOpaqueFill(
+            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f),
+        ),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.18f)),
     ) {
         Row(
