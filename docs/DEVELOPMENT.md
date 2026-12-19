@@ -194,7 +194,8 @@ core-ui             → （叶子）
 ```
 
 `core-ui` 是 [ADR-085](adr/ADR-085-core-ui-depth-module.md) 新增的共享层级 / 阴影模块：
-只有层级 token 与两个绘制 modifier，是叶子，不依赖任何 Meteor 模块。
+只有层级 token、两个绘制 modifier 与一组背景模糊原语（[ADR-088](adr/ADR-088-floating-bar-and-backdrop-blur.md)），
+是叶子，不依赖任何 Meteor 模块。
 
 ### §3.2 准入四问
 
@@ -786,6 +787,9 @@ v0.4 交付的是基于纯 Compose 的 Markdown 实现，将来换第三方富�
 - `LocalAnimationsEnabled`（默认 `true`）——**全局动效开关，每个屏幕都必须读它**。
 - `LocalDynamicColorEnabled`（默认 `false`）——只有 Material You 壁纸色真正生效时才为 `true`；
   手绘纸张渐变的地方要检查它。
+- `LocalBlurEnabled`（默认 `true`）——悬浮表面的背景模糊开关，定义在 `:core-ui`。
+  Android 12 以下没有 `RenderEffect`，`:core-ui` 的模糊 modifier 自动降级为不画，
+  表面保持不透明，所以这个开关在这些设备上没有任何可见效果。
 
 此外还有两个与配色相关的 local：
 
@@ -827,6 +831,12 @@ v0.4 交付的是基于纯 Compose 的 Markdown 实现，将来换第三方富�
 **新屏幕从这些组件拼起来，不要自己写卡片圆角、间距或空状态。**
 改这里等于给全应用换肤。
 
+`ui/components/MeteorFloatingBar.kt` 是悬浮在页面之上的底栏容器：顶格层级、sheet 圆角、
+`outlineVariant` 描边，带 `backdrop` 时把身后的内容模糊后透出来。首页底栏是它唯一的
+调用点。**底栏浮在内容之上**，所以它下面的滚动容器必须在末尾留出 `HomeTabBarInset`
+（底栏高 + 离屏边的间距 + 一段空气），否则最后一项永远压在底栏后面；
+`CalendarScreen` / `LifeClockScreen` 的 `contentBottomInset` 参数就是这件事。
+
 ### §15.1.4 按压反馈
 
 `ui/theme/MeteorPress.kt` 是全应用唯一的按压反馈，在 `MeteorTheme` 里通过
@@ -846,10 +856,10 @@ Material 默认涟漪的状态层用 `clipRect` 裁到控件的**矩形**，在�
    `modifier = Modifier.clip(...)`，否则菜单项的按压反馈仍是矩形。
 
 **唯一刻意关掉它的地方是首页底栏。** 淡罩铺满的是控件自身的矩形范围，而底栏一个
-tab 是「半个底栏宽 × 72dp」——半径取短边一半后是一个横跨半屏的大跑道形，按下去
+tab 是「半个底栏宽 × 68dp」——半径取短边一半后是一个横跨半屏的大跑道形，按下去
 看起来是底栏半边被一块灰罩盖住，不像点了某个 tab。底栏因此显式
 `indication = null`（必须同时给 `interactionSource`，否则用的是全局那个）；
-它本来就有两重反馈——胶囊与图标的颜色先到、图标再弹一下，切换本身即是回应。
+它本来就有两重反馈——指示块与图标的颜色先到、图标再弹一下，切换本身即是回应。
 
 > 一般情况**不要**这样关。淡罩的圆角是「短边一半」，在接近方形的控件上就是圆，在
 > 胶囊形的按钮上是胶囊，永远内切；会露馅的是**面积大而形状窄长**的容器。遇到那种
@@ -1281,7 +1291,7 @@ feature 的 Composable 一律通过参数接收状态、通过回调向上报告
 | `feature-people` | `PeopleListScreen`、`PersonDetailScreen`、`PersonEditScreen`、`PeopleTagLibrary` | `availableTags`、标签持久化、媒体路由 |
 | `feature-question` | `QuestionListScreen`、`QuestionComposeScreen`、`QuestionDetailScreen`、`QuestionRow`/`QuestionDetailUi`/`ReminderRow`/`AnswerRow`/`ReminderPick`、`QuestionFormat`、`QuestionSchedule` | 已格式化的展示模型（时间标签由宿主算好）、`.delete` 只发意图、保存/删除须在写盘后才回调；提问草稿由 `:app` 的 `QuestionComposeViewModel` 持有 |
 | `feature-ai` | `AiModule`、`MeteorAiModule`、`AiScreen`、`AiSettingsScreen`、`AiProtocol`、`ArchiveTools` | `AiConfig`、对话记录、朗读、工具批准决策 |
-| `core-ui` | `LocalShadowsEnabled`、`MeteorDepthLevel`、`meteorDepthSpec`/`meteorShadowColor`/`meteorRimColor`、`Modifier.meteorDepth`、`Modifier.meteorRimLight`、`meteorTextDepth`、`MeteorDepthText` | 在主题里 provide 一次 `LocalShadowsEnabled`（默认 `true`，不 provide 也能编译） |
+| `core-ui` | `LocalShadowsEnabled`、`MeteorDepthLevel`、`meteorDepthSpec`/`meteorShadowColor`/`meteorRimColor`、`Modifier.meteorDepth`、`Modifier.meteorRimLight`、`meteorTextDepth`、`MeteorDepthText`；`LocalBlurEnabled`、`rememberMeteorBackdropState`、`Modifier.meteorBackdropSource`、`Modifier.meteorBackdropBlur`（ADR-088） | 在主题里 provide 一次 `LocalShadowsEnabled` / `LocalBlurEnabled`（默认 `true`，不 provide 也能编译）。模糊原语需要「一个源 + 若干悬浮表面」共享同一个 state |
 
 `feature-media` 的播放与缩略图组件通过 `LocalMediaHost` 拿档案句柄
 （由 `:app` 的 `ProvideMediaHost` 提供）。**没装这个 local 时它们会降级而不是崩溃**，
@@ -1306,7 +1316,7 @@ feature 的 Composable 一律通过参数接收状态、通过回调向上报告
 | feature-people | 2 | 13 | 标签库、媒体格式 |
 | feature-settings | 1 | 13 | 偏好与迁移 |
 | core-time | 1 | 12 | 时间水印 `stamp`/`strip`/`readStamp` |
-| core-ui | 1 | 17 | 层级 token 的单调性、阴影 / 辉光 / 受光边的颜色规则（ADR-085）、文本立体的渐变与缩放（ADR-086） |
+| core-ui | 2 | 23 | 层级 token 的单调性、阴影 / 辉光 / 受光边的颜色规则（ADR-085）、文本立体的渐变与缩放（ADR-086）、模糊录制区域的裁剪几何（ADR-088） |
 | feature-question | 1 | 10 | 提醒算术（`QuestionSchedule`） |
 | feature-gallery | 1 | 6 | 筛选胶囊的可见性规则（`GalleryCounts`，ADR-078） |
 | **feature-calendar** | **0** | **0** | **唯一缺口**（§20.2） |
