@@ -1,8 +1,5 @@
 package com.meteor.memory.feature.settings
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -13,10 +10,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -39,7 +32,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
@@ -68,7 +60,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.DpOffset
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.meteor.memory.core.ui.MeteorDepthLevel
@@ -109,11 +100,7 @@ fun SettingsScreen(
     onUpdateChannelChanged: (UpdateChannel) -> Unit,
     updateStatusText: String,
     updateBusy: Boolean,
-    /** Version shown by the install row: the pending release, or the current one when none. */
-    updateVersionName: String,
-    updateCanInstall: Boolean,
     onCheckUpdates: () -> Unit,
-    onInstallUpdate: () -> Unit,
     logSizeBytes: Long,
     notificationPermissionDenied: Boolean,
     onNotificationsEnabledChanged: (Boolean) -> Unit,
@@ -342,47 +329,6 @@ fun SettingsScreen(
                         hue = SettingsHue.PRIMARY,
                         animationsEnabled = animationsEnabled,
                     )
-                }
-                // The install row arrives when the download finishes, so it
-                // unfolds in place instead of shoving the page down at once.
-                AnimatedVisibility(
-                    visible = updateCanInstall,
-                    enter = if (animationsEnabled) {
-                        fadeIn(SettingsMotion.enter<Float>()) +
-                            expandVertically(animationSpec = SettingsMotion.soft<IntSize>())
-                    } else {
-                        EnterTransition.None
-                    },
-                    exit = if (animationsEnabled) {
-                        fadeOut(SettingsMotion.exit<Float>()) +
-                            shrinkVertically(animationSpec = SettingsMotion.soft<IntSize>())
-                    } else {
-                        ExitTransition.None
-                    },
-                ) {
-                    Column {
-                        Hairline()
-                        SettingsRow {
-                            TitleBlock(
-                                title = stringResource(R.string.settings_update_ready_title),
-                                subtitle = stringResource(
-                                    R.string.settings_update_ready_body,
-                                    updateVersionName,
-                                ),
-                            )
-                            Button(
-                                onClick = onInstallUpdate,
-                                modifier = Modifier.height(48.dp),
-                                shape = RoundedCornerShape(24.dp),
-                                contentPadding = PaddingValues(horizontal = 16.dp),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.settings_install_update),
-                                    fontSize = 15.sp,
-                                )
-                            }
-                        }
-                    }
                 }
             }
 

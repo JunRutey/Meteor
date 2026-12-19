@@ -241,20 +241,6 @@ private fun Context.openInBrowser(url: String, failureMessage: String? = null) {
     }
 }
 
-/**
- * The version the update rows should name: the release currently pending
- * (announced / downloading / ready to install), or the running version when
- * nothing is pending. The rows read the pending release, not the running one.
- */
-private fun pendingUpdateVersion(state: UpdateState, runningVersionName: String): String =
-    when (state) {
-        is UpdateState.Available -> state.versionName
-        is UpdateState.Downloading -> state.versionName
-        is UpdateState.ReadyToInstall -> state.versionName
-        is UpdateState.InstallPermissionRequired -> state.versionName
-        else -> runningVersionName
-    }
-
 @Composable
 private fun updateStatusText(state: UpdateState): String = when (state) {
     UpdateState.Idle -> stringResource(SettingsR.string.settings_update_idle)
@@ -1280,11 +1266,7 @@ fun MeteorNavHost(
                 },
                 updateStatusText = updateStatusText(updateState),
                 updateBusy = updateState is UpdateState.Checking || updateState is UpdateState.Downloading,
-                updateVersionName = pendingUpdateVersion(updateState, versionName),
-                updateCanInstall = updateState is UpdateState.ReadyToInstall ||
-                    updateState is UpdateState.InstallPermissionRequired,
                 onCheckUpdates = { hapticTap { viewModel.checkForUpdates() } },
-                onInstallUpdate = { hapticConfirm { viewModel.installUpdate() } },
                 logSizeBytes = logSizeBytes,
                 notificationPermissionDenied = notificationPermissionDenied,
                 onNotificationsEnabledChanged = { enabled ->

@@ -335,11 +335,6 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    fun installUpdate() {
-        appLog.info(TAG, "install update requested")
-        updateService.installDownloadedUpdate()
-    }
-
     fun refreshUpdateInstallPermission() {
         updateService.refreshInstallPermission()
     }

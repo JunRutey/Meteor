@@ -15,6 +15,7 @@ import com.meteor.memory.feature.settings.AppSettings
 import com.meteor.memory.feature.settings.SettingsRepository
 import com.meteor.memory.feature.settings.UpdateChannel
 import com.meteor.memory.system.LegacyInstallDetector
+import com.meteor.memory.update.UpdateNotificationRequest
 import com.meteor.memory.update.UpdateService
 import com.meteor.memory.update.UpdateState
 import com.meteor.memory.ui.search.SearchService
@@ -56,6 +57,7 @@ class RootViewModel @Inject constructor(
     private val appLog: AppLog,
     private val searchService: SearchService,
     private val updateService: UpdateService,
+    private val updateNotificationRequest: UpdateNotificationRequest,
     private val legacyInstallDetector: LegacyInstallDetector,
     private val mediaKeyStore: MediaKeyStore,
     @ApplicationContext context: Context,
@@ -112,7 +114,8 @@ class RootViewModel @Inject constructor(
 
     /**
      * True once this download was handed over to the notification. It is reset
-     * when a new download starts, so a later check can show the dialog again.
+     * when a new download starts or when the person taps the downloading
+     * notification to bring the foreground dialog back.
      */
     @Volatile
     private var downloadDialogDismissed: Boolean = false
@@ -230,7 +233,7 @@ class RootViewModel @Inject constructor(
                             isGraduation = state.isGraduation,
                         )
                     is UpdateState.Downloading -> updateDownloadProgress(state)
-                    is UpdateState.ReadyToInstall -> finishForegroundDownload(state.versionName)
+                    is UpdateState.ReadyToInstall -> finishDownload(state.versionName)
                     is UpdateState.Failed -> {
                         // A failed download has no progress to show and no
                         // ready notification to fall back on; close both
@@ -242,6 +245,17 @@ class RootViewModel @Inject constructor(
                     is UpdateState.InstallPermissionRequired -> _updateDownload.value = null
                     else -> Unit
                 }
+            }
+        }
+
+        // An update notification tap is routed here instead of navigating: the
+        // updater's live state decides whether to show the foreground progress
+        // dialog or open the installer again after a cancelled install.
+        viewModelScope.launch {
+            updateNotificationRequest.pending.collect { pending ->
+                if (pending == 0L) return@collect
+                if (updateNotificationRequest.consume() == null) return@collect
+                handleUpdateNotificationTap()
             }
         }
 
@@ -567,9 +581,9 @@ class RootViewModel @Inject constructor(
     }
 
     private fun updateDownloadProgress(state: UpdateState.Downloading) {
-        // The dialog only exists for a download the person started from the
-        // prompt. Once it was sent to the notification (back press / leaving
-        // the app) it must stay there, so returning does not pop it again.
+        // Once the download was sent to the notification (back press / leaving
+        // the app) returning alone does not pop the dialog again; only an
+        // explicit tap on the notification resets the flag.
         if (downloadDialogDismissed || !appForeground) return
         val current = _updateDownload.value ?: return
         _updateDownload.value = current.copy(
@@ -580,17 +594,51 @@ class RootViewModel @Inject constructor(
     }
 
     /**
-     * The download finished while the progress dialog was still in front.
-     * That is the one case that opens the system installer automatically; if
-     * the person already sent the download to the notification, the ready
-     * notification (and the settings install row) remains the entry point.
+     * The download finished — in the foreground or in the background. Open the
+     * system installer automatically; the ready notification stays behind so a
+     * cancelled install can be reopened with another tap.
      */
-    private fun finishForegroundDownload(versionName: String) {
-        val visible = _updateDownload.value ?: return
-        if (downloadDialogDismissed || !appForeground) return
+    private fun finishDownload(versionName: String) {
+        val visible = _updateDownload.value != null && !downloadDialogDismissed && appForeground
         _updateDownload.value = null
         downloadDialogDismissed = true
-        appLog.info(UPDATE_TAG, "foreground download finished for $versionName, opening installer")
+        appLog.info(
+            UPDATE_TAG,
+            "download finished for $versionName (foreground=$visible), opening installer",
+        )
+        updateService.installDownloadedUpdate()
+    }
+
+    /**
+     * Notification tap while the app was in the background:
+     * - downloading → bring the foreground progress dialog back, so the person
+     *   can watch the live progress they tapped on;
+     * - ready / permission required → launch the installer again, covering the
+     *   case where the system prompt was dismissed by mistake;
+     * - cold-started process → let the service recover the cached APK.
+     */
+    private fun handleUpdateNotificationTap() {
+        when (val current = updateService.state.value) {
+            is UpdateState.Downloading -> {
+                appLog.info(UPDATE_TAG, "notification tapped during download, showing foreground dialog")
+                downloadDialogDismissed = false
+                _updateDownload.value = UpdateDownloadProgress(
+                    versionName = current.versionName,
+                    downloadedBytes = current.downloadedBytes,
+                    totalBytes = current.totalBytes,
+                )
+            }
+            is UpdateState.ReadyToInstall -> reopenInstaller(current.versionName)
+            is UpdateState.InstallPermissionRequired -> reopenInstaller(current.versionName)
+            else -> {
+                appLog.info(UPDATE_TAG, "notification tapped, trying cached update")
+                updateService.installDownloadedUpdate()
+            }
+        }
+    }
+
+    private fun reopenInstaller(versionName: String) {
+        appLog.info(UPDATE_TAG, "notification tapped, reopening installer for $versionName")
         updateService.installDownloadedUpdate()
     }
 
