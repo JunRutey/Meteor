@@ -83,9 +83,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
 import com.meteor.memory.R
-import com.meteor.memory.core.ui.MeteorBackdropState
 import com.meteor.memory.core.ui.MeteorDepthLevel
-import com.meteor.memory.core.ui.meteorBackdropBlur
 import com.meteor.memory.core.ui.meteorDepth
 import com.meteor.memory.feature.calendar.R as CalendarR
 import com.meteor.memory.ui.theme.Accent
@@ -95,16 +93,6 @@ import com.meteor.memory.ui.theme.MotionTokens
 
 /** Every function row is the same height; the drag maths depends on it. */
 private val DRAWER_ROW_HEIGHT = 54.dp
-
-/**
- * How much of the panel's own colour sits over the blurred page.
- *
- * The glass first shipped at 86%, which was still too see-through on device:
- * large numerals on the home page read clearly through the navigation labels.
- * 92% keeps the frosted colour shift visible while the labels win the contrast.
- * Below Android 12, or with blur switched off, the panel is fully opaque.
- */
-private const val DRAWER_GLASS_ALPHA = 0.92f
 
 /**
  * The accent each drawer entry is tinted with.
@@ -134,8 +122,9 @@ private fun DrawerItem.accent(accents: MeteorAccents): Accent = when (this) {
  * 不参与这些操作。排序模式是抽屉的编辑态，拖动的几何计算与落盘时机都在
  * `DrawerReorder.kt` 里，这个文件只负责画。
  *
- * 视觉与首页一致：面板用主题底色加一层当前配色的淡染（[drawerPanelTint]），
- * 右侧 24dp 圆角，40dp 浅色图标方块。
+ * 视觉与首页一致：面板用不透明的主题底色加一层当前配色的淡染（[drawerPanelTint]），
+ * 右侧 24dp 圆角，40dp 浅色图标方块。抽屉是导航，不是玻璃：背后的页面内容一律
+ * 不参与合成，所以「模糊效果」只作用于悬浮底栏。
  */
 @Composable
 internal fun HomeDrawer(
@@ -162,11 +151,6 @@ internal fun HomeDrawer(
      */
     seamlessTop: Boolean = false,
     animationsEnabled: Boolean = true,
-    /**
-     * The home page's backdrop state: with the blur on, the panel becomes glass
-     * over the page it slides across instead of an opaque slab.
-     */
-    backdrop: MeteorBackdropState? = null,
 ) {
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
@@ -218,9 +202,6 @@ internal fun HomeDrawer(
         topEnd = if (seamlessTop) 0.dp else 24.dp,
         bottomEnd = 24.dp,
     )
-    // Glass only when there is a blurred backdrop to look through; otherwise the
-    // panel stays the opaque sheet it has always been.
-    val glass = backdrop?.active == true
     Surface(
         modifier = modifier
             .width(300.dp)
@@ -232,28 +213,12 @@ internal fun HomeDrawer(
                 level = if (seamlessTop) MeteorDepthLevel.Flat else MeteorDepthLevel.Floating,
                 shape = panelShape,
                 tint = accents.sky.base,
-            )
-            // After `meteorDepth` and before Surface's own fill, like every other
-            // floating surface: the backdrop is cut to the panel's outline and
-            // the panel's colour is painted over it.
-            .then(
-                if (glass) {
-                    Modifier
-                        .clip(panelShape)
-                        .meteorBackdropBlur(backdrop!!)
-                } else {
-                    Modifier
-                },
             ),
         shape = panelShape,
         // 面板与页面同底色，而不是卡片那种纯白：侧边栏盖在首页之上，用页面的
-        // 底色才像「从页面里滑出来的一层」，不像贴上去的另一块白板。开启模糊时
-        // 底色转为半透明，让身后那一页模糊后透上来。
-        color = if (glass) {
-            MaterialTheme.colorScheme.background.copy(alpha = DRAWER_GLASS_ALPHA)
-        } else {
-            MaterialTheme.colorScheme.background
-        },
+        // 底色才像「从页面里滑出来的一层」，不像贴上去的另一块白板。必须保持
+        // 完全不透明：导航文字不能和身后的首页数字、卡片混在一起。
+        color = MaterialTheme.colorScheme.background,
     ) {
         Column(
             modifier = Modifier

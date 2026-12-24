@@ -66,7 +66,8 @@ object MotionTokens {
      * Pages sit on the shared aurora without an opaque backing of their own, so
      * two of them fading at the same time would show through each other; a
      * fade-through therefore enters with `delayMillis = Short4`, the length of
-     * [pageOut].
+     * [pageOut]. The same tween is seeked by predictive back, so the delay also
+     * keeps the parent invisible until the outgoing page has faded away.
      */
     fun <T> pageIn(delayMillis: Int = 0): TweenSpec<T> =
         tween(
