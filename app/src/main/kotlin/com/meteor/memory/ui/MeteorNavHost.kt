@@ -142,6 +142,12 @@ private const val ROUTE_SETTINGS = "settings"
  * The primary destinations use a shared fade-through transition. Settings
  * detail pages are the only destinations that slide laterally. All durations
  * and easings come from [MotionTokens] so every screen moves on one scale.
+ *
+ * A fade-through is sequential, not a cross-fade: most destinations leave their
+ * page transparent so the shared aurora shows through, and two transparent
+ * pages fading at once expose one another's text (settings over the home page
+ * was the reported case). The outgoing page therefore clears first and only
+ * then the incoming one fades in, after [MotionTokens.pageOut]'s duration.
  */
 private const val SETTINGS_ENTER_SCALE = 0.97f
 private const val ROUTE_BIRTH_DATE = "settings/birth-date"
@@ -224,10 +230,10 @@ private fun isSettingsRoute(route: String?): Boolean =
     route == ROUTE_SETTINGS || route?.startsWith("$ROUTE_SETTINGS/") == true
 
 private fun fadeThroughEnterTransition(): EnterTransition =
-    fadeIn(MotionTokens.pageIn()) +
+    fadeIn(MotionTokens.pageIn<Float>(delayMillis = MotionTokens.Short4)) +
         scaleIn(
             initialScale = SETTINGS_ENTER_SCALE,
-            animationSpec = MotionTokens.pageIn(),
+            animationSpec = MotionTokens.pageIn<Float>(delayMillis = MotionTokens.Short4),
         )
 
 private fun fadeThroughExitTransition(): ExitTransition =
@@ -379,7 +385,7 @@ fun MeteorNavHost(
                     animationSpec = MotionTokens.slide(),
                 )
             } else {
-                fadeIn(MotionTokens.pageIn())
+                fadeIn(MotionTokens.pageIn<Float>(delayMillis = MotionTokens.Short4))
             }
         } else {
             EnterTransition.None
@@ -414,7 +420,7 @@ fun MeteorNavHost(
             } else if (usesMainFadeTransition(targetState.destination.route)) {
                 fadeThroughEnterTransition()
             } else {
-                fadeIn(MotionTokens.pageIn())
+                fadeIn(MotionTokens.pageIn<Float>(delayMillis = MotionTokens.Short4))
             }
         } else {
             EnterTransition.None

@@ -59,11 +59,23 @@ object MotionTokens {
     fun <T> exit(): TweenSpec<T> =
         tween(durationMillis = Short3, easing = Accelerate)
 
-    /** Whole-screen push/pop. */
-    fun <T> pageIn(): TweenSpec<T> =
-        tween(durationMillis = Medium3, easing = EmphasizedDecelerate)
+    /**
+     * Whole-screen push/pop.
+     *
+     * [delayMillis] lets a page wait for the outgoing one to finish leaving.
+     * Pages sit on the shared aurora without an opaque backing of their own, so
+     * two of them fading at the same time would show through each other; a
+     * fade-through therefore enters with `delayMillis = Short4`, the length of
+     * [pageOut].
+     */
+    fun <T> pageIn(delayMillis: Int = 0): TweenSpec<T> =
+        tween(
+            durationMillis = Medium3,
+            delayMillis = delayMillis,
+            easing = EmphasizedDecelerate,
+        )
 
-    /** Whole-screen exit. */
+    /** Whole-screen exit; equal to the enter delay a fade-through waits for. */
     fun <T> pageOut(): TweenSpec<T> =
         tween(durationMillis = Short4, easing = Accelerate)
 
