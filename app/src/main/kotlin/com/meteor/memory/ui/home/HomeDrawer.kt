@@ -97,6 +97,16 @@ import com.meteor.memory.ui.theme.MotionTokens
 private val DRAWER_ROW_HEIGHT = 54.dp
 
 /**
+ * How much of the panel's own colour sits over the blurred page.
+ *
+ * The glass first shipped at 86%, which was still too see-through on device:
+ * large numerals on the home page read clearly through the navigation labels.
+ * 92% keeps the frosted colour shift visible while the labels win the contrast.
+ * Below Android 12, or with blur switched off, the panel is fully opaque.
+ */
+private const val DRAWER_GLASS_ALPHA = 0.92f
+
+/**
  * The accent each drawer entry is tinted with.
  *
  * Colour here is identity, not decoration: the palette's six roles are handed
@@ -240,7 +250,7 @@ internal fun HomeDrawer(
         // 底色才像「从页面里滑出来的一层」，不像贴上去的另一块白板。开启模糊时
         // 底色转为半透明，让身后那一页模糊后透上来。
         color = if (glass) {
-            MaterialTheme.colorScheme.background.copy(alpha = 0.86f)
+            MaterialTheme.colorScheme.background.copy(alpha = DRAWER_GLASS_ALPHA)
         } else {
             MaterialTheme.colorScheme.background
         },

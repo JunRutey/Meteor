@@ -71,6 +71,8 @@ import com.meteor.memory.core.ui.rememberMeteorBackdropState
 import com.meteor.memory.feature.calendar.CalendarHeader
 import com.meteor.memory.ui.components.MeteorFloatingBar
 import com.meteor.memory.ui.components.MeteorSpacing
+import com.meteor.memory.ui.decor.BackdropVariant
+import com.meteor.memory.ui.decor.MeteorBackdrop
 import com.meteor.memory.ui.theme.Accent
 import com.meteor.memory.ui.theme.LocalAccents
 import com.meteor.memory.ui.theme.LocalMeteorHapticFeedback
@@ -112,6 +114,13 @@ private val DockedBarPadding = 6.dp
  * pill share one outline.
  */
 private val DockedPillWidth = 84.dp
+
+/**
+ * The home copies the root's aurora inside its own opaque page layer (see
+ * below), so the strength has to be the one `MeteorRoot` draws it at. Keep the
+ * two in sync or the page will visibly change brightness when transitioning.
+ */
+private const val HomeAuroraIntensity = 0.55f
 
 @Composable
 fun HomeTabsScreen(
@@ -188,48 +197,72 @@ fun HomeTabsScreen(
             (view.height - windowBounds.bottom).coerceAtLeast(0f).toDp()
         }
 
-        Column(Modifier.fillMaxSize()) {
-            HomeHeader(
-                appName = appName,
-                onOpenSearch = onOpenSearch,
-                onOpenSettings = onOpenSettings,
-                onOpenDrawer = { drawerOpen = true },
+        // The page layer is what every floating surface sees through, and it has
+        // to be an *opaque* page. The recorded layer is drawn in place of the
+        // pixels under the glass; recording only transparent foreground content
+        // left the original page visible underneath, so the drawer looked like a
+        // plain translucent sheet with sharp text bleeding through instead of
+        // frosted glass. `meteorBackdropSource` therefore sits *before* the
+        // background in the chain (so the fill is part of what gets recorded)
+        // and the aurora is painted inside it as well. The opaque page covers
+        // the root's global aurora, so this copy is the one that shows on home.
+        //
+        // The floating bar, scrim and drawer must stay outside this node: a
+        // blurring surface recorded into its own source would blur itself.
+        // The docked bar is part of the page and stays inside.
+        Box(
+            Modifier
+                .fillMaxSize()
+                .meteorBackdropSource(backdrop)
+                .background(MaterialTheme.colorScheme.background),
+        ) {
+            MeteorBackdrop(
+                variant = BackdropVariant.Aurora,
+                intensity = HomeAuroraIntensity,
+                modifier = Modifier.fillMaxSize(),
             )
-            Box(
-                Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .meteorBackdropSource(backdrop),
-            ) {
-                // Crossfade instead of a hard swap: the two tabs are the app's main
-                // navigation and used to cut instantly. The state holder stays keyed
-                // per tab so each side keeps its scroll position.
-                //
-                // Gated like every other motion here: with animations off the swap
-                // has to be a cut, and this is the one transition on the screen that
-                // used to keep animating regardless (§15.3).
-                Crossfade(
-                    targetState = selectedTab,
-                    animationSpec = if (animationsEnabled) MotionTokens.enter() else snap(),
-                    label = "home-tab",
-                ) { tab ->
-                    tabStateHolder.SaveableStateProvider(tab) {
-                        val inset = if (floatingTabBar) FloatingBarInset else 0.dp
-                        if (tab == 0) lifeContent(inset) else diaryContent(inset)
+            Column(Modifier.fillMaxSize()) {
+                HomeHeader(
+                    appName = appName,
+                    onOpenSearch = onOpenSearch,
+                    onOpenSettings = onOpenSettings,
+                    onOpenDrawer = { drawerOpen = true },
+                )
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                ) {
+                    // Crossfade instead of a hard swap: the two tabs are the app's main
+                    // navigation and used to cut instantly. The state holder stays keyed
+                    // per tab so each side keeps its scroll position.
+                    //
+                    // Gated like every other motion here: with animations off the swap
+                    // has to be a cut, and this is the one transition on the screen that
+                    // used to keep animating regardless (§15.3).
+                    Crossfade(
+                        targetState = selectedTab,
+                        animationSpec = if (animationsEnabled) MotionTokens.enter() else snap(),
+                        label = "home-tab",
+                    ) { tab ->
+                        tabStateHolder.SaveableStateProvider(tab) {
+                            val inset = if (floatingTabBar) FloatingBarInset else 0.dp
+                            if (tab == 0) lifeContent(inset) else diaryContent(inset)
+                        }
                     }
                 }
-            }
-            // Docked, the bar is the last row of the page: nothing scrolls
-            // under it and nothing has to be padded out of its way.
-            if (!floatingTabBar) {
-                HomeTabBar(
-                    floating = false,
-                    selectedTab = selectedTab,
-                    onSelect = onSelectTab,
-                    animationsEnabled = animationsEnabled,
-                    backdrop = backdrop,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                // Docked, the bar is the last row of the page: nothing scrolls
+                // under it and nothing has to be padded out of its way.
+                if (!floatingTabBar) {
+                    HomeTabBar(
+                        floating = false,
+                        selectedTab = selectedTab,
+                        onSelect = onSelectTab,
+                        animationsEnabled = animationsEnabled,
+                        backdrop = backdrop,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
         }
 

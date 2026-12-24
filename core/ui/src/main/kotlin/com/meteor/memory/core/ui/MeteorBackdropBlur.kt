@@ -140,6 +140,20 @@ fun rememberMeteorBackdropState(radius: Dp = DEFAULT_BLUR_RADIUS): MeteorBackdro
 /**
  * Marks this node as the content that [meteorBackdropBlur] surfaces see through.
  *
+ * **The source must be an opaque, complete page.** The recorded layer is what
+ * the surface actually displays behind its translucent colour; it does not
+ * erase the original pixels underneath. If only transparent foreground content
+ * (text, cards on nothing) is recorded, the layer has holes, the original page
+ * stays visible through the surface, and the result reads as a plain
+ * see-through panel with unblurred text ghosting under it. Paint the page's
+ * opaque background *inside* the recorded node — put this modifier **before**
+ * `background` / `Surface` in the chain, not after it — and include every
+ * region a surface can cover (a drawer reaching up over the header needs the
+ * header recorded too). Recording only the backdrop colour and aurora, with the
+ * page's foreground painted over it, leaves the foreground out of the layer.
+ * The layer has to hold the whole flattened page: backdrop colour, aurora and
+ * foreground together.
+ *
  * **Cost.** The node's content is recorded into a second display list on every
  * frame it draws, but only the region the surfaces actually cover (plus the
  * blur's reach) is recorded, so the offscreen buffer the blur renders into is
@@ -148,6 +162,8 @@ fun rememberMeteorBackdropState(radius: Dp = DEFAULT_BLUR_RADIUS): MeteorBackdro
  *
  * **Do not put a blurring surface inside the source.** The surface would be
  * recorded into the layer it is then drawn from, and the bar would blur itself.
+ * Keep them siblings (or later descendants outside the source), never children
+ * of the source node.
  */
 @Composable
 fun Modifier.meteorBackdropSource(state: MeteorBackdropState): Modifier {
