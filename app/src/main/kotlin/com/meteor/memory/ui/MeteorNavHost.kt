@@ -229,15 +229,27 @@ private fun usesMainFadeTransition(route: String?): Boolean = route != null && r
 private fun isSettingsRoute(route: String?): Boolean =
     route == ROUTE_SETTINGS || route?.startsWith("$ROUTE_SETTINGS/") == true
 
+/**
+ * The incoming half of a fade-through. It stays fully transparent for
+ * [MotionTokens.pageOut]'s duration so the outgoing page can fade to the shared
+ * coloured background on its own; only then does it start to appear.
+ */
+private fun sequentialPageEnter(): EnterTransition =
+    fadeIn(MotionTokens.pageIn<Float>(delayMillis = MotionTokens.Short4))
+
+/** The outgoing half: fades to the shared coloured background, never onto a sibling page. */
+private fun sequentialPageExit(): ExitTransition =
+    fadeOut(MotionTokens.pageOut())
+
 private fun fadeThroughEnterTransition(): EnterTransition =
-    fadeIn(MotionTokens.pageIn<Float>(delayMillis = MotionTokens.Short4)) +
+    sequentialPageEnter() +
         scaleIn(
             initialScale = SETTINGS_ENTER_SCALE,
             animationSpec = MotionTokens.pageIn<Float>(delayMillis = MotionTokens.Short4),
         )
 
 private fun fadeThroughExitTransition(): ExitTransition =
-    fadeOut(MotionTokens.pageOut())
+    sequentialPageExit()
 
 private fun Context.openInBrowser(url: String, failureMessage: String? = null) {
     val opened = runCatching {
@@ -385,7 +397,7 @@ fun MeteorNavHost(
                     animationSpec = MotionTokens.slide(),
                 )
             } else {
-                fadeIn(MotionTokens.pageIn<Float>(delayMillis = MotionTokens.Short4))
+                sequentialPageEnter()
             }
         } else {
             EnterTransition.None
@@ -401,7 +413,7 @@ fun MeteorNavHost(
                     animationSpec = MotionTokens.slide(),
                 )
             } else {
-                fadeOut(MotionTokens.pageOut())
+                sequentialPageExit()
             }
         } else {
             ExitTransition.None
@@ -420,7 +432,7 @@ fun MeteorNavHost(
             } else if (usesMainFadeTransition(targetState.destination.route)) {
                 fadeThroughEnterTransition()
             } else {
-                fadeIn(MotionTokens.pageIn<Float>(delayMillis = MotionTokens.Short4))
+                sequentialPageEnter()
             }
         } else {
             EnterTransition.None
@@ -439,18 +451,20 @@ fun MeteorNavHost(
             } else if (usesMainFadeTransition(initialState.destination.route)) {
                 fadeThroughExitTransition()
             } else {
-                fadeOut(MotionTokens.pageOut())
+                sequentialPageExit()
             }
         } else {
             ExitTransition.None
         }
     }
-    // Predictive back scrubs a seekable transition rather than running popEnter /
-    // popExit on its own. Without these callbacks NavHost falls back to a spring
-    // fadeIn over a scaleOut(0.7) of the current page, which both ignores
-    // animationsEnabled and brings back the two-transparent-pages overlap fixed
-    // by ADR-090. Reusing popEnter / popExit keeps drag, commit and cancel on the
-    // same sequential path (ADR-091).
+    // Predictive back (the edge-swipe gesture) does not use popEnter / popExit:
+    // Navigation Compose asks for separate seekable transitions while the finger
+    // drags the pop. Leaving them at their defaults brought back the overlap the
+    // button-driven pop had just lost — the parent faded in underneath while the
+    // outgoing page shrank over it. Seeking the very same pop transitions makes
+    // the gesture, its commit and its cancel follow one path: the outgoing page
+    // dissolves into the coloured background, and only afterwards does the
+    // parent appear (ADR-090 §六、ADR-091).
     val predictivePopEnter:
         AnimatedContentTransitionScope<NavBackStackEntry>.(Int) -> EnterTransition = { _ ->
         popEnter.invoke(this)

@@ -224,10 +224,11 @@ fun HomeTabsScreen(
     // its bottom now lands on the real window bottom.
     var windowBounds by remember { mutableStateOf(Rect.Zero) }
 
-    // The page content is the one thing the floating surfaces see through: the
-    // bar and the drawer both blur it. With the switch off (or on a device
-    // older than Android 12) the state carries no layer and every modifier
-    // below is a no-op.
+    // The page is what the floating bottom bar sees through and blurs. The
+    // side drawer is deliberately not a glass surface any more, so it does not
+    // consume this state. With the switch off (or on a device older than
+    // Android 12) the state carries no layer and every modifier below is a
+    // no-op.
     val backdrop = rememberMeteorBackdropState()
 
     Box(
@@ -253,19 +254,20 @@ fun HomeTabsScreen(
             (view.height - windowBounds.bottom).coerceAtLeast(0f).toDp()
         }
 
-        // The page layer is what every floating surface sees through, and it has
-        // to be an *opaque* page. The recorded layer is drawn in place of the
-        // pixels under the glass; recording only transparent foreground content
-        // left the original page visible underneath, so the drawer looked like a
-        // plain translucent sheet with sharp text bleeding through instead of
-        // frosted glass. `meteorBackdropSource` therefore sits *before* the
-        // background in the chain (so the fill is part of what gets recorded)
-        // and the aurora is painted inside it as well. The opaque page covers
-        // the root's global aurora, so this copy is the one that shows on home.
+        // The page layer is what the floating bar's glass sees through, and it
+        // has to be an *opaque* page. The recorded layer is drawn in place of
+        // the pixels under the glass; recording only transparent foreground
+        // content left the original page visible underneath, so the bar looked
+        // like a plain solid plate instead of blurring what passed behind it.
+        // `meteorBackdropSource` therefore sits *before* the background in the
+        // chain (so the fill is part of what gets recorded) and the aurora is
+        // painted inside it as well. The opaque page covers the root's global
+        // aurora, so this copy is the one that shows on home.
         //
-        // The floating bar, scrim and drawer must stay outside this node: a
-        // blurring surface recorded into its own source would blur itself.
-        // The docked bar is part of the page and stays inside.
+        // The floating bar must stay outside this node: a blurring surface
+        // recorded into its own source would blur itself. The scrim and drawer
+        // are overlays as well and stay outside. The docked bar is part of the
+        // page and stays inside.
         Box(
             Modifier
                 .fillMaxSize()
@@ -415,7 +417,6 @@ fun HomeTabsScreen(
                 contentBottomInset = contentBottomInset,
                 seamlessTop = drawerFullscreen,
                 animationsEnabled = animationsEnabled,
-                backdrop = backdrop,
             )
         }
     }

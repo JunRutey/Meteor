@@ -794,10 +794,11 @@ v0.4 交付的是基于纯 Compose 的 Markdown 实现，将来换第三方富�
 **背景模糊的录制源必须是不透明的完整页面**（[ADR-088](adr/ADR-088-floating-bar-and-backdrop-blur.md) §六）：
 `Modifier.meteorBackdropSource(state)` 要写在 `background` / `Surface` **之前**，把页面底色、
 极光和表面可能覆盖到的全部区域（含页头）录进去；只录透明前景会让原始页面从半透明表面下原样
-透出。模糊表面（底栏、抽屉）必须是录制源的兄弟或外部节点，不能是自己的源的后代。首页为此
+透出。模糊表面（目前只有首页悬浮底栏）必须是录制源的兄弟或外部节点，不能是自己的源的后代。首页为此
 在 `HomeTabsScreen` 自绘一层不透明页面与极光；其它页面仍透明地共用 `MeteorRoot` 的全局极光。
-抽屉玻璃底色为 92%（`DRAWER_GLASS_ALPHA`），底栏 `glassAlpha` 为 0.66；关闭模糊或 API < 31
-时两者都回到纯不透明。
+**侧边抽屉不是模糊表面**（ADR-088 §七）：`HomeDrawer` 不再接收 `backdrop`，面板底色固定为
+完全不透明的 `colorScheme.background`，淡染只画在面板自己身上。底栏 `glassAlpha` 为 0.66；
+关闭模糊或 API < 31 时底栏也回到不透明。
 
 此外还有两个与配色相关的 local：
 
@@ -929,14 +930,15 @@ feature 内需要同样的时长时，用同值常量并在注释里说明来源
 时的重影）。`MeteorNavHost` 的所有 `fadeIn` 进入侧都传 `delayMillis = MotionTokens.Short4`，
 恰好等于 `pageOut()`；`fadeThroughEnterTransition` 的 `scaleIn` 用同一延迟。退出侧与横滑不变。
 新增整屏淡入路径时也必须遵守这条，别只延长进入时长就以为旧页先清空了。
-
-**预测性返回走独立的 `predictivePop*` 回调，必须显式委托给顺序 `popEnter` / `popExit`**
-（[ADR-091](adr/ADR-091-predictive-back-animation.md)）。Navigation Compose 在手指拖动期间
-不调用 `popEnter` / `popExit`，未传预测性回调时会退回默认的弹簧淡入 + `scaleOut(0.7f)`——
-既叠字又绕过 `animationsEnabled`。清单 `<application>` 的
-`android:enableOnBackInvokedCallback="true"` 也必须保留，否则 Android 13/14 上应用内手势
-预览与系统返回桌面动画可能收不到进度。抽屉这类自定义浮层用 `PredictiveBackHandler` 做跟手
-关闭时，handler 要放在抽屉内容组合之前，让排序模式的 `BackHandler` 继续按 LIFO 优先响应。
+**预测性返回手势（侧边内滑）不经过 `popEnter` / `popExit`**：`NavHost` 用的是
+`predictivePopEnterTransition` / `predictivePopExitTransition`，`MeteorNavHost` 已显式把它们
+委托给同一对 `popEnter` / `popExit`（ADR-090 §六）。不要删掉这两个参数或改成默认缩放揭示，
+否则手势返回时父页又会在子页下方淡入叠影；修改返回动效时也只改 `popEnter` / `popExit` 这一处。
+未传预测性回调时库默认的弹簧淡入 + `scaleOut(0.7f)` 还会绕过 `animationsEnabled`。清单
+`<application>` 的 `android:enableOnBackInvokedCallback="true"` 也必须保留，否则 Android 13/14
+上应用内手势预览与系统返回桌面动画可能收不到进度（[ADR-091](adr/ADR-091-predictive-back-animation.md)）。
+抽屉这类自定义浮层用 `PredictiveBackHandler` 做跟手关闭时，handler 要放在抽屉内容组合之前，
+让排序模式的 `BackHandler` 继续按 LIFO 优先响应。
 
 ### §15.3 动效纪律
 
@@ -949,7 +951,7 @@ feature 内需要同样的时长时，用同值常量并在注释里说明来源
 - 列表用 `Modifier.animateItem()`（LazyItemScope 的成员，**不是可 import 的扩展**）。
 - Lazy 列表的 `key` **不得包含下标**——插入一项会让其后所有 key 失效。
 - 新增动画先问：它是否受 `LocalAnimationsEnabled` 约束？
-- 页面切换的进入动画是否等退出页播完再开始（§15.2、ADR-090）？
+- 页面切换的进入动画是否等退出页播完，预测性返回是否仍委托给同一组 pop 过渡（§15.2、ADR-090）？
 - 新增 `PredictiveBackHandler` 的取消分支要把回弹动画放进 `withContext(NonCancellable)`，
   最后重抛 `CancellationException`；受 `animationsEnabled` 约束（ADR-091）。
 
