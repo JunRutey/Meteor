@@ -791,6 +791,14 @@ v0.4 交付的是基于纯 Compose 的 Markdown 实现，将来换第三方富�
   Android 12 以下没有 `RenderEffect`，`:core-ui` 的模糊 modifier 自动降级为不画，
   表面保持不透明，所以这个开关在这些设备上没有任何可见效果。
 
+**背景模糊的录制源必须是不透明的完整页面**（[ADR-088](adr/ADR-088-floating-bar-and-backdrop-blur.md) §六）：
+`Modifier.meteorBackdropSource(state)` 要写在 `background` / `Surface` **之前**，把页面底色、
+极光和表面可能覆盖到的全部区域（含页头）录进去；只录透明前景会让原始页面从半透明表面下原样
+透出。模糊表面（底栏、抽屉）必须是录制源的兄弟或外部节点，不能是自己的源的后代。首页为此
+在 `HomeTabsScreen` 自绘一层不透明页面与极光；其它页面仍透明地共用 `MeteorRoot` 的全局极光。
+抽屉玻璃底色为 92%（`DRAWER_GLASS_ALPHA`），底栏 `glassAlpha` 为 0.66；关闭模糊或 API < 31
+时两者都回到纯不透明。
+
 此外还有两个与配色相关的 local：
 
 - `LocalAccents`——当前配色的六个强调色角色（`sky` / `teal` / `sage` / `amber` /
@@ -901,8 +909,8 @@ Material 默认涟漪的状态层用 `clipRect` 裁到控件的**矩形**，在�
 |---|---|---|
 | `enter()` | 200 ms, Decelerate | 小面板/胶囊/遮罩出现 |
 | `exit()` | 150 ms, Accelerate | 对应退场，**永远比进场短** |
-| `pageIn()` | 350 ms, EmphasizedDecelerate | 整屏推入 |
-| `pageOut()` | 200 ms, Accelerate | 整屏退出 |
+| `pageIn(delayMillis = 0)` | 350 ms, EmphasizedDecelerate | 整屏推入；淡入淡出时延迟 200 ms 等旧页退场 |
+| `pageOut()` | 200 ms, Accelerate | 整屏退出；也是 `pageIn` 顺序播放时的进入延迟 |
 | `slide()` | 300 ms, EmphasizedDecelerate | 设置详情页横滑 |
 | `state()` | 200 ms, Standard | 留在屏上的控件改高度/颜色/偏移 |
 | `item()` | 250 ms, Decelerate | 列表项增删移 |
@@ -916,6 +924,12 @@ Material 默认涟漪的状态层用 `clipRect` 裁到控件的**矩形**，在�
 `MotionTokens` 在 `:app`，feature 模块**不能反向依赖**（§3.1）。
 feature 内需要同样的时长时，用同值常量并在注释里说明来源，不要 import。
 
+**整屏淡入淡出是先退后进，不是并行交叉淡化**（[ADR-090](adr/ADR-090-sequential-page-fade-through.md)）。
+大多数页面没有自己的不透明底，进入与退出同时进行会让两页的文字在一帧里互相叠出（设置返回首页
+时的重影）。`MeteorNavHost` 的所有 `fadeIn` 进入侧都传 `delayMillis = MotionTokens.Short4`，
+恰好等于 `pageOut()`；`fadeThroughEnterTransition` 的 `scaleIn` 用同一延迟。退出侧与横滑不变。
+新增整屏淡入路径时也必须遵守这条，别只延长进入时长就以为旧页先清空了。
+
 ### §15.3 动效纪律
 
 - 无限动画（spinner、shimmer）必须能"离屏即停"，否则是常驻耗电源。
@@ -927,6 +941,7 @@ feature 内需要同样的时长时，用同值常量并在注释里说明来源
 - 列表用 `Modifier.animateItem()`（LazyItemScope 的成员，**不是可 import 的扩展**）。
 - Lazy 列表的 `key` **不得包含下标**——插入一项会让其后所有 key 失效。
 - 新增动画先问：它是否受 `LocalAnimationsEnabled` 约束？
+- 页面切换的进入动画是否等退出页播完再开始（§15.2、ADR-090）？
 
 ---
 
@@ -1310,7 +1325,7 @@ feature 的 Composable 一律通过参数接收状态、通过回调向上报告
 | 模块 | 测试文件 | `@Test` | 覆盖什么 |
 |---|---:|---:|---|
 | core-storage | 17 | 191 | 编解码、frontmatter、分块帧、三个 store、归档路径分类 |
-| app | 22 | 180 | 日期、农历、编码器、搜索行、更新渠道、相册映射 |
+| app | 26 | 197 | 日期、农历、编码器、搜索行、更新渠道、相册映射、整屏淡入等待退出页的时序（ADR-090） |
 | feature-ai | 15 | 153 | 协议、工具、人格、Markdown、SSE 流 |
 | feature-editor | 7 | 113 | 块解析、内联格式、渲染 |
 | core-backup | 4 | 39 | 保留、清单、媒体归档、兼容性 |
