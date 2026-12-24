@@ -71,3 +71,50 @@
 - 真机：设置↔首页、首页↔搜索 / 相册 / 人物 / 每日一问 / AI 的进入与返回过程中，任一
   帧都不应同时可读两页的正文；关闭动画后应直接切换。
 - CI 的 `Module graph`、`Build / Test / Lint`、`Shrink · R8`。
+
+## 六、修订：预测性返回手势也走同一组 pop 过渡（2026-12-25）
+
+**问题**：§三 修复的是按钮 / `popBackStack()` 触发的 `popEnter` 与 `popExit`。但在
+Android 16/17 的**预测性返回手势**（屏幕侧边向内滑）里，返回动画仍有重影：离场的
+页面缩小的同时，上一级页面在它下面淡入，两张透明页面叠在一起，而用户要求返回时
+不要叠加在上一级页面上、只保留主题的彩色背景。
+
+**根因**：Navigation Compose 2.10.0 在 `inPredictiveBack` 期间不调用
+`popEnterTransition` / `popExitTransition`，而是调用独立的两项：
+`predictivePopEnterTransition` 与 `predictivePopExitTransition`。`MeteorNavHost`
+没有传它们，于是回落到库的默认值：进入页是 `fadeIn(spring)`，退出页是
+`scaleOut(0.7f)`。默认值假设页面各有不透明底，适用于缩放揭示；这里大多数页面透明
+地共用极光，父页在子页下方直接出现就再次形成叠影。原有的 `delayMillis` 对这条路径
+完全不生效。
+
+**决定**：
+
+- `MeteorNavHost` 显式传入 `predictivePopEnterTransition` 与
+  `predictivePopExitTransition`，两者不另写一套动效，而是分别委托给已经定义好的
+  `popEnter` / `popExit`（`{ _ -> popEnter.invoke(this) }`，退出同理）。
+- 因此手势拖动、松手提交、取消回弹都按与普通返回完全相同的 seekable 过渡走：
+  - 设置 → 首页：退出页 `fadeOut(pageOut 200ms)` 先淡到共享极光；进入的首页使用
+    `fadeIn(pageIn 350ms, delay 200ms)`，拖动进度约前 36% 只看到设置页退场，
+    中间是主题彩色背景，之后首页才淡入，两者可见区间不重叠。
+  - 返回主淡入目的地（如人物列表、每日一问列表）时沿用带 0.97 → 1 缩放的同一淡入，
+    缩放与淡入同样有延迟。
+  - 设置详情 → 设置根页仍走横向滑入滑出；两页左右相邻而非叠在同一区域。
+  - `animationsEnabled = false` 时仍为 `None`，不因预测性返回而偷偷播放动画。
+- `swipeEdge` 不改变动效方向：这里所有返回都只有一种语义——内容退向主题背景，再
+  让上一级出现；左右边缘手势使用相同过渡。
+
+**不做**：
+
+- *继续使用库默认的缩放揭示*：那只适合不透明页面；透明页面下父页会从子页下面透出。
+- *单独写一套预测性返回淡入淡出*：容易与普通返回再次分叉；直接委托 `popEnter` /
+  `popExit`，以后调整返回动效只需改一处。
+- *禁用手势期间的动画（`EnterTransition.None` 等）*：手势会失去跟手反馈，且父页会
+  立刻出现，仍然违反「不要叠加在上一级页面上」。
+
+**验收补充**：
+
+- 边缘滑动返回（慢拖后取消、慢拖后松手、快速 fling）过程中，父页不得在子页仍可见时
+  出现；背景始终是主题极光色而非空白或上一页的卡片。
+- 按钮返回、手势返回、取消返回的终点画面一致。
+- `MotionTokensTest` 继续约束时序；预测性返回的接线由 CI 编译、lint 与 R8 验证，
+  实际跟手效果需真机确认。
