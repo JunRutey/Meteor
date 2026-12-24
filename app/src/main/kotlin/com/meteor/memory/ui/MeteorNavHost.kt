@@ -464,7 +464,7 @@ fun MeteorNavHost(
     // outgoing page shrank over it. Seeking the very same pop transitions makes
     // the gesture, its commit and its cancel follow one path: the outgoing page
     // dissolves into the coloured background, and only afterwards does the
-    // parent appear.
+    // parent appear (ADR-090 §六、ADR-091).
     val predictivePopEnter:
         AnimatedContentTransitionScope<NavBackStackEntry>.(Int) -> EnterTransition = { _ ->
         popEnter.invoke(this)

@@ -1,11 +1,12 @@
 package com.meteor.memory.ui.home
 
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.fadeIn
@@ -36,6 +37,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -53,6 +56,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -78,6 +82,9 @@ import com.meteor.memory.ui.theme.LocalAccents
 import com.meteor.memory.ui.theme.LocalMeteorHapticFeedback
 import com.meteor.memory.ui.theme.MeteorHapticKind
 import com.meteor.memory.ui.theme.MotionTokens
+import java.util.concurrent.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 /** The floating capsule's height. It is a capsule, so its radius is half of this. */
@@ -152,7 +159,56 @@ fun HomeTabsScreen(
 ) {
     val tabStateHolder = rememberSaveableStateHolder()
     var drawerOpen by rememberSaveable { mutableStateOf(false) }
-    BackHandler(enabled = drawerOpen) { drawerOpen = false }
+    var drawerBackProgress by remember { mutableFloatStateOf(0f) }
+    var predictiveDrawerExit by remember { mutableStateOf(false) }
+    var drawerPanelWidthPx by remember { mutableIntStateOf(0) }
+
+    fun openDrawer() {
+        drawerBackProgress = 0f
+        predictiveDrawerExit = false
+        drawerOpen = true
+    }
+
+    // Registered before HomeDrawer's content is composed, so HomeDrawer's own
+    // BackHandler for sort mode (registered later, LIFO) still wins while sorting
+    // and only lets a gesture close the drawer once sorting has finished.
+    PredictiveBackHandler(enabled = drawerOpen) { progressFlow ->
+        var sawProgress = false
+        try {
+            progressFlow.collect { event ->
+                sawProgress = true
+                if (animationsEnabled) {
+                    drawerBackProgress = normalizeDrawerBackProgress(event.progress)
+                }
+            }
+            // The flow completing without cancellation means commit; a hardware
+            // back press delivers no progress and goes straight to the close.
+            if (sawProgress && animationsEnabled) {
+                animate(
+                    initialValue = drawerBackProgress,
+                    targetValue = 1f,
+                    animationSpec = MotionTokens.exit(),
+                ) { value, _ -> drawerBackProgress = value }
+                predictiveDrawerExit = true
+            }
+            drawerOpen = false
+        } catch (cancellation: CancellationException) {
+            // The handler cancels this coroutine on cancel; NonCancellable is
+            // required for the rebound animation to run before rethrowing.
+            withContext(NonCancellable) {
+                if (animationsEnabled) {
+                    animate(
+                        initialValue = drawerBackProgress,
+                        targetValue = 0f,
+                        animationSpec = MotionTokens.state(),
+                    ) { value, _ -> drawerBackProgress = value }
+                } else {
+                    drawerBackProgress = 0f
+                }
+            }
+            throw cancellation
+        }
+    }
 
     fun closeThen(action: () -> Unit) {
         drawerOpen = false
@@ -228,7 +284,7 @@ fun HomeTabsScreen(
                     appName = appName,
                     onOpenSearch = onOpenSearch,
                     onOpenSettings = onOpenSettings,
-                    onOpenDrawer = { drawerOpen = true },
+                    onOpenDrawer = { openDrawer() },
                 )
                 Box(
                     Modifier
@@ -295,7 +351,7 @@ fun HomeTabsScreen(
             } else {
                 EnterTransition.None
             },
-            exit = if (animationsEnabled) {
+            exit = if (animationsEnabled && !predictiveDrawerExit) {
                 fadeOut(MotionTokens.exit())
             } else {
                 ExitTransition.None
@@ -304,7 +360,11 @@ fun HomeTabsScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f))
+                    .background(
+                        MaterialTheme.colorScheme.scrim.copy(
+                            alpha = drawerBackScrimAlpha(drawerBackProgress),
+                        ),
+                    )
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -321,14 +381,21 @@ fun HomeTabsScreen(
                 // Only the height is forced here: `requiredSize` would also fix
                 // the minimum width to the window, which stretched the 300dp panel
                 // across the whole screen.
-                .requiredHeight(overlayHeight),
+                .requiredHeight(overlayHeight)
+                .onSizeChanged { layoutSize -> drawerPanelWidthPx = layoutSize.width }
+                .graphicsLayer {
+                    translationX = drawerBackPanelTranslation(
+                        drawerBackProgress,
+                        drawerPanelWidthPx.toFloat(),
+                    )
+                },
             enter = if (animationsEnabled) {
                 slideInHorizontally(animationSpec = MotionTokens.enter()) { -it } +
                     fadeIn(MotionTokens.enter())
             } else {
                 EnterTransition.None
             },
-            exit = if (animationsEnabled) {
+            exit = if (animationsEnabled && !predictiveDrawerExit) {
                 slideOutHorizontally(animationSpec = MotionTokens.exit()) { -it } +
                     fadeOut(MotionTokens.exit())
             } else {
