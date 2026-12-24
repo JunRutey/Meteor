@@ -445,6 +445,20 @@ fun MeteorNavHost(
             ExitTransition.None
         }
     }
+    // Predictive back scrubs a seekable transition rather than running popEnter /
+    // popExit on its own. Without these callbacks NavHost falls back to a spring
+    // fadeIn over a scaleOut(0.7) of the current page, which both ignores
+    // animationsEnabled and brings back the two-transparent-pages overlap fixed
+    // by ADR-090. Reusing popEnter / popExit keeps drag, commit and cancel on the
+    // same sequential path (ADR-091).
+    val predictivePopEnter:
+        AnimatedContentTransitionScope<NavBackStackEntry>.(Int) -> EnterTransition = { _ ->
+        popEnter.invoke(this)
+    }
+    val predictivePopExit:
+        AnimatedContentTransitionScope<NavBackStackEntry>.(Int) -> ExitTransition = { _ ->
+        popExit.invoke(this)
+    }
 
     NavHost(
         navController = navController,
@@ -453,6 +467,8 @@ fun MeteorNavHost(
         exitTransition = exit,
         popEnterTransition = popEnter,
         popExitTransition = popExit,
+        predictivePopEnterTransition = predictivePopEnter,
+        predictivePopExitTransition = predictivePopExit,
     ) {
         composable(ROUTE_CALENDAR) {
             val viewModel: CalendarViewModel = hiltViewModel()

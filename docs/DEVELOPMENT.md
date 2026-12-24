@@ -930,6 +930,14 @@ feature 内需要同样的时长时，用同值常量并在注释里说明来源
 恰好等于 `pageOut()`；`fadeThroughEnterTransition` 的 `scaleIn` 用同一延迟。退出侧与横滑不变。
 新增整屏淡入路径时也必须遵守这条，别只延长进入时长就以为旧页先清空了。
 
+**预测性返回走独立的 `predictivePop*` 回调，必须显式委托给顺序 `popEnter` / `popExit`**
+（[ADR-091](adr/ADR-091-predictive-back-animation.md)）。Navigation Compose 在手指拖动期间
+不调用 `popEnter` / `popExit`，未传预测性回调时会退回默认的弹簧淡入 + `scaleOut(0.7f)`——
+既叠字又绕过 `animationsEnabled`。清单 `<application>` 的
+`android:enableOnBackInvokedCallback="true"` 也必须保留，否则 Android 13/14 上应用内手势
+预览与系统返回桌面动画可能收不到进度。抽屉这类自定义浮层用 `PredictiveBackHandler` 做跟手
+关闭时，handler 要放在抽屉内容组合之前，让排序模式的 `BackHandler` 继续按 LIFO 优先响应。
+
 ### §15.3 动效纪律
 
 - 无限动画（spinner、shimmer）必须能"离屏即停"，否则是常驻耗电源。
@@ -942,6 +950,8 @@ feature 内需要同样的时长时，用同值常量并在注释里说明来源
 - Lazy 列表的 `key` **不得包含下标**——插入一项会让其后所有 key 失效。
 - 新增动画先问：它是否受 `LocalAnimationsEnabled` 约束？
 - 页面切换的进入动画是否等退出页播完再开始（§15.2、ADR-090）？
+- 新增 `PredictiveBackHandler` 的取消分支要把回弹动画放进 `withContext(NonCancellable)`，
+  最后重抛 `CancellationException`；受 `animationsEnabled` 约束（ADR-091）。
 
 ---
 
