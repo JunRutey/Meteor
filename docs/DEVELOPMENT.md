@@ -834,8 +834,11 @@ v0.4 交付的是基于纯 Compose 的 Markdown 实现，将来换第三方富�
 
 `ui/components/MeteorComponents.kt` 是全应用共用的视觉词汇：
 `MeteorPage`、`MeteorCard`、`MeteorSectionHeader`、`MeteorChip`、`MeteorIconTile`、
-`MeteorEmptyState`、`MeteorHeaderWash`、`MeteorReveal`、`MeteorProgress`，
-以及 `MeteorRadii` / `MeteorSpacing` 两个刻度。
+`MeteorEmptyState`、`MeteorHeaderWash`、`MeteorReveal`、`MeteorProgress`、
+`MeteorWaveProgress`（双层流动波浪进度条，生辰页使用；保留 `progressBarRangeInfo`
+语义，相位受动效开关与生命周期门控并量化重绘），以及 `MeteorRadii` / `MeteorSpacing`
+两个刻度。屏幕比例分档见 `ui/theme/ScreenProfile.kt` 的 `ScreenProfile.of(width, height)`：
+从 `BoxWithConstraints` 取内容区尺寸，而不是整窗尺寸，再决定分栏、压缩与英雄数字缩放。
 
 **新屏幕从这些组件拼起来，不要自己写卡片圆角、间距或空状态。**
 改这里等于给全应用换肤。
