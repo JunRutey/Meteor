@@ -162,7 +162,6 @@ fun SettingsScreen(
                 Hairline()
                 ChevronRow(
                     title = stringResource(R.string.settings_more_appearance),
-                    subtitle = stringResource(R.string.settings_more_appearance_desc),
                     onClick = onOpenAppearanceSettings,
                     hue = SettingsHue.PRIMARY,
                 )
@@ -225,7 +224,6 @@ fun SettingsScreen(
                 Hairline()
                 ToggleRow(
                     title = stringResource(R.string.settings_screenshot_protection),
-                    subtitle = stringResource(R.string.settings_screenshot_protection_desc),
                     checked = settings.screenshotProtectionEnabled,
                     onCheckedChange = onScreenshotProtectionChanged,
                     hue = SettingsHue.TERTIARY,
@@ -252,7 +250,6 @@ fun SettingsScreen(
             ) {
                 ToggleRow(
                     title = stringResource(R.string.settings_notifications_enabled),
-                    subtitle = stringResource(R.string.settings_notifications_desc),
                     checked = settings.notificationsEnabled,
                     onCheckedChange = onNotificationsEnabledChanged,
                     hue = SettingsHue.SECONDARY,
@@ -261,7 +258,6 @@ fun SettingsScreen(
                 Hairline()
                 ChevronRow(
                     title = stringResource(R.string.settings_more_notifications),
-                    subtitle = stringResource(R.string.settings_more_notifications_desc),
                     onClick = onOpenNotificationDetail,
                     hue = SettingsHue.SECONDARY,
                 )
@@ -578,7 +574,7 @@ private fun RowLabel(text: String) {
 @Composable
 internal fun ToggleRow(
     title: String,
-    subtitle: String,
+    subtitle: String? = null,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     enabled: Boolean = true,
@@ -660,14 +656,15 @@ internal data class ChoiceOption<T>(
 )
 
 /**
- * The theme / file-picker row with an anchored dropdown menu (1.7.4).
+ * A settings row with an anchored dropdown menu (1.7.4): theme, file picker,
+ * update channel and haptic strength all share this popup selection.
  *
  * Deliberately not an AlertDialog: the current value and the up/down chevrons
  * stay in place, and the compact menu opens directly under that value, the way
  * the interface-settings screen does.
  */
 @Composable
-private fun <T> SettingsChoiceRow(
+internal fun <T> SettingsChoiceRow(
     title: String,
     options: List<ChoiceOption<T>>,
     selected: T,
@@ -676,16 +673,19 @@ private fun <T> SettingsChoiceRow(
     /** The hue of the current value, its chevrons and the selected tick. */
     hue: SettingsHue = SettingsHue.PRIMARY,
     animationsEnabled: Boolean = true,
+    enabled: Boolean = true,
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     val selectedLabel = options.firstOrNull { it.value == selected }?.label.orEmpty()
     val role = hue.role()
+    val titleColor = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline
+    val valueColor = if (enabled) role.base else MaterialTheme.colorScheme.outline
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .clickable { expanded = true }
+            .clickable(enabled = enabled) { expanded = true }
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -693,30 +693,30 @@ private fun <T> SettingsChoiceRow(
             text = title,
             fontSize = 16.sp,
             fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurface,
+            color = titleColor,
         )
         Box(Modifier.weight(1f))
         Box {
             Row(
                 modifier = Modifier
                     .clip(RoundedCornerShape(10.dp))
-                    .clickable { expanded = true }
+                    .clickable(enabled = enabled) { expanded = true }
                     .padding(start = 8.dp, top = 4.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     text = selectedLabel,
                     fontSize = 14.sp,
-                    color = role.base,
+                    color = valueColor,
                 )
                 ChevronUpDownIcon(
                     expanded = expanded,
-                    tint = role.base,
+                    tint = valueColor,
                     animationsEnabled = animationsEnabled,
                 )
             }
             DropdownMenu(
-                expanded = expanded,
+                expanded = expanded && enabled,
                 onDismissRequest = { expanded = false },
                 offset = DpOffset(0.dp, 4.dp),
                 modifier = Modifier.widthIn(min = 190.dp),
