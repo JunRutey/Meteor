@@ -82,7 +82,7 @@ fun MeteorWaveProgress(
         animationSpec = if (animationsEnabled) MotionTokens.glide() else snap(),
         label = "wave-progress",
     )
-    val phase by rememberWavePhase(enabled = animationsEnabled)
+    val phase = rememberWavePhase(enabled = animationsEnabled)
 
     Box(
         modifier
