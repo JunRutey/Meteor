@@ -1,14 +1,11 @@
 package com.meteor.memory.feature.settings
 
 import android.os.Build
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -104,21 +101,18 @@ fun AppearanceSettingsScreen(
                 }
                 ToggleRow(
                     title = stringResource(R.string.settings_dynamic_flow),
-                    subtitle = stringResource(R.string.settings_dynamic_flow_desc),
                     checked = settings.dynamicFlowEnabled,
                     onCheckedChange = onDynamicFlowChanged,
                 )
                 Hairline()
                 ToggleRow(
                     title = stringResource(R.string.settings_animations),
-                    subtitle = stringResource(R.string.settings_animations_desc),
                     checked = settings.animationsEnabled,
                     onCheckedChange = onAnimationsChanged,
                 )
                 Hairline()
                 ToggleRow(
                     title = stringResource(R.string.settings_shadows),
-                    subtitle = stringResource(R.string.settings_shadows_desc),
                     checked = settings.shadowsEnabled,
                     onCheckedChange = onShadowsChanged,
                 )
@@ -132,7 +126,6 @@ fun AppearanceSettingsScreen(
                 Hairline()
                 ToggleRow(
                     title = stringResource(R.string.settings_floating_tab_bar),
-                    subtitle = stringResource(R.string.settings_floating_tab_bar_desc),
                     checked = settings.floatingTabBar,
                     onCheckedChange = onFloatingTabBarChanged,
                 )
@@ -148,90 +141,32 @@ fun AppearanceSettingsScreen(
             SettingsSection(title = stringResource(R.string.settings_section_interaction)) {
                 ToggleRow(
                     title = stringResource(R.string.settings_haptics),
-                    subtitle = stringResource(R.string.settings_haptics_desc),
                     checked = settings.hapticsEnabled,
                     onCheckedChange = onHapticsChanged,
                 )
                 Hairline()
-                HapticStrengthRow(
+                SettingsChoiceRow(
+                    title = stringResource(R.string.settings_haptics_strength),
+                    options = listOf(
+                        ChoiceOption(
+                            value = HapticStrength.LIGHT,
+                            label = stringResource(R.string.settings_haptics_light),
+                        ),
+                        ChoiceOption(
+                            value = HapticStrength.MEDIUM,
+                            label = stringResource(R.string.settings_haptics_medium),
+                        ),
+                        ChoiceOption(
+                            value = HapticStrength.STRONG,
+                            label = stringResource(R.string.settings_haptics_strong),
+                        ),
+                    ),
                     selected = settings.hapticsStrength,
-                    enabled = settings.hapticsEnabled,
                     onSelect = onHapticsStrengthChanged,
+                    animationsEnabled = settings.animationsEnabled,
+                    enabled = settings.hapticsEnabled,
                 )
                 Hairline()
-            }
-        }
-    }
-}
-
-/** 震动强度三档选择：轻触 / 适中 / 强烈。关闭触感反馈时整行禁用。 */
-@Composable
-private fun HapticStrengthRow(
-    selected: HapticStrength,
-    enabled: Boolean,
-    onSelect: (HapticStrength) -> Unit,
-) {
-    val scheme = MaterialTheme.colorScheme
-    SettingsRow {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = stringResource(R.string.settings_haptics_strength),
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Medium,
-                color = if (enabled) scheme.onSurface else scheme.outline,
-            )
-            Text(
-                text = stringResource(R.string.settings_haptics_strength_desc),
-                modifier = Modifier.padding(top = 2.dp),
-                fontSize = 13.sp,
-                lineHeight = 18.sp,
-                color = scheme.onSurfaceVariant,
-            )
-            Row(
-                modifier = Modifier.padding(top = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                HapticStrength.entries.forEach { option ->
-                    val isSelected = option == selected
-                    val label = stringResource(
-                        when (option) {
-                            HapticStrength.LIGHT -> R.string.settings_haptics_light
-                            HapticStrength.MEDIUM -> R.string.settings_haptics_medium
-                            HapticStrength.STRONG -> R.string.settings_haptics_strong
-                        },
-                    )
-                    val shape = RoundedCornerShape(999.dp)
-                    Box(
-                        modifier = Modifier
-                            .clip(shape)
-                            .background(
-                                if (enabled && isSelected) scheme.primaryContainer else Color.Transparent,
-                            )
-                            .border(
-                                width = 1.dp,
-                                color = when {
-                                    !enabled -> scheme.outlineVariant.copy(alpha = 0.5f)
-                                    isSelected -> scheme.primary
-                                    else -> scheme.outlineVariant
-                                },
-                                shape = shape,
-                            )
-                            .clickable(enabled = enabled) { onSelect(option) }
-                            .padding(horizontal = 14.dp, vertical = 6.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = label,
-                            fontSize = 13.sp,
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                            color = when {
-                                !enabled -> scheme.outline
-                                isSelected -> scheme.onPrimaryContainer
-                                else -> scheme.onSurfaceVariant
-                            },
-                        )
-                    }
-                }
             }
         }
     }
@@ -284,7 +219,6 @@ fun NotificationSettingsScreen(
             SettingsSection(title = stringResource(R.string.settings_section_notifications)) {
                 ToggleRow(
                     title = stringResource(R.string.settings_heads_up_notifications),
-                    subtitle = stringResource(R.string.settings_heads_up_notifications_desc),
                     checked = settings.headsUpNotificationsEnabled,
                     onCheckedChange = onHeadsUpNotificationsEnabledChanged,
                     enabled = enabled,
@@ -300,7 +234,6 @@ fun NotificationSettingsScreen(
                 Hairline()
                 ToggleRow(
                     title = stringResource(R.string.settings_question_reminder),
-                    subtitle = stringResource(R.string.settings_question_reminder_desc),
                     checked = settings.questionReminderEnabled,
                     onCheckedChange = onQuestionReminderEnabledChanged,
                     enabled = enabled,
@@ -308,7 +241,6 @@ fun NotificationSettingsScreen(
                 Hairline()
                 ToggleRow(
                     title = stringResource(R.string.settings_update_notification),
-                    subtitle = stringResource(R.string.settings_update_notification_desc),
                     checked = settings.updateNotificationEnabled,
                     onCheckedChange = onUpdateNotificationEnabledChanged,
                     enabled = enabled,
@@ -445,19 +377,15 @@ private fun PaletteChoiceRow(
                     fontWeight = FontWeight.Medium,
                     color = scheme.onSurface,
                 )
-                Text(
-                    text = stringResource(
-                        if (dynamicColor) {
-                            R.string.settings_palette_desc_dynamic
-                        } else {
-                            R.string.settings_palette_desc
-                        },
-                    ),
-                    modifier = Modifier.padding(top = 2.dp),
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
-                    color = scheme.onSurfaceVariant,
-                )
+                if (dynamicColor) {
+                    Text(
+                        text = stringResource(R.string.settings_palette_desc_dynamic),
+                        modifier = Modifier.padding(top = 2.dp),
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
+                        color = scheme.onSurfaceVariant,
+                    )
+                }
             }
             Box {
                 Row(
